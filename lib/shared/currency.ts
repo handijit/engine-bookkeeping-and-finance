@@ -16,4 +16,7 @@ const CURRENCY_FIELD = {
   readOnly: true,
 } as const;
 
-export { ACCOUNT_CURRENCIES, CURRENCY_FIELD, CURRENCY_OPTIONS };
+/** The money of a record that has a currency of its own is said in it. */
+const OWN_CURRENCY = { field: "currency" } as const;
+
+export { ACCOUNT_CURRENCIES, CURRENCY_FIELD, CURRENCY_OPTIONS, OWN_CURRENCY };

@@ -2,7 +2,7 @@ import type { ImportField } from "@handijitcom/data";
 import { defineRecord } from "@handijitcom/engine-kit";
 import { statementFields } from "@handijitcom/matching";
 
-import { CURRENCY_FIELD } from "../currency";
+import { CURRENCY_FIELD, OWN_CURRENCY } from "../currency";
 
 const LINE_STATES = Object.freeze([
   { value: "waiting", label: "Bekliyor" },
@@ -37,7 +37,13 @@ const STATEMENT_LINE = defineRecord({
     date: { kind: "date", label: "Tarih", readOnly: true },
     description: text("Açıklama"),
     counterparty: text("Karşı taraf"),
-    amount: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
+    amount: {
+      kind: "number",
+      label: "Tutar",
+      scale: "kurus",
+      currency: OWN_CURRENCY,
+      readOnly: true,
+    },
     currency: CURRENCY_FIELD,
     state: {
       kind: "choice",

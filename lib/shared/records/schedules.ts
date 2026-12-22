@@ -1,6 +1,6 @@
 import { defineRecord } from "@handijitcom/engine-kit";
 
-import { CURRENCY_FIELD } from "../currency";
+import { CURRENCY_FIELD, OWN_CURRENCY } from "../currency";
 
 const DUE_DIRECTIONS = Object.freeze([
   { value: "receivable", label: "Tahsil edilecek" },
@@ -51,11 +51,18 @@ const DUE = defineRecord({
     },
     date: { kind: "date", label: "Tarih", readOnly: true },
     original_date: { kind: "date", label: "İlk vade", readOnly: true },
-    amount: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
+    amount: {
+      kind: "number",
+      label: "Tutar",
+      scale: "kurus",
+      currency: OWN_CURRENCY,
+      readOnly: true,
+    },
     open_amount: {
       kind: "number",
       label: "Kalan",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
     currency: CURRENCY_FIELD,
@@ -184,6 +191,7 @@ const RECURRING = defineRecord({
       kind: "number",
       label: "Tutar",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       required: true,
       min: 1,
       help: "Faturada KDV hariç, ödeme ve giderde KDV dahil.",

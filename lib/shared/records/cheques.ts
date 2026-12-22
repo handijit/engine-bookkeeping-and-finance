@@ -5,7 +5,7 @@ import type {
 } from "@handijitcom/domain-treasury";
 import { defineRecord } from "@handijitcom/engine-kit";
 
-import { CURRENCY_FIELD } from "../currency";
+import { CURRENCY_FIELD, OWN_CURRENCY } from "../currency";
 import { MONEY_TEXTS } from "../treasury-texts";
 
 const optionsOf = <T extends string>(
@@ -92,7 +92,13 @@ const CHEQUE = defineRecord({
     bank: text("Banka"),
     branch: text("Şube"),
     due_date: day("Vade"),
-    amount: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
+    amount: {
+      kind: "number",
+      label: "Tutar",
+      scale: "kurus",
+      currency: OWN_CURRENCY,
+      readOnly: true,
+    },
     currency: CURRENCY_FIELD,
     place: text("Yer"),
     status: {

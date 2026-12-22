@@ -2,7 +2,7 @@ import { contactFields, contactFilters } from "@handijitcom/domain-party";
 import { defineRecord } from "@handijitcom/engine-kit";
 import type { FieldMap } from "@handijitcom/engine-kit";
 
-import { ACCOUNT_CURRENCIES, CURRENCY_FIELD } from "../currency";
+import { ACCOUNT_CURRENCIES, CURRENCY_FIELD, OWN_CURRENCY } from "../currency";
 
 /** What a cari is to the company. */
 const ACCOUNT_KINDS = Object.freeze([
@@ -180,6 +180,7 @@ const MOVEMENT = defineRecord({
       kind: "number",
       label: "Tutar",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       required: true,
       min: 1,
     },
@@ -194,17 +195,25 @@ const MOVEMENT = defineRecord({
     },
     account_name: { kind: "text", label: "Cari adı", readOnly: true },
     currency: CURRENCY_FIELD,
-    debit: { kind: "number", label: "Borç", scale: "kurus", readOnly: true },
+    debit: {
+      kind: "number",
+      label: "Borç",
+      scale: "kurus",
+      currency: OWN_CURRENCY,
+      readOnly: true,
+    },
     credit: {
       kind: "number",
       label: "Alacak",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
     open_amount: {
       kind: "number",
       label: "Kalan",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
   },
@@ -264,11 +273,23 @@ const PROMISE = defineRecord({
   fields: {
     account: accountField,
     promised_on: { kind: "date", label: "Söz tarihi", required: true },
-    amount: { kind: "number", label: "Tutar", scale: "kurus", min: 1 },
+    amount: {
+      kind: "number",
+      label: "Tutar",
+      scale: "kurus",
+      currency: OWN_CURRENCY,
+      min: 1,
+    },
     note: { kind: "text", label: "Not", maxLength: 300 },
     account_name: { kind: "text", label: "Cari adı", readOnly: true },
     currency: CURRENCY_FIELD,
-    paid: { kind: "number", label: "Ödenen", scale: "kurus", readOnly: true },
+    paid: {
+      kind: "number",
+      label: "Ödenen",
+      scale: "kurus",
+      currency: OWN_CURRENCY,
+      readOnly: true,
+    },
     status: {
       kind: "choice",
       label: "Durum",
@@ -329,6 +350,7 @@ const LETTER = defineRecord({
       kind: "number",
       label: "Kalan borç",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
     currency: CURRENCY_FIELD,
@@ -342,6 +364,7 @@ const LETTER = defineRecord({
       kind: "number",
       label: "Bildirilen bakiye",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
     response_on: { kind: "date", label: "Yanıt tarihi", readOnly: true },

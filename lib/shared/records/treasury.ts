@@ -1,7 +1,7 @@
 import { ACCOUNT_FIELDS } from "@handijitcom/domain-treasury";
 import { defineRecord } from "@handijitcom/engine-kit";
 
-import { CURRENCY_FIELD, CURRENCY_OPTIONS } from "../currency";
+import { CURRENCY_FIELD, OWN_CURRENCY, CURRENCY_OPTIONS } from "../currency";
 
 /** Where the company's money stands, or what it is borrowed on. */
 const MONEY_ACCOUNT_KINDS = Object.freeze([
@@ -46,6 +46,7 @@ const MONEY_ACCOUNT = defineRecord({
     },
     opening_balance: {
       ...ACCOUNT_FIELDS.opening_balance,
+      currency: OWN_CURRENCY,
       help: "Bugün içindeki para; kart, kredi ve kiralamada bugünkü borç.",
     },
     opening_rate: { ...ACCOUNT_FIELDS.opening_rate, label: "Kur" },
@@ -53,7 +54,7 @@ const MONEY_ACCOUNT = defineRecord({
     branch: ACCOUNT_FIELDS.branch,
     iban: ACCOUNT_FIELDS.iban,
     account_no: ACCOUNT_FIELDS.account_no,
-    credit_limit: ACCOUNT_FIELDS.credit_limit,
+    credit_limit: { ...ACCOUNT_FIELDS.credit_limit, currency: OWN_CURRENCY },
     interest_rate: {
       kind: "number",
       label: "Faiz oranı",
@@ -74,11 +75,12 @@ const MONEY_ACCOUNT = defineRecord({
     allow_negative: ACCOUNT_FIELDS.allow_negative,
     note: ACCOUNT_FIELDS.note,
     is_active: ACCOUNT_FIELDS.is_active,
-    balance: ACCOUNT_FIELDS.balance,
+    balance: { ...ACCOUNT_FIELDS.balance, currency: OWN_CURRENCY },
     available: {
       kind: "number",
       label: "Kullanılabilir",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
   },
@@ -213,6 +215,7 @@ const CASH_MOVEMENT = defineRecord({
       kind: "number",
       label: "Tutar",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       required: true,
       min: 1,
     },
@@ -235,12 +238,14 @@ const CASH_MOVEMENT = defineRecord({
       kind: "number",
       label: "Giren",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
     money_out: {
       kind: "number",
       label: "Çıkan",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
   },

@@ -1,7 +1,7 @@
 import { seriesFields } from "@handijitcom/domain-commercial-document";
 import { defineRecord } from "@handijitcom/engine-kit";
 
-import { CURRENCY_FIELD } from "../currency";
+import { CURRENCY_FIELD, OWN_CURRENCY } from "../currency";
 
 /** The documents of Faturalar, by what they are. */
 const DOCUMENT_TYPES = Object.freeze([
@@ -88,14 +88,28 @@ const DOCUMENT = defineRecord({
       kind: "number",
       label: "KDV hariç",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
-    vat_total: { kind: "number", label: "KDV", scale: "kurus", readOnly: true },
-    payable: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
+    vat_total: {
+      kind: "number",
+      label: "KDV",
+      scale: "kurus",
+      currency: OWN_CURRENCY,
+      readOnly: true,
+    },
+    payable: {
+      kind: "number",
+      label: "Tutar",
+      scale: "kurus",
+      currency: OWN_CURRENCY,
+      readOnly: true,
+    },
     open_amount: {
       kind: "number",
       label: "Kalan",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
     state: {

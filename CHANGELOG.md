@@ -25,6 +25,7 @@ All notable changes to this package are documented here. The format follows
 - `reminders`, `attachments` (main keeps the files, a backup packs them) and the period lock.
 - Fifteen reports with a daily summary; the statement, the letter, the card and every document as
   printouts.
+- A record with a currency of its own says all its money in it, in lists, dialogs and files.
 - Guided tours: the general one, offered once at the first start, and one for each main task.
 - A sector's `setup`: the lists a new file begins with, written once; what the user changes or
   deletes in them stays so.
