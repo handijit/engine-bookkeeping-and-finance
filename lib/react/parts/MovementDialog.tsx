@@ -1,5 +1,9 @@
 import { fieldError, formatMoney, todayIso } from "@handijitcom/app-kit";
-import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  sayError,
+  useLoad,
+  useTakenBack,
+} from "@handijitcom/app-kit/program-react";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   MOVEMENT_SIDES,
@@ -48,6 +52,7 @@ const MovementDialog: FC<MovementDialogProps> = ({
 }) => {
   const { call, term } = useBooks();
   const act = useAct();
+  const takenBack = useTakenBack();
   const today = todayIso();
   const [account, setAccount] = useState<AccountRow | null>(given ?? null);
   const [side, setSide] = useState<Side>("debit");
@@ -120,7 +125,8 @@ const MovementDialog: FC<MovementDialogProps> = ({
                 line,
                 "Hareket geri alındı."
               ).then((done) => {
-                if (done) onSaved();
+                // The user may have opened another screen meanwhile.
+                if (done) takenBack();
               });
             },
           },

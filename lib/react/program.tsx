@@ -17,7 +17,7 @@ import {
   TREASURY_WORDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { FC, ReactNode } from "react";
 import {
   BoxSeam,
@@ -96,9 +96,6 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
   cardSections,
 }) => {
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
-  // An import may be taken back from its message while another screen is open: that screen is
-  // then drawn again and reads what is left.
-  const [imports, setImports] = useState(0);
   const items = useMemo(() => {
     const menu = menuOf(program.term);
     return program.menu.map((id) => ({ id, ...menu[id] }));
@@ -123,7 +120,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
   const screenOf = (route: Route): ReactNode => {
     switch (route.view) {
       case "today":
-        return <TodayPage key={imports} />;
+        return <TodayPage />;
       case "tasks":
         return (
           <TasksPage
@@ -131,7 +128,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
           />
         );
       case "accounts":
-        return <AccountsPage key={imports} {...tabOf(route)} />;
+        return <AccountsPage {...tabOf(route)} />;
       case "account":
         return (
           <AccountPage
@@ -142,7 +139,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
           />
         );
       case "documents":
-        return <DocumentsPage key={imports} {...tabOf(route)} />;
+        return <DocumentsPage {...tabOf(route)} />;
       case "document":
         return <DocumentPage key={route.id} id={route.id} />;
       case "document-edit":
@@ -151,7 +148,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       case "dues":
         return (
           <DuesPage
-            key={`${String(imports)}-${route.day ?? ""}-${route.side ?? ""}`}
+            key={`${route.day ?? ""}-${route.side ?? ""}`}
             {...tabOf(route)}
             {...(route.day === undefined ? {} : { day: route.day })}
             {...(route.side === undefined ? {} : { side: route.side })}
@@ -160,32 +157,23 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       case "due-calendar":
         return <DueCalendarPage />;
       case "cheques":
-        return <ChequesPage key={imports} {...tabOf(route)} />;
+        return <ChequesPage {...tabOf(route)} />;
       case "cheque":
         return <ChequePage key={route.id} id={route.id} {...tabOf(route)} />;
       case "cheque-bordro":
         return <ChequeBordroPage />;
       case "products":
-        return <ProductsPage key={imports} {...tabOf(route)} />;
+        return <ProductsPage {...tabOf(route)} />;
       case "product":
         return <ProductPage key={route.id} id={route.id} {...tabOf(route)} />;
       case "treasury":
-        return <TreasuryPage key={imports} {...tabOf(route)} />;
+        return <TreasuryPage {...tabOf(route)} />;
       case "money-account":
         return (
-          <MoneyAccountPage
-            key={`${String(imports)}-${route.id}`}
-            id={route.id}
-            {...tabOf(route)}
-          />
+          <MoneyAccountPage key={route.id} id={route.id} {...tabOf(route)} />
         );
       case "statement-import":
-        return (
-          <StatementImportPage
-            account={route.account}
-            onUndone={() => setImports((count) => count + 1)}
-          />
-        );
+        return <StatementImportPage account={route.account} />;
       case "cash-movement":
         return (
           <CashMovementPage key={route.id} id={route.id} {...tabOf(route)} />
@@ -205,7 +193,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       case "period-close":
         return <PeriodClosePage />;
       case "import":
-        return <ImportPage onDone={() => setImports((count) => count + 1)} />;
+        return <ImportPage />;
       case "settings":
         // Not keyed by the section: a screen drawn anew would lose its unsaved fields.
         return (

@@ -100,7 +100,14 @@ test("a small company's books, from the first card to the count", async () => {
     await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("500");
     await save(page);
     await expect(page.getByText("1.500,00 TL borçlu").first()).toBeVisible();
+    // Its message is still there on the list, and what it takes back is gone from the list at once.
+    await menu(page, "Cariler");
+    await tab(page, "Tümü");
+    const line = page.getByRole("row", { name: /Ali Demir/ });
+    await expect(line).toContainText("1.500,00");
     await page.getByRole("button", { name: "Geri al" }).last().click();
+    await expect(line).toContainText("2.000,00");
+    await line.click();
     await expect(page.getByText("2.000,00 TL borçlu").first()).toBeVisible();
   });
 
@@ -150,9 +157,10 @@ test("a small company's books, from the first card to the count", async () => {
       ).toBeVisible();
     };
     await bringIn();
-    await page.getByRole("button", { name: "Geri al" }).last().click();
     await menu(page, "Cariler");
     await tab(page, "Tümü");
+    await expect(page.getByText("4 cari", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Geri al" }).last().click();
     await expect(page.getByText("1 cari", { exact: true })).toBeVisible();
     await bringIn();
     await menu(page, "Cariler");

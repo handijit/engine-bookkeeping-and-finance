@@ -1,4 +1,4 @@
-import { useLoad } from "@handijitcom/app-kit/program-react";
+import { useLoad, useTakenBack } from "@handijitcom/app-kit/program-react";
 import { Page, PatternState, useNavigation } from "@handijitcom/app-kit/react";
 import {
   ImportWizard,
@@ -54,17 +54,13 @@ const sheetOf = (
 
 type StatementImportPageProps = {
   readonly account: string;
-  /** The statement was taken back from its message, whatever screen is open by then. */
-  readonly onUndone: () => void;
 };
 
 /** Ekstre yükle: the bank's file, its columns, what is new in it, then its lines to match. */
-const StatementImportPage: FC<StatementImportPageProps> = ({
-  account,
-  onUndone,
-}) => {
+const StatementImportPage: FC<StatementImportPageProps> = ({ account }) => {
   const { call, client, terms } = useBooks();
   const navigation = useNavigation<Route>();
+  const takenBack = useTakenBack();
   const load = useLoad(
     () => call<{ name: string }>("treasury.account:get", account),
     [account]
@@ -147,7 +143,8 @@ const StatementImportPage: FC<StatementImportPageProps> = ({
         }}
         pickImport={pick}
         onDone={(outcome) => {
-          if (outcome === "undone") onUndone();
+          // Its message outlives this screen: whatever is open by then reads again.
+          if (outcome === "undone") takenBack();
           else leave();
         }}
         onCancel={leave}

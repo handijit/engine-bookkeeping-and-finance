@@ -25,9 +25,10 @@ All notable changes to this package are documented here. The format follows
 - `reminders`, `attachments` (main keeps the files, a backup packs them) and the period lock.
 - Fifteen reports with a daily summary; the statement, the letter, the card and every document as
   printouts.
+- What a message's "Geri al" takes back is gone from the screen that is open by then.
 - A record with a currency of its own says all its money in it, in lists, dialogs and files.
 - Guided tours: the general one, offered once at the first start, and one for each main task.
 - A sector's `setup`: the lists a new file begins with, written once; what the user changes or
   deletes in them stays so.
 - `BookkeepingProgram` takes `cardSections`: the tabs a program adds to a cari's page.
-- Requires (`@handijitcom/`): access ^1.3.7, api-client ^1.2.0, app-kit ^8.10.0, barcode ^2.4.0, data ^2.17.0, date ^1.3.0, decimal ^1.1.0, doc-template ^1.6.2, document-theme ^1.6.1, domain-attachment ^1.12.0, domain-billing-schedule ^1.2.0, domain-commercial-document ^2.17.0, domain-custom-field ^1.3.6, domain-party ^1.12.0, domain-product ^3.5.1, domain-reminder ^2.2.5, domain-stock ^2.7.0, domain-tax ^1.2.0, domain-treasury ^3.10.0, electron ^2.6.0, engine-kit ^2.20.1, license ^1.0.1, matching ^1.1.0, print ^1.4.0, program-identity ^2.0.3, report ^1.6.4, tr ^1.3.0, tr-codes ^1.5.0, ui ^4.22.1
+- Requires (`@handijitcom/`): access ^1.3.7, api-client ^1.2.0, app-kit ^8.11.0, barcode ^2.4.0, data ^2.17.0, date ^1.3.0, decimal ^1.1.0, doc-template ^1.6.2, document-theme ^1.6.1, domain-attachment ^1.12.0, domain-billing-schedule ^1.2.0, domain-commercial-document ^2.17.1, domain-custom-field ^1.3.6, domain-party ^1.12.1, domain-product ^3.5.1, domain-reminder ^2.2.5, domain-stock ^2.7.0, domain-tax ^1.2.0, domain-treasury ^3.10.0, electron ^2.6.0, engine-kit ^2.21.0, license ^1.0.1, matching ^1.1.0, print ^1.4.0, program-identity ^2.0.3, report ^1.6.4, tr ^1.3.0, tr-codes ^1.5.0, ui ^4.22.1

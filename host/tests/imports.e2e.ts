@@ -171,10 +171,10 @@ test("every kind of list comes from a CSV and an Excel file", async () => {
         await expect(
           page.getByText("İçe aktarma geri alındı: 1 kayıt")
         ).toBeVisible();
-        await menu(page, "Bugün");
-        await open(page);
-        await expect(page.getByRole("row").first()).toBeVisible();
+        // On the screen that is open: a row that stays until the user leaves and comes back is a
+        // record that is no longer there.
         await expect(row(page, seen)).toHaveCount(0);
+        await expect(page.getByRole("row").first()).toBeVisible();
         await clearNotices(page);
       });
 
