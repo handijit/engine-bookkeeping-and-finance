@@ -5,26 +5,23 @@ Deleted when the engine is ready for its first release. The contract is program-
 
 ## Done
 
-`core`, `settings`, `reminders`, `attachments`, `party`, `catalog`, `treasury`, and the share of `shell`,
-`sample`, `transfer` and `dashboard` these need: records, invariants, operations, outputs, reports,
-screens. Every table of section 3.1 and the domain packages' chain are in the first migration.
+Every module of section 2: records, invariants, operations, outputs, reports, screens. Every table of
+section 3.1 and the domain packages' chain are in the first migration. Contract scenarios S01–S07,
+S12–S15 and S17–S20 are tests; S08–S11 belong to the instalment program.
 
-## Hooks the next modules plug into
+## Hooks a sector plugs into
 
 - `registry` of `lib/sqlite/world.ts`: `statementSources` (how a movement's source is named),
   `dueListeners` (told of an account whose open debts changed), `sources` (Ctrl+K), `services`.
-- `party.movementWithin`: writes a line of a cari inside the caller's transaction.
-- `TreasuryFaces.openAccount` (`modules/treasury.ts`): every write into a till, a bank or a card asks it
-  for the account; it refuses one out of use and opens the till's day.
-- The world already opens `documents`, `matching` and `billingSchedule`; no operation or
-  screen reaches them yet.
-- Screens: `cardSections` of `BookkeepingProgram`, for what a sector adds to a cari's page.
+- The faces given to `sector.operations`: `party.movementWithin`, `catalog.stockMoveWithin`,
+  `moneyWithin`, `entryWithin`, `openAccount`; each writes inside the caller's transaction.
+- `cardSections` of `BookkeepingProgram`: what a sector adds to a cari's page.
+- A due list has no table: a sector's own dues join `DUE_SQL` (`lib/shared/due-sql.ts`).
 
-## Next, in this order
+## Next
 
-1. `billing`, `schedules`, `cheques`, `reconciliation`, `accounting-export`, the closing of the day, the menu.
-2. With `billing`: due rules in the settings, the BA/BS letters, `MESSAGE_TEXTS`.
-3. Contract scenarios S01, S02, S04–S15, S18–S20, and S16 with documents.
+1. `CalendarEvent.isAllDay` of ui, once released: the due calendar shows "00:00" until then.
+2. The cheque leaf's default size (170 x 80 mm) is not checked against a bank's leaf.
 
 ## Volume
 
