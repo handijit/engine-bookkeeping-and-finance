@@ -177,6 +177,50 @@ test("a small company's books, from the first card to the count", async () => {
     ).toBeVisible();
   });
 
+  await test.step("an expense is paid from the till, and the till is counted and closed", async () => {
+    for (const [name, kind, holds] of [
+      ["Merkez kasa", "Kasa", "1.000"],
+      ["Ziraat", "Banka", "0"],
+    ] as const) {
+      await menu(page, "Kasa ve banka");
+      await more(page, "Yeni kasa ya da banka");
+      await dialog(page).getByRole("textbox", { name: "Ad" }).fill(name);
+      await dialog(page).getByRole("combobox").first().click();
+      await page.getByRole("option", { name: kind, exact: true }).click();
+      await dialog(page)
+        .getByRole("textbox", { name: /bakiye/i })
+        .fill(holds);
+      await save(page);
+      await expect(page.getByRole("heading", { name }).first()).toBeVisible();
+    }
+    await settings(page, "Gelir ve gider türleri");
+    await page.getByRole("button", { name: "Gelir gider türü ekle" }).click();
+    await dialog(page).getByRole("textbox", { name: "Ad" }).fill("Yakıt");
+    await save(page);
+    await menu(page, "Kasa ve banka");
+    await page.getByRole("row", { name: /Merkez kasa/ }).click();
+    await page.getByRole("button", { name: "Gider yaz" }).click();
+    await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("250");
+    await dialog(page)
+      .getByRole("combobox", { name: /^Gider türü|^Tür/ })
+      .click();
+    await page.getByRole("option", { name: "Yakıt" }).click();
+    await save(page, "Gideri kaydet");
+    await expect(page.getByText("750,00 TL").first()).toBeVisible();
+    await page.getByRole("button", { name: "Gün sonu", exact: true }).click();
+    const wizard = page.getByRole("main");
+    for (const [note, count] of [
+      [/^200(?!\d)/, "3"],
+      [/^100(?!\d)/, "1"],
+      [/^50(?!\d)/, "1"],
+    ] as const)
+      await wizard.getByRole("textbox", { name: note }).first().fill(count);
+    await wizard.getByRole("button", { name: "İleri" }).click();
+    await expect(wizard.getByText("Fark yok")).toBeVisible();
+    await wizard.getByRole("button", { name: "Kasayı kapat" }).click();
+    await expect(page.getByText("Kasa kapandı.").first()).toBeVisible();
+  });
+
   await test.step("closing takes a backup with the paper in it", async () => {
     const backups = (): string[] =>
       readdirSync(appData, { recursive: true, encoding: "utf8" })

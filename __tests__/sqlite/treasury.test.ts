@@ -1,0 +1,416 @@
+import { describe, expect, it } from "vitest";
+
+import { openBooks } from "../support/books";
+
+const TODAY = "2026-12-22";
+
+const openTreasury = () => {
+  const books = openBooks();
+  const till = books.save("treasury.account", {
+    name: "Merkez kasa",
+    kind: "cash",
+    opening_balance: 100_000,
+  });
+  const bank = books.save("treasury.account", {
+    name: "Ziraat",
+    kind: "bank",
+    iban: "TR330006100519786457841326",
+  });
+  const rent = books.save("treasury.category", { name: "Kira" });
+  const interest = books.save("treasury.category", {
+    name: "Faiz geliri",
+    kind: "income",
+  });
+  const balance = (id: string): number =>
+    books.get("treasury.account", id)["balance"] as unknown as number;
+  const spend = (amount: number, values: object = {}): { id: string } =>
+    books.call("treasury.quickExpense", {
+      account: till.id,
+      category: rent.id,
+      amount,
+      ...values,
+    });
+  const report = (id: string, request: object = {}) =>
+    books
+      .call<{ rows: { values: Record<string, unknown> }[] }>(
+        "dashboard.report.page",
+        { id, request }
+      )
+      .rows.map(({ values }) => values);
+  return { ...books, till, bank, rent, interest, balance, spend, report };
+};
+
+describe("the tills, banks and cards", () => {
+  it("opens an account with what it holds, a card with what is owed on it", () => {
+    const books = openTreasury();
+    expect(books.balance(books.till.id)).toBe(100_000);
+    const card = books.save("treasury.account", {
+      name: "Şirket kartı",
+      kind: "credit_card",
+      opening_balance: 30_000,
+      credit_limit: 200_000,
+      interest_rate: 425,
+      renewal_on: "2027-06-01",
+    });
+    expect(card).toMatchObject({
+      balance: -30_000,
+      available: 170_000,
+      interest_rate: 425,
+      renewal_on: "2027-06-01",
+    });
+    const raised = books.save(
+      "treasury.account",
+      { credit_limit: 300_000 },
+      card
+    );
+    expect(raised).toMatchObject({ available: 270_000, interest_rate: 425 });
+    expect(
+      books.save("treasury.account", { interest_rate: 500 }, raised)
+    ).toMatchObject({ interest_rate: 500, renewal_on: "2027-06-01" });
+    expect(books.report("treasury.credit")).toMatchObject([
+      { name: "Şirket kartı", debt: 30_000, remaining: 270_000 },
+    ]);
+  });
+
+  it("answers that a record that is not there is not there", () => {
+    const books = openTreasury();
+    const id = "01890000-0000-7000-8000-000000000000";
+    for (const channel of ["account", "category", "movement"])
+      expect(
+        books.refused(`treasury.${channel}:remove`, { id, version: 1 })
+      ).toMatchObject({ code: "NOT_FOUND" });
+    expect(
+      books.save("treasury.account", { name: "Kart", kind: "credit_card" })
+    ).toMatchObject({ interest_rate: null, renewal_on: null, available: null });
+  });
+
+  it("shows an account's last lines first, each with what stood after it", () => {
+    const books = openTreasury();
+    books.spend(10_000);
+    books.spend(5_000);
+    const page = (offset: number) =>
+      books.call("treasury.account.statement", {
+        account: books.till.id,
+        offset,
+        limit: 2,
+      });
+    expect(page(0)).toMatchObject({
+      total: 3,
+      rows: [
+        { amount: -5_000, balance: 85_000 },
+        { amount: -10_000, balance: 90_000 },
+      ],
+    });
+    expect(page(2)).toMatchObject({ rows: [{ balance: 100_000 }] });
+  });
+
+  it("opens a foreign account at its rate and asks for a rate at every line", () => {
+    const books = openTreasury();
+    const dollars = books.save("treasury.account", {
+      name: "Dolar",
+      kind: "bank",
+      currency: "USD",
+      opening_balance: 10_000,
+      opening_rate: 41_000_000,
+    });
+    const line = { account: dollars.id, amount: 1_000 };
+    expect(
+      books.refused("treasury.quickExpense", {
+        ...line,
+        category: books.rent.id,
+      })
+    ).toMatchObject({ code: "INVALID", fields: [{ field: "rate" }] });
+    books.spend(1_000, { account: dollars.id, rate: 42_000_000 });
+    expect(books.balance(dollars.id)).toBe(9_000);
+    expect(
+      books.list("treasury.movement", { filters: { account: [dollars.id] } })
+    ).toMatchObject([{ currency: "USD", rate: 42_000_000, money_out: 1_000 }]);
+  });
+
+  it("keeps a bank's money going out though it knows of none, never a till's", () => {
+    const books = openTreasury();
+    books.spend(5_000, { account: books.bank.id });
+    expect(books.balance(books.bank.id)).toBe(-5_000);
+    expect(
+      books.refused("treasury.quickExpense", {
+        account: books.till.id,
+        category: books.rent.id,
+        amount: 100_001,
+      })
+    ).toMatchObject({ code: "BLOCKED" });
+    expect(
+      books.refused("treasury.account:save", {
+        name: "Eksi kasa",
+        kind: "cash",
+        allow_negative: true,
+      })
+    ).toMatchObject({ fields: [{ field: "allow_negative" }] });
+  });
+
+  it("stops offering an account that is emptied, and takes nothing more on it", () => {
+    const books = openTreasury();
+    const { id, version } = books.bank;
+    books.call("treasury.account:remove", { id, version });
+    expect(
+      books.list("treasury.account", { filters: { active: true } })
+    ).toHaveLength(1);
+    const line = { category: books.rent.id, amount: 100 };
+    expect(
+      books.refused("treasury.quickExpense", { ...line, account: id })
+    ).toMatchObject({ code: "WRONG_STATUS" });
+    expect(
+      books.refused("treasury.quickExpense", { ...line, account: "yok" })
+    ).toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("finds an account in the search and says what stands where", () => {
+    const books = openTreasury();
+    expect(books.call("shell.search", { text: "ziraat" })).toMatchObject([
+      { kind: "money_account", id: books.bank.id, subtitle: "Banka" },
+    ]);
+    // What is owed on a card is not money held.
+    books.save("treasury.account", {
+      name: "Kart",
+      kind: "credit_card",
+      opening_balance: 7_000,
+    });
+    expect(books.call("treasury.overview")).toEqual({
+      totals: [{ currency: "TRY", balance: 100_000 }],
+      openTills: 0,
+    });
+    expect(books.call("dashboard.today")).toMatchObject({ money: 100_000 });
+  });
+});
+
+describe("the kinds of income and expense", () => {
+  it("stand under one another, keep their side and come back when added again", () => {
+    const books = openTreasury();
+    const office = books.save("treasury.category", {
+      name: "Ofis",
+      parent: books.rent.id,
+      accounting_code: "770.01",
+    });
+    expect(office).toMatchObject({ path: "Kira / Ofis" });
+    expect(
+      books.refused("treasury.category:save", {
+        id: office.id,
+        version: office.version,
+        kind: "income",
+      })
+    ).toMatchObject({ fields: [{ field: "kind" }] });
+    const renamed = books.save("treasury.category", { name: "Büro" }, office);
+    expect(renamed).toMatchObject({ accounting_code: "770.01" });
+    books.call("treasury.category:remove", {
+      id: renamed.id,
+      version: renamed.version,
+    });
+    expect(
+      books.list("treasury.category", { filters: { kind: ["expense"] } })
+    ).toHaveLength(1);
+    expect(
+      books.save("treasury.category", { name: "büro", parent: books.rent.id })
+        .id
+    ).toBe(office.id);
+    expect(books.list("treasury.category", { search: "büro" })).toHaveLength(1);
+  });
+});
+
+describe("income and expense", () => {
+  it("writes what was spent on what, with the VAT inside it, and lists it", () => {
+    const books = openTreasury();
+    const { id } = books.spend(12_000, {
+      vat_rate: 2_000,
+      document_ref: "F-12",
+      description: "Aralık kirası",
+      party_name: "Ev sahibi",
+    });
+    books.save("treasury.movement", {
+      account: books.bank.id,
+      date: "2026-12-20",
+      kind: "income",
+      category: books.interest.id,
+      amount: 4_000,
+      description: " ",
+    });
+    expect(books.balance(books.till.id)).toBe(88_000);
+    expect(books.list("treasury.movement")).toMatchObject([
+      {
+        id,
+        category_name: "Kira",
+        account_name: "Merkez kasa",
+        kind_name: "Gider",
+        money_out: 12_000,
+        money_in: null,
+        vat_rate: 2_000,
+      },
+      { category_name: "Faiz geliri", money_in: 4_000, description: null },
+    ]);
+    const of = (filters: object) =>
+      books.list("treasury.movement", { filters }).length;
+    expect(of({ category: [books.rent.id] })).toBe(1);
+    expect(of({ account: [books.bank.id] })).toBe(1);
+    expect(of({ date: { from: TODAY, to: TODAY } })).toBe(1);
+    expect(books.call("treasury.movement.view", { id })).toMatchObject({
+      categoryName: "Kira",
+      kindName: "Gider",
+      vatAmount: 2_000,
+    });
+    expect(books.report("treasury.income-expense")).toMatchObject([
+      { month: "12.2026", category: "Faiz geliri", income: 4_000, net: 4_000 },
+      { month: "12.2026", category: "Kira", expense: 12_000, net: -12_000 },
+    ]);
+  });
+
+  it("asks for a kind of the same side", () => {
+    const books = openTreasury();
+    for (const [kind, category, message] of [
+      ["expense", books.interest.id, "Bir gider türü seçin."],
+      ["income", books.rent.id, "Bir gelir türü seçin."],
+    ])
+      expect(
+        books.refused("treasury.quickExpense", {
+          account: books.till.id,
+          amount: 100,
+          kind,
+          category,
+        })
+      ).toMatchObject({ fields: [{ field: "category", message }] });
+  });
+
+  it("never changes a line: it is taken back and written again", () => {
+    const books = openTreasury();
+    const { id } = books.spend(12_000);
+    expect(
+      books.refused("treasury.movement:save", { id, version: 1, amount: 5 })
+    ).toMatchObject({ code: "WRONG_STATUS" });
+    books.call("treasury.movement:remove", { id, version: 1 });
+    expect(books.balance(books.till.id)).toBe(100_000);
+    expect(books.list("treasury.movement")).toEqual([]);
+    expect(books.refused("treasury.movement.takeBack", { id })).toMatchObject({
+      code: "WRONG_STATUS",
+    });
+    expect(
+      books.refused("treasury.movement.view", { id: "yok" })
+    ).toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("money between two accounts", () => {
+  it("leaves the one and reaches the other, in either currency", () => {
+    const books = openTreasury();
+    const move = { from: books.till.id, to: books.bank.id, amount: 25_000 };
+    const { id } = books.call<{ id: string }>("treasury.transfer", {
+      ...move,
+      description: "Bankaya",
+    });
+    expect(books.call("treasury.movement.view", { id })).toMatchObject({
+      categoryName: null,
+      kindName: "Virman",
+    });
+    // Neither income nor expense: it is not in their list.
+    expect(
+      books.refused("treasury.movement:remove", { id, version: 1 })
+    ).toMatchObject({ code: "NOT_FOUND" });
+    expect(books.balance(books.till.id)).toBe(75_000);
+    expect(books.balance(books.bank.id)).toBe(25_000);
+    expect(
+      books.refused("treasury.transfer", { ...move, to: books.till.id })
+    ).toMatchObject({ fields: [{ field: "toAccountId" }] });
+    const [dollars, euros] = ["USD", "EUR"].map((currency) =>
+      books.save("treasury.account", { name: currency, kind: "bank", currency })
+    );
+    books.call("treasury.transfer", {
+      from: books.bank.id,
+      to: dollars?.id,
+      amount: 4_200,
+      to_amount: 100,
+    });
+    books.call("treasury.transfer", {
+      from: dollars?.id,
+      to: euros?.id,
+      amount: 100,
+      to_amount: 90,
+      from_rate: 42_000_000,
+      to_rate: 46_666_666,
+    });
+    expect(books.balance(euros?.id as string)).toBe(90);
+    // A transfer neither earns nor spends.
+    expect(books.report("treasury.income-expense")).toEqual([]);
+    expect(books.report("treasury.movements")).toHaveLength(7);
+  });
+});
+
+type Day = {
+  tills: {
+    accountId: string;
+    summary: { session: { id: string }; expected: number } | null;
+    handoverTo: { id: string }[];
+  }[];
+};
+
+describe("the day end", () => {
+  it("counts the till by its notes, writes the gap and keeps the report", () => {
+    const books = openTreasury();
+    const read = () => books.call<Day>("treasury.session.read").tills[0];
+    expect(read()).toMatchObject({ summary: null });
+    books.call("treasury.session.open", { accounts: [books.till.id] });
+    books.spend(20_000);
+    expect(read()).toMatchObject({
+      summary: { expected: 80_000 },
+      handoverTo: [{ id: books.bank.id }],
+    });
+    const session = read()?.summary?.session.id as string;
+    const count = {
+      session,
+      counted: 79_000,
+      breakdown: [{ value: 1_000, count: 79 }],
+    };
+    expect(
+      books.refused("treasury.session.close", { counts: [count] })
+    ).not.toBeNull();
+    expect(
+      books.call("treasury.session.close", {
+        counts: [
+          { ...count, note: "Eksik para üstü", handover: books.bank.id },
+        ],
+      })
+    ).toEqual([{ id: session, difference: -1_000 }]);
+    expect(books.balance(books.till.id)).toBe(0);
+    expect(books.balance(books.bank.id)).toBe(79_000);
+    expect(books.call("treasury.session.list", {})).toMatchObject({
+      total: 1,
+      rows: [{ name: "Merkez kasa", difference: -1_000, currency: "TRY" }],
+    });
+    expect(books.report("treasury.day-ends")).toMatchObject([
+      { counted: 79_000, difference: -1_000, note: "Eksik para üstü" },
+    ]);
+    const { html } = books.call<{ html: string }>("outputs.render", {
+      output: "cash-close",
+      record: session,
+    });
+    expect(html).toContain("Merkez kasa");
+    // An open day prints what stands now.
+    books.call("treasury.session.open", { accounts: [books.till.id] });
+  });
+
+  it("corrects an expense of a closed day today, under its own kind", () => {
+    const books = openTreasury();
+    const { id } = books.spend(20_000);
+    const { tills } = books.call<Day>("treasury.session.read");
+    books.call("treasury.session.close", {
+      counts: [{ session: tills[0]?.summary?.session.id, counted: 80_000 }],
+    });
+    books.later(1);
+    books.call("treasury.movement.takeBack", {
+      id,
+      reason: "Yanlış yazıldı",
+      account: books.bank.id,
+    });
+    expect(books.balance(books.bank.id)).toBe(20_000);
+    expect(
+      books.report("treasury.income-expense", {
+        grouping: "category",
+      })
+    ).toMatchObject([{ category: "Kira", expense: 0, net: 0 }]);
+  });
+});

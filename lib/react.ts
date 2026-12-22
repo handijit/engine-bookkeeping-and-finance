@@ -6,4 +6,5 @@ export type {
   ProductsTab,
   Route,
   SettingsSection,
+  TreasuryTab,
 } from "./react/routes";

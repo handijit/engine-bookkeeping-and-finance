@@ -2,8 +2,11 @@ import type { RecordDefinition } from "@handijitcom/engine-kit";
 
 import {
   ACCOUNT,
+  CASH_CATEGORY,
+  CASH_MOVEMENT,
   CONTACT_GROUP,
   LETTER,
+  MONEY_ACCOUNT,
   MOVEMENT,
   PERSON,
   PRODUCT,
@@ -27,6 +30,9 @@ const SERVICE_RECORDS = Object.freeze([
   PROMISE,
   LETTER,
   QUICK_TEXT,
+  MONEY_ACCOUNT,
+  CASH_CATEGORY,
+  CASH_MOVEMENT,
   PRODUCT_GROUP,
   WAREHOUSE,
   PRODUCT,

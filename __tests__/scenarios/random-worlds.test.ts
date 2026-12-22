@@ -12,6 +12,9 @@ type World = {
   readonly accounts: string[];
   readonly products: readonly string[];
   readonly warehouses: readonly string[];
+  /** A till, a second till and a bank, in lira. */
+  readonly money: readonly string[];
+  readonly spending: string;
   /** What the locked days held when they were locked (invariant 7). */
   locked: { readonly to: string; readonly lines: string } | null;
 };
@@ -54,6 +57,12 @@ const setup = (): World => {
       save("catalog.product", { name, opening_stock: 100_000 })
     ),
     warehouses: [(engine as BookkeepingWorld).warehouse(), second],
+    money: [
+      { name: "Merkez kasa", kind: "cash", opening_balance: 200_000 },
+      { name: "Şube kasası", kind: "cash" },
+      { name: "Banka", kind: "bank", opening_balance: 500_000 },
+    ].map((account) => save("treasury.account", account)),
+    spending: save("treasury.category", { name: "Yakıt" }),
     locked: null,
   };
 };
@@ -87,6 +96,11 @@ const linesTo = (world: World, to: string): string =>
     all(
       world,
       "SELECT SUM(CASE side WHEN 'debit' THEN amount ELSE -amount END) AS total FROM party_movement WHERE date <= ?",
+      to
+    ),
+    all(
+      world,
+      "SELECT COUNT(*) AS lines, SUM(amount) AS total FROM treasury_movement WHERE date <= ?",
       to
     ),
   ]);
@@ -195,6 +209,58 @@ const STEPS: Readonly<
       world.accounts.splice(world.accounts.indexOf(merged), 1);
     return answer;
   },
+  spend: (world, [from = 0, amount = 0, back = 0]) =>
+    ask(world, "treasury.quickExpense", {
+      account: pick(world.money, from),
+      category: world.spending,
+      amount: 1 + Math.floor(amount * 60_000),
+      date: dayOf(world, Math.floor(back * 5)),
+    }),
+  move: (world, [from = 0, to = 0, amount = 0]) =>
+    ask(world, "treasury.transfer", {
+      from: pick(world.money, from),
+      to: pick(world.money, to),
+      amount: 1 + Math.floor(amount * 90_000),
+    }),
+  undoMoney: (world, [which = 0, account = 0]) => {
+    const line = pick(
+      all<{ id: string }>(
+        world,
+        "SELECT id FROM treasury_movement ORDER BY created_at, id"
+      ),
+      which
+    );
+    return ask(world, "treasury.movement.takeBack", {
+      id: line.id,
+      reason: "Yanlış",
+      account: pick(world.money, account),
+    });
+  },
+  dayEnd: (world, [gap = 0, hand = 0]) => {
+    const { tills } = world.host.call<{
+      tills: {
+        summary: { session: { id: string }; expected: number } | null;
+      }[];
+    }>("treasury.session.read", {});
+    const counts = tills.flatMap(({ summary }) =>
+      summary === null
+        ? []
+        : [
+            {
+              session: summary.session.id,
+              counted: Math.max(
+                0,
+                summary.expected + Math.floor((gap - 0.5) * 2_000)
+              ),
+              note: "Sayım farkı",
+              handover: hand < 0.5 ? null : world.money[2],
+            },
+          ]
+    );
+    return counts.length === 0
+      ? "none"
+      : ask(world, "treasury.session.close", { counts });
+  },
   lock: (world) => {
     if (world.locked !== null) return "locked";
     const to = dayOf(world, 3);
@@ -259,6 +325,32 @@ const INVARIANTS: readonly Invariant<World>[] = [
         .map(({ gap, variant }) => `${variant}: ${String(gap)}`),
   },
   {
+    // 1: what a till holds is what moved, never below nothing, and a transfer neither makes nor
+    // loses money.
+    name: "the tills and the bank add up",
+    check: (world) => [
+      ...world.money.flatMap((id, index) => {
+        const { balance } = world.host.call<{ balance: number }>(
+          "treasury.account:get",
+          id
+        );
+        const [moved] = all<{ total: number }>(
+          world,
+          "SELECT COALESCE(SUM(amount), 0) AS total FROM treasury_movement WHERE account_id = ?",
+          id
+        );
+        return balance === moved?.total && (index === 2 || balance >= 0)
+          ? []
+          : [`${id}: ${String(balance)} against ${String(moved?.total)}`];
+      }),
+      ...all<{ id: string; total: number }>(
+        world,
+        `SELECT group_id AS id, SUM(amount) AS total FROM treasury_movement
+          WHERE kind LIKE 'transfer%' GROUP BY group_id HAVING SUM(amount) <> 0`
+      ).map(({ id, total }) => `${id}: ${String(total)}`),
+    ],
+  },
+  {
     // 7: nothing is written into a locked day, nor taken out of it.
     name: "a locked period does not change",
     check: (world) =>
@@ -316,6 +408,10 @@ describe("S17: random worlds keep section 3.5's promises", () => {
       "party.promise:save",
       "party.quickMovement",
       "settings.period.lock",
+      "treasury.movement.takeBack",
+      "treasury.quickExpense",
+      "treasury.session.close",
+      "treasury.transfer",
     ]);
   }, 600_000);
 });

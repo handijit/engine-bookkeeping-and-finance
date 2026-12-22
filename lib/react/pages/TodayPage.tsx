@@ -39,12 +39,18 @@ type Today = {
   };
   readonly promises: number;
   readonly critical: number;
+  /** What the tills, the banks and the POS hold, in lira. */
+  readonly money: number | null;
 };
 
 const LONG_DAY = new Intl.DateTimeFormat("tr-TR", {
   dateStyle: "full",
   timeZone: "UTC",
 });
+
+/** A sum on a tile: "124.350 TL"; the kuruş are on the page it opens. */
+const wholeLira = (amount: number): string =>
+  `${Math.trunc(amount / 100).toLocaleString("tr-TR")} TL`;
 
 /** Bugün (TASARIM section 3): who is late, what was promised for today, what is running out. */
 const TodayPage: FC = () => {
@@ -93,14 +99,18 @@ const TodayPage: FC = () => {
             hint: "Görevleri aç",
             onOpen: go({ view: "tasks" }),
           },
-          {
-            id: "tasks",
-            label: "Bugünkü görevler",
-            count: data.tasks.total,
-            tone: "info",
-            hint: "Görevleri aç",
-            onOpen: go({ view: "tasks" }),
-          },
+          ...(data.money === null
+            ? []
+            : [
+                {
+                  id: "money",
+                  label: "Kasa ve bankadaki para",
+                  count: wholeLira(data.money),
+                  tone: "info" as const,
+                  hint: "Kasa ve bankayı aç",
+                  onOpen: go({ view: "treasury" }),
+                },
+              ]),
           ...(has("catalog")
             ? [
                 {

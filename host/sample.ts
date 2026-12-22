@@ -168,6 +168,87 @@ const GOODS = [
   ["Filtre kahve", "İçecek", "kg", 645, 480, 18.5, 5],
 ] as const;
 
+/** The tills, the bank and the card, with what each held when the notebook was opened. */
+const MONEY = [
+  { name: "Merkez kasa", kind: "cash", opening_balance: 18_500 * LIRA },
+  {
+    name: "Ziraat Bankası",
+    kind: "bank",
+    bank_name: "Ziraat Bankası",
+    opening_balance: 142_300 * LIRA,
+    credit_limit: 50_000 * LIRA,
+  },
+  {
+    name: "Şirket kartı",
+    kind: "credit_card",
+    opening_balance: 6_200 * LIRA,
+    credit_limit: 80_000 * LIRA,
+  },
+];
+const SPENDING = [
+  { name: "Dükkân kirası", kind: "expense" },
+  { name: "Elektrik ve su", kind: "expense" },
+  { name: "Yakıt", kind: "expense" },
+  { name: "Mutfak ve temizlik", kind: "expense" },
+  { name: "Hurda karton satışı", kind: "income" },
+];
+type Spent = {
+  readonly days: number;
+  readonly lira: number;
+  readonly name: string;
+  readonly text: string;
+  readonly from: string;
+  readonly vat?: number;
+};
+const SPENT: readonly Spent[] = [
+  {
+    days: 21,
+    lira: 24_000,
+    name: "Dükkân kirası",
+    text: "Aylık kira",
+    from: "Ziraat Bankası",
+  },
+  {
+    days: 16,
+    lira: 3_180,
+    name: "Elektrik ve su",
+    text: "Elektrik faturası",
+    from: "Ziraat Bankası",
+    vat: 2_000,
+  },
+  {
+    days: 11,
+    lira: 2_450,
+    name: "Yakıt",
+    text: "Dağıtım aracı",
+    from: "Şirket kartı",
+    vat: 2_000,
+  },
+  {
+    days: 5,
+    lira: 640,
+    name: "Mutfak ve temizlik",
+    text: "Çay, şeker, deterjan",
+    from: "Merkez kasa",
+    vat: 1_000,
+  },
+  {
+    days: 3,
+    lira: 900,
+    name: "Hurda karton satışı",
+    text: "Boş koliler",
+    from: "Merkez kasa",
+  },
+  {
+    days: 0,
+    lira: 1_850,
+    name: "Yakıt",
+    text: "Dağıtım aracı",
+    from: "Şirket kartı",
+    vat: 2_000,
+  },
+];
+
 const shift = (day: string, days: number): string =>
   new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -295,6 +376,60 @@ export const SAMPLE: SampleScript = (call, { has, on, today }) => {
       code: "SOGUK",
       name: "Soğuk oda",
       kind: "warehouse",
+    });
+  }
+  if (has("treasury")) {
+    const accounts = new Map<string, string>();
+    const accountOf = (name: string): string => accounts.get(name) as string;
+    const categoryOf = new Map(
+      SPENDING.map(({ kind, name }) => [
+        name,
+        save("treasury.category", { name, kind }).id,
+      ])
+    );
+    on(shift(today, -40), () => {
+      for (const { name, ...account } of MONEY)
+        accounts.set(name, save("treasury.account", { name, ...account }).id);
+    });
+    // In the order they happened: a till's days follow one another.
+    for (const { days, lira, name, text, from, vat } of [...SPENT].sort(
+      (a, b) => b.days - a.days
+    ))
+      on(shift(today, -days), () =>
+        call("treasury.quickExpense", {
+          account: accountOf(from),
+          category: categoryOf.get(name),
+          kind: SPENDING.find((each) => each.name === name)?.kind,
+          amount: lira * LIRA,
+          description: text,
+          vat_rate: vat ?? null,
+        })
+      );
+    on(shift(today, -2), () =>
+      call("treasury.transfer", {
+        from: accountOf("Merkez kasa"),
+        to: accountOf("Ziraat Bankası"),
+        amount: 5_000 * LIRA,
+        description: "Bankaya yatırılan nakit",
+      })
+    );
+    on(shift(today, -1), () => {
+      const { tills } = call<{
+        tills: { summary: { session: Row; expected: number } | null }[];
+      }>("treasury.session.read", {});
+      call("treasury.session.close", {
+        counts: tills.flatMap(({ summary }) =>
+          summary === null
+            ? []
+            : [
+                {
+                  session: summary.session.id,
+                  counted: summary.expected - 20 * LIRA,
+                  note: "Bozuk para eksik verilmiş",
+                },
+              ]
+        ),
+      });
     });
   }
 };

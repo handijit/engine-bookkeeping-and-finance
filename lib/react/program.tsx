@@ -10,14 +10,16 @@ import {
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
 import { createAttachmentClient } from "@handijitcom/domain-attachment";
+import { TreasuryTextsProvider } from "@handijitcom/domain-treasury/react";
 import {
   ALL_RECORDS,
   ATTACHMENTS_CHANNEL,
+  TREASURY_WORDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
-import { BoxSeam, People } from "react-bootstrap-icons";
+import { BoxSeam, People, Wallet2 } from "react-bootstrap-icons";
 
 import { HELP } from "./help";
 import { AttachmentsContext } from "./kit";
@@ -25,13 +27,17 @@ import { menuOf, SETTINGS_ITEM } from "./menu";
 import { AccountPage } from "./pages/AccountPage";
 import type { CardSections } from "./pages/AccountPage";
 import { AccountsPage } from "./pages/AccountsPage";
+import { CashMovementPage } from "./pages/CashMovementPage";
 import { CountPage } from "./pages/CountPage";
+import { DayEndPage, DayEndsPage } from "./pages/DayEndPage";
+import { MoneyAccountPage } from "./pages/MoneyAccountPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
 import { SettingsScreen } from "./pages/SettingsScreen";
 import { TasksPage } from "./pages/TasksPage";
 import { TodayPage } from "./pages/TodayPage";
+import { TreasuryPage } from "./pages/TreasuryPage";
 import type { Route } from "./routes";
 
 type BookkeepingProgramProps = {
@@ -56,7 +62,9 @@ const routeOf = ({ id: found, kind }: SearchHit): Route | null => {
     ? { view: "account", id }
     : kind === "product"
       ? { view: "product", id }
-      : null;
+      : kind === "money_account"
+        ? { view: "money-account", id }
+        : null;
 };
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
@@ -106,6 +114,18 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
         return <ProductsPage key={imports} {...tabOf(route)} />;
       case "product":
         return <ProductPage key={route.id} id={route.id} {...tabOf(route)} />;
+      case "treasury":
+        return <TreasuryPage key={imports} {...tabOf(route)} />;
+      case "money-account":
+        return (
+          <MoneyAccountPage key={route.id} id={route.id} {...tabOf(route)} />
+        );
+      case "cash-movement":
+        return <CashMovementPage key={route.id} id={route.id} />;
+      case "day-end":
+        return <DayEndPage />;
+      case "day-ends":
+        return <DayEndsPage />;
       case "count":
         return <CountPage />;
       case "reports":
@@ -135,10 +155,15 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       search={
         <ProgramSearch<Route>
           routeOf={routeOf}
-          icons={{ account: <People />, product: <BoxSeam /> }}
+          icons={{
+            account: <People />,
+            product: <BoxSeam />,
+            money_account: <Wallet2 />,
+          }}
           kindLabels={{
             account: program.term("account"),
             product: program.term("product"),
+            money_account: program.term("moneyAccount"),
           }}
           placeholder={`${program.term("account")} ya da ${program.term("product").toLocaleLowerCase("tr-TR")} ara`}
         />
@@ -161,7 +186,9 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
           records={ALL_RECORDS}
         >
           <AttachmentsContext value={files}>
-            {screenOf(route)}
+            <TreasuryTextsProvider texts={TREASURY_WORDS}>
+              {screenOf(route)}
+            </TreasuryTextsProvider>
           </AttachmentsContext>
         </EngineProvider>
       )}

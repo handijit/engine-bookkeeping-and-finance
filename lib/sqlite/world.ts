@@ -52,6 +52,7 @@ import {
   ACCOUNT_CURRENCIES,
   SETTING,
   SETTING_DEFAULTS,
+  TREASURY_WORDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import { serviceRecordOps } from "@handijitcom/engine-kit";
 import type { RecordDefinition, RecordService } from "@handijitcom/engine-kit";
@@ -279,7 +280,10 @@ const createWorld = (
     categoryType: TREASURY_RECORD_TYPES.category,
     settledSql: SETTLED_LINES,
   });
-  const treasury = createTreasuryService(data, { ledger: party.ledger });
+  const treasury = createTreasuryService(data, {
+    ledger: party.ledger,
+    texts: TREASURY_WORDS,
+  });
   const billingSchedule = createBillingScheduleService(data, {
     ledger: party.ledger as never,
   });

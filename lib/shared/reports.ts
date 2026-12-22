@@ -6,6 +6,18 @@ import type {
 } from "@handijitcom/report";
 
 import {
+  AS_OF_FILTER,
+  CURRENCY,
+  CURRENCY_FILTER,
+  money,
+  NAME,
+  PHONE,
+  phoneSql,
+  SEARCH_FILTER,
+} from "./report-columns";
+import { TREASURY_REPORTS } from "./reports-treasury";
+
+import {
   ACCOUNT_CURRENCIES,
   ACCOUNT_KINDS,
   PROMISE_PAYING_KINDS,
@@ -15,63 +27,9 @@ import {
 /** Raporlar's headings: the modules that have reports, in order. */
 const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
   { id: "party", label: "Cari" },
+  { id: "treasury", label: "Para" },
   { id: "catalog", label: "Stok" },
 ]);
-
-const money = (key: string, label: string): ReportColumn => ({
-  key,
-  label,
-  kind: "money",
-  currency: { field: "currency" },
-  total: "sum",
-  sort: true,
-  width: 16,
-});
-const NAME: ReportColumn = {
-  key: "name",
-  label: "Cari",
-  kind: "text",
-  sort: "name_sort",
-  width: 32,
-};
-const PHONE: ReportColumn = {
-  key: "phone",
-  label: "Telefon",
-  kind: "text",
-  width: 16,
-};
-const CURRENCY: ReportColumn = {
-  key: "currency",
-  label: "Para birimi",
-  kind: "text",
-  width: 10,
-};
-const CURRENCY_FILTER = {
-  key: "currency",
-  label: "Para birimi",
-  type: "choice",
-  column: "currency",
-  options: ACCOUNT_CURRENCIES.map((value) => ({ value, label: value })),
-} as const;
-const SEARCH_FILTER = {
-  key: "search",
-  label: "Cari ara",
-  type: "search",
-  column: "search",
-} as const;
-const AS_OF_FILTER = {
-  key: "as_of",
-  label: "Tarih",
-  type: "date",
-  default: "today",
-  required: true,
-} as const;
-
-/** A phone as the screens write it (0532 900 00 00); a foreign number stays as it is. */
-const phoneSql = (value: string): string =>
-  `CASE WHEN ${value} LIKE '+90%' AND length(${value}) = 13 THEN '0' || substr(${value}, 4, 3)
-    || ' ' || substr(${value}, 7, 3) || ' ' || substr(${value}, 10, 2)
-    || ' ' || substr(${value}, 12, 2) ELSE NULLIF(${value}, '') END`;
 
 /** What a cari is, in words, from its card. */
 const KIND_SQL = `CASE c.kind ${ACCOUNT_KINDS.map(
@@ -434,6 +392,7 @@ const reportsOf = (limits: readonly number[]): readonly ReportDefinition[] => [
   RISK_REPORT,
   BALANCES_REPORT,
   PROMISES_REPORT,
+  ...TREASURY_REPORTS,
   STOCK_REPORT,
   PRICE_REPORT,
 ];

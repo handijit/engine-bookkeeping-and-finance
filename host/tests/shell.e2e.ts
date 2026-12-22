@@ -91,6 +91,37 @@ test("the program is read-only while its license is not valid", async () => {
   await greyed("Yeni ürün");
   await page.getByRole("row", { name: /Bulgur 5 kg/ }).click();
   await greyed("Stok girişi");
+  await menu(page, "Kasa ve banka");
+  await greyed("Gider yaz");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /işlemler/ })
+    .first()
+    .click();
+  for (const name of ["Gelir yaz", "Virman", "Yeni kasa ya da banka"])
+    await expect(
+      page.getByRole("menuitem").filter({ hasText: name }).first(),
+      name
+    ).toBeDisabled();
+  // Without writing there is no day to close: the days closed before are shown.
+  await page.getByRole("menuitem", { name: "Gün sonu", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Geçmiş gün sonları" }).first()
+  ).toBeVisible();
+  await greyed("Gün sonu yap");
+  await menu(page, "Kasa ve banka");
+  await page.getByRole("row", { name: /Ziraat Bankası/ }).click();
+  for (const name of ["Gider yaz", "Virman"]) await greyed(name);
+  await page.getByRole("button", { name: "Diğer işlemler" }).click();
+  for (const name of ["Gelir yaz", "Bilgileri düzenle", "Kullanımdan kaldır"])
+    await expect(
+      page.getByRole("menuitem").filter({ hasText: name }).first(),
+      name
+    ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("row", { name: /Elektrik faturası/ }).click();
+  await greyed("Dosya ekle");
+  await greyed("Geri al");
   await settings(page, "Firma");
   const save = page.getByRole("button", { name: "Kaydet" }).first();
   await expect(save).toBeDisabled();
@@ -102,6 +133,7 @@ test("the program is read-only while its license is not valid", async () => {
     "Etiket ekle",
     "Ürün grubu ekle",
     "Depo ekle",
+    "Gelir gider türü ekle",
     "Dönemi kilitle",
   ])
     await greyed(name);

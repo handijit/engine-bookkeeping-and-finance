@@ -13,6 +13,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import { ITEM_LABEL_SIZES } from "@handijitcom/domain-stock";
 import {
+  CATEGORY_KINDS,
   MOVEMENT_SIDES,
   QUICK_TEXT_SCOPES,
   SETTING,
@@ -345,6 +346,35 @@ const AccountGroupSettings: FC = () => (
   />
 );
 
+/** Ayarlar > Gelir ve gider türleri. */
+const CashCategorySettings: FC = () => (
+  <RecordListSettings<Row>
+    record="cash_category"
+    label="Gelir ve gider türleri"
+    addLabel="Gelir gider türü ekle"
+    emptyMessage="Henüz gelir gider türü yok."
+    fields={["name", "kind", "parent", "accounting_code"]}
+    columns={[
+      {
+        key: "path",
+        label: "Ad",
+        isAlwaysVisible: true,
+        render: (row) => row["path"] as string,
+      },
+      {
+        key: "kind",
+        label: "Tür",
+        render: (row) => labelOf(CATEGORY_KINDS, row["kind"]),
+      },
+      {
+        key: "accounting_code",
+        label: "Muhasebe hesap kodu",
+        render: (row) => (row["accounting_code"] as string | null) ?? "–",
+      },
+    ]}
+  />
+);
+
 const TagSettings: FC = () => (
   <RecordListSettings<Row>
     record="party.tag"
@@ -401,6 +431,7 @@ const WarehouseSettings: FC = () => (
 
 export {
   AccountGroupSettings,
+  CashCategorySettings,
   PeriodSettings,
   ProductGroupSettings,
   QuickTextSettings,

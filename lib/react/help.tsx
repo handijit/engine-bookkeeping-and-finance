@@ -112,6 +112,54 @@ const HELP: readonly HelpArticle<Route>[] = [
     route: { view: "count" },
   },
   {
+    id: "expense",
+    title: "Gider ya da gelir yazmak",
+    summary: "Kasa ve banka > Gider yaz: tutar, tür, Kaydet.",
+    body: (
+      <p>
+        Kira, elektrik, yakıt gibi ödemeleri Gider yaz ile girin; paranın
+        çıktığı kasayı, bankayı ya da kartı seçin. Kaydettikten sonra
+        bildirimdeki Fişini ekle ile fişin fotoğrafını yanına koyabilirsiniz.
+        Yanlış yazdığınız gideri Gelir ve gider sekmesinden açıp geri alın.
+        Türleri Ayarlar&apos;da düzenlersiniz.
+      </p>
+    ),
+    keywords: ["gider", "masraf", "gelir", "fiş", "kira", "fatura"],
+    screens: ["treasury"],
+    route: { view: "treasury", tab: "movements" },
+  },
+  {
+    id: "transfer",
+    title: "Kasadan bankaya para yatırmak",
+    summary: "Kasa ve banka > Diğer işlemler > Virman.",
+    body: (
+      <p>
+        Kendi kasalarınız, bankalarınız ve kartlarınız arasındaki her para
+        hareketi virmandır: bankaya yatırdığınız nakit, bankadan çektiğiniz
+        para, ödediğiniz kart borcu. Virman gelir ya da gider sayılmaz.
+      </p>
+    ),
+    keywords: ["virman", "yatırmak", "çekmek", "kart borcu"],
+    screens: ["treasury"],
+    route: { view: "treasury" },
+  },
+  {
+    id: "day-end",
+    title: "Gün sonu yapmak",
+    summary: "Kasa ve banka > Gün sonu: kasayı sayın, farkı yazın, kapatın.",
+    body: (
+      <p>
+        Kasadaki banknot ve bozuklukları sayıp adetlerini yazın. Program olması
+        gerekenle karşılaştırır; fark varsa nedenini sorar. İsterseniz parayı
+        bankaya ya da başka kasaya devredin. Kapattığınız günün tutanağı Geçmiş
+        gün sonları&apos;nda kalır.
+      </p>
+    ),
+    keywords: ["gün sonu", "kasa sayımı", "kapanış", "fark", "devir"],
+    screens: ["treasury"],
+    route: { view: "day-end" },
+  },
+  {
     id: "import",
     title: "Kayıtları Excel'den almak",
     summary: "Ayarlar > İçe ve dışa aktarma: önce denetlenir, sonra yazılır.",

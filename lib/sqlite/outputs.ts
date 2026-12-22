@@ -6,8 +6,14 @@ import {
 } from "@handijitcom/domain-party";
 import type { AccountId, ContactId } from "@handijitcom/domain-party";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
+import type { SessionId } from "@handijitcom/domain-treasury";
+import {
+  sessionPrintData,
+  treasuryTemplates,
+} from "@handijitcom/domain-treasury";
 import {
   ACCOUNT_KINDS,
+  MONEY_TEXTS,
   OUTPUT,
   OUTPUT_NAMES,
 } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -92,7 +98,7 @@ ${field("Risk limiti", '{{limit | default:"–"}}')}
 
 /** The printed outputs of the modules: the statement, the letter and the cari's card. */
 const registerOutputs = (
-  { clock, outputs, party, read }: BookkeepingWorld,
+  { clock, outputs, party, read, treasury }: BookkeepingWorld,
   statementOf: StatementReader
 ): void => {
   const accountOf = (id: string) => {
@@ -225,6 +231,17 @@ const registerOutputs = (
         })),
       };
     },
+  });
+
+  const { closing, closingRoll } = treasuryTemplates(MONEY_TEXTS);
+  const sessionOf = (id: string) => treasury.sessionSummary(id as SessionId);
+  outputs.register({
+    code: OUTPUT.cashClose,
+    layouts: { A4: closing, "receipt-80": closingRoll },
+    title: (record) => titled(OUTPUT.cashClose, sessionOf(record).account.name),
+    data: (record, company) =>
+      sessionPrintData(sessionOf(record), { company, texts: MONEY_TEXTS }),
+    frozen: (record) => sessionOf(record).session.status === "closed",
   });
 };
 

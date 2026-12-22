@@ -1,6 +1,13 @@
 import type { MenuItemId } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { ReactNode } from "react";
-import { BarChart, BoxSeam, Gear, House, People } from "react-bootstrap-icons";
+import {
+  BarChart,
+  BoxSeam,
+  Gear,
+  House,
+  People,
+  Wallet2,
+} from "react-bootstrap-icons";
 
 import type { Route } from "./routes";
 
@@ -27,6 +34,12 @@ const menuOf = (
     route: { view: "accounts" },
     matches: ["account"],
     icon: <People />,
+  },
+  treasury: {
+    label: term("moneyAccount.plural"),
+    route: { view: "treasury" },
+    matches: ["money-account", "cash-movement", "day-end", "day-ends"],
+    icon: <Wallet2 />,
   },
   products: {
     label: term("product.plural"),

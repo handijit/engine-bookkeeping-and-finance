@@ -1,0 +1,348 @@
+import {
+  ProgramRecordDialog,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  MONEY_ACCOUNT_KINDS,
+  MONEY_KINDS,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import { DataTable, formatDate, StatusBadge } from "@handijitcom/ui";
+import type { DataTableColumn } from "@handijitcom/ui";
+import { useState } from "react";
+import type { FC } from "react";
+
+import {
+  countText,
+  MoreRows,
+  moneyText,
+  useBooks,
+  useList,
+  useRevision,
+  useSettled,
+} from "../kit";
+import type { Page } from "../kit";
+import { FilterDialog, isFiltering } from "../parts/FilterDialog";
+import type { Filters } from "../parts/FilterDialog";
+import { EntryDialog, MoveDialog } from "../parts/MoneyDialogs";
+import type { MoneyAccount } from "../parts/MoneyDialogs";
+import type { Route, TreasuryTab } from "../routes";
+
+type MovementRow = {
+  readonly id: string;
+  readonly date: string;
+  readonly category_name: string | null;
+  readonly kind_name: string;
+  readonly account_name: string;
+  readonly description: string | null;
+  readonly party_name: string | null;
+  readonly currency: string;
+  readonly money_in: number | null;
+  readonly money_out: number | null;
+};
+
+const NEW_ACCOUNT = [
+  "name",
+  "kind",
+  "currency",
+  "opening_balance",
+  "opening_rate",
+  "bank_name",
+  "iban",
+] as const;
+const ACCOUNT_FILTERS = ["kind", "active"] as const;
+const MOVEMENT_FILTERS = ["account", "category", "date"] as const;
+
+const kindOf = (kind: string): string =>
+  MONEY_ACCOUNT_KINDS.find(({ value }) => value === kind)?.label ?? "";
+
+/** What an account holds; on a card, a loan or a lease, what is owed on it. */
+const holds = ({
+  balance,
+  currency,
+  kind,
+}: Pick<MoneyAccount, "balance" | "currency" | "kind">): string =>
+  MONEY_KINDS.includes(kind) || balance > 0
+    ? moneyText(balance, currency)
+    : balance === 0
+      ? "Borç yok"
+      : `${moneyText(-balance, currency)} borç`;
+
+const ACCOUNT_COLUMNS: DataTableColumn<MoneyAccount>[] = [
+  {
+    key: "name",
+    label: "Ad",
+    isAlwaysVisible: true,
+    render: (row) => row.name,
+  },
+  {
+    key: "kind",
+    label: "Tür",
+    render: (row) =>
+      row.is_active ? (
+        kindOf(row.kind)
+      ) : (
+        <StatusBadge tone="neutral">Kullanımda değil</StatusBadge>
+      ),
+  },
+  {
+    key: "balance",
+    label: "Bakiye",
+    isMoney: true,
+    isAlwaysVisible: true,
+    render: holds,
+  },
+  {
+    key: "limit",
+    label: "Limit",
+    isMoney: true,
+    render: (row) => moneyText(row.credit_limit, row.currency),
+  },
+  {
+    key: "available",
+    label: "Kullanılabilir",
+    isMoney: true,
+    render: (row) => moneyText(row.available, row.currency),
+  },
+];
+
+const MOVEMENT_COLUMNS: DataTableColumn<MovementRow>[] = [
+  { key: "date", label: "Tarih", render: (row) => formatDate(row.date) },
+  {
+    key: "category",
+    label: "Tür",
+    isAlwaysVisible: true,
+    render: (row) => row.category_name ?? row.kind_name,
+  },
+  {
+    key: "description",
+    label: "Açıklama",
+    render: (row) =>
+      [row.party_name, row.description].filter(Boolean).join(" · ") || "–",
+  },
+  {
+    key: "account",
+    label: "Kasa ya da banka",
+    render: (row) => row.account_name,
+  },
+  {
+    key: "in",
+    label: "Gelir",
+    isMoney: true,
+    render: (row) => moneyText(row.money_in, row.currency),
+  },
+  {
+    key: "out",
+    label: "Gider",
+    isMoney: true,
+    isAlwaysVisible: true,
+    render: (row) => moneyText(row.money_out, row.currency),
+  },
+];
+
+type Dialog = "account" | "expense" | "income" | "transfer" | "filter";
+
+/** Kasa ve banka (ListPage): what stands where, and what came in and went out for what. */
+const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
+  tab = "accounts",
+}) => {
+  const { call, recordOf, term } = useBooks();
+  const navigation = useNavigation<Route>();
+  const [search, setSearch] = useState("");
+  const settled = useSettled(search).trim();
+  const [filters, setFilters] = useState<Filters>({});
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [revision, reload] = useRevision();
+  const isAccounts = tab === "accounts";
+  const counts = useLoad(async () => {
+    const [accounts, movements] = await Promise.all([
+      call<Page<unknown>>("treasury.account:list", {
+        filters: { active: true },
+        limit: 1,
+      }),
+      call<Page<unknown>>("treasury.movement:list", { limit: 1 }),
+    ]);
+    return { accounts: accounts.total, movements: movements.total };
+  }, [revision]);
+  const text = settled === "" ? {} : { search: settled };
+  const accounts = useList<MoneyAccount>(
+    isAccounts ? "treasury.account:list" : null,
+    { ...text, filters: { active: true, ...filters } },
+    revision
+  );
+  const movements = useList<MovementRow>(
+    isAccounts ? null : "treasury.movement:list",
+    { ...text, filters },
+    revision
+  );
+  const list = isAccounts ? accounts : movements;
+  const shown = list.data?.rows.length ?? 0;
+  const definition = recordOf(isAccounts ? "money_account" : "cash_movement");
+  const close = (): void => setDialog(null);
+  const newAccount = {
+    label: "Yeni kasa ya da banka",
+    onClick: () => setDialog("account"),
+  };
+  const spend = { label: "Gider yaz", onClick: () => setDialog("expense") };
+  return (
+    <>
+      <ListPage
+        title={term("moneyAccount.plural")}
+        primaryAction={spend}
+        moreActions={[
+          {
+            id: "day-end",
+            label: "Gün sonu",
+            onSelect: () => navigation.navigate({ view: "day-end" }),
+          },
+          {
+            id: "income",
+            label: "Gelir yaz",
+            onSelect: () => setDialog("income"),
+            isWrite: true,
+          },
+          {
+            id: "transfer",
+            label: "Virman",
+            onSelect: () => setDialog("transfer"),
+            isWrite: true,
+          },
+          {
+            id: "account",
+            label: newAccount.label,
+            onSelect: newAccount.onClick,
+            isWrite: true,
+          },
+          {
+            id: "day-ends",
+            label: "Geçmiş gün sonları",
+            onSelect: () => navigation.navigate({ view: "day-ends" }),
+          },
+          {
+            id: "import",
+            label: "Excel'den aktar",
+            onSelect: () => navigation.navigate({ view: "import" }),
+          },
+        ]}
+        tabs={{
+          items: [
+            {
+              id: "accounts",
+              label: "Kasa ve bankalar",
+              count: counts.data?.accounts ?? 0,
+            },
+            {
+              id: "movements",
+              label: "Gelir ve gider",
+              count: counts.data?.movements ?? 0,
+            },
+          ],
+          activeId: tab,
+          onChange: (id) => {
+            setSearch("");
+            setFilters({});
+            navigation.replace({ view: "treasury", tab: id as TreasuryTab });
+          },
+        }}
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: isAccounts
+            ? "Ad, banka ya da IBAN"
+            : "Açıklama ya da belge no",
+        }}
+        onOpenFilter={() => setDialog("filter")}
+        isLoading={list.isLoading && list.data === null}
+        error={list.error}
+        onRetry={list.reload}
+        isEmpty={shown === 0}
+        isFiltered={settled !== "" || isFiltering(filters)}
+        onClearFilter={() => {
+          setSearch("");
+          setFilters({});
+        }}
+        empty={
+          isAccounts
+            ? {
+                title: "Henüz kasa ya da banka yok.",
+                description:
+                  "Kasanızı, bankalarınızı ve kartlarınızı bugünkü bakiyeleriyle ekleyin.",
+                action: newAccount,
+              }
+            : {
+                title: "Henüz gelir ya da gider yok.",
+                description:
+                  "Kira, elektrik, yakıt gibi giderlerinizi yazın; raporlarda türüne göre toplanır.",
+                action: spend,
+              }
+        }
+        footer={{
+          count: countText(
+            shown,
+            list.data?.total ?? 0,
+            isAccounts ? "kayıt" : "hareket"
+          ),
+          hint: <MoreRows list={list} />,
+        }}
+        testId="treasury"
+      >
+        {isAccounts ? (
+          <DataTable<MoneyAccount>
+            label="Kasa ve bankalar"
+            rows={accounts.data?.rows ?? []}
+            getRowKey={(row) => row.id}
+            onRowActivate={({ id }) =>
+              navigation.navigate({ view: "money-account", id })
+            }
+            columns={ACCOUNT_COLUMNS}
+          />
+        ) : (
+          <DataTable<MovementRow>
+            label="Gelir ve gider"
+            rows={movements.data?.rows ?? []}
+            getRowKey={(row) => row.id}
+            onRowActivate={({ id }) =>
+              navigation.navigate({ view: "cash-movement", id })
+            }
+            columns={MOVEMENT_COLUMNS}
+          />
+        )}
+      </ListPage>
+      {dialog === "account" ? (
+        <ProgramRecordDialog
+          record="money_account"
+          title={newAccount.label}
+          fields={NEW_ACCOUNT}
+          onClose={close}
+          onSaved={(row) => {
+            close();
+            navigation.navigate({
+              view: "money-account",
+              id: row.id as string,
+            });
+          }}
+        />
+      ) : null}
+      {dialog === "expense" || dialog === "income" ? (
+        <EntryDialog kind={dialog} onClose={close} onSaved={reload} />
+      ) : null}
+      {dialog === "transfer" ? (
+        <MoveDialog onClose={close} onSaved={reload} />
+      ) : null}
+      {dialog === "filter" && definition !== undefined ? (
+        <FilterDialog
+          definition={definition}
+          only={isAccounts ? ACCOUNT_FILTERS : MOVEMENT_FILTERS}
+          values={filters}
+          onClose={close}
+          onApply={(next) => {
+            setFilters(next);
+            close();
+          }}
+        />
+      ) : null}
+    </>
+  );
+};
+
+export { holds, kindOf, TreasuryPage };

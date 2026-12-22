@@ -1,0 +1,218 @@
+import { formatMoney, todayIso } from "@handijitcom/app-kit";
+import { useLoad } from "@handijitcom/app-kit/program-react";
+import { useNavigation } from "@handijitcom/app-kit/react";
+import { asPct2 } from "@handijitcom/decimal";
+import type { Pct2 } from "@handijitcom/decimal";
+import { VAT_TIERS, vatRateOn } from "@handijitcom/domain-tax";
+import {
+  ExpenseDialog,
+  ReverseMovementDialog,
+  TransferDialog,
+} from "@handijitcom/domain-treasury/react";
+import type { ReversibleMovement } from "@handijitcom/domain-treasury/react";
+import { toast } from "@handijitcom/ui";
+import type { FC } from "react";
+
+import { useBooks } from "../kit";
+import type { Page } from "../kit";
+import type { Route } from "../routes";
+
+/** A till, a bank or a card as the lists and the dialogs read it. */
+type MoneyAccount = Readonly<Record<string, unknown>> & {
+  readonly id: string;
+  readonly version: number;
+  readonly name: string;
+  readonly kind: string;
+  readonly currency: string;
+  readonly balance: number;
+  readonly credit_limit: number | null;
+  readonly available: number | null;
+  readonly is_active: boolean;
+};
+
+/** The VAT rates in force today, none first. */
+const vatRates = (): readonly Pct2[] => [
+  asPct2(0),
+  ...VAT_TIERS.flatMap((tier) => vatRateOn(tier, todayIso()) ?? []).sort(
+    (a, b) => a - b
+  ),
+];
+
+const ACTIVE = { filters: { active: true }, limit: 200 };
+
+/** The accounts in use, `first` at the head when it is one of them. */
+const useMoneyAccounts = (first?: string): readonly MoneyAccount[] | null => {
+  const { call } = useBooks();
+  const { data } = useLoad(
+    () => call<Page<MoneyAccount>>("treasury.account:list", ACTIVE),
+    []
+  );
+  return data === null
+    ? null
+    : [...data.rows].sort(
+        (a, b) => Number(b.id === first) - Number(a.id === first)
+      );
+};
+
+type EntryDialogProps = {
+  readonly kind: "expense" | "income";
+  /** The account it is written from; the first of the list otherwise. */
+  readonly account?: string;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+};
+
+/** Gider yaz, Gelir yaz: the notice opens the line, where its receipt is kept beside it. */
+const EntryDialog: FC<EntryDialogProps> = ({
+  kind,
+  account,
+  onClose,
+  onSaved,
+}) => {
+  const { call } = useBooks();
+  const navigation = useNavigation<Route>();
+  const accounts = useMoneyAccounts(account);
+  const categories = useLoad(
+    () =>
+      call<Page<{ id: string; path: string }>>("treasury.category:list", {
+        filters: { kind: [kind] },
+        limit: 200,
+      }),
+    [kind]
+  );
+  if (accounts === null || categories.data === null) return null;
+  return (
+    <ExpenseDialog
+      kind={kind}
+      accounts={accounts}
+      categories={categories.data.rows.map(({ id, path }) => ({
+        id,
+        name: path,
+      }))}
+      vatRates={vatRates()}
+      today={todayIso()}
+      port={{
+        save: async ({
+          accountId,
+          amount,
+          categoryId,
+          date,
+          description,
+          documentRef,
+          rate = null,
+          vatRate = null,
+        }) => {
+          const { id } = await call<{ id: string }>("treasury.quickExpense", {
+            account: accountId,
+            amount,
+            category: categoryId,
+            kind,
+            date,
+            description,
+            document_ref: documentRef,
+            rate,
+            vat_rate: vatRate,
+          });
+          const currency = accounts.find(
+            (each) => each.id === accountId
+          )?.currency;
+          toast.success(
+            `${formatMoney(amount, currency)} ${kind === "expense" ? "gider" : "gelir"} yazıldı.`,
+            {
+              action: {
+                label: "Fişini ekle",
+                onClick: () =>
+                  navigation.navigate({ view: "cash-movement", id }),
+              },
+            }
+          );
+        },
+      }}
+      onClose={onClose}
+      onSaved={() => {
+        onSaved();
+        onClose();
+      }}
+    />
+  );
+};
+
+type MoveDialogProps = {
+  readonly from?: string;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+};
+
+/** Virman: money from one of the company's own accounts to another. */
+const MoveDialog: FC<MoveDialogProps> = ({ from, onClose, onSaved }) => {
+  const { call } = useBooks();
+  const accounts = useMoneyAccounts();
+  if (accounts === null) return null;
+  return (
+    <TransferDialog
+      isOpen
+      accounts={accounts as never}
+      today={todayIso()}
+      fromAccountId={(from ?? null) as never}
+      port={{
+        transfer: async (input) => {
+          await call("treasury.transfer", {
+            from: input.fromAccountId,
+            to: input.toAccountId,
+            amount: input.amount,
+            to_amount: input.toAmount ?? null,
+            from_rate: input.fromRate ?? null,
+            to_rate: input.toRate ?? null,
+            date: input.date,
+            description: input.description ?? null,
+          });
+          toast.success("Virman yazıldı.");
+          onSaved();
+        },
+      }}
+      onClose={onClose}
+    />
+  );
+};
+
+type TakeBackDialogProps = {
+  readonly movement: ReversibleMovement;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+};
+
+/** Taking a movement back: by its counter-line, or by a correction once its day is closed. */
+const TakeBackDialog: FC<TakeBackDialogProps> = ({
+  movement,
+  onClose,
+  onDone,
+}) => {
+  const { call } = useBooks();
+  const accounts = useMoneyAccounts();
+  if (accounts === null) return null;
+  return (
+    <ReverseMovementDialog
+      movement={movement}
+      accounts={accounts.filter(
+        ({ currency }) => currency === movement.currency
+      )}
+      isReasonRequired={false}
+      port={{
+        takeBack: (id, { accountId, reason }) =>
+          call("treasury.movement.takeBack", {
+            id,
+            reason,
+            account: accountId,
+          }),
+      }}
+      onClose={onClose}
+      onDone={() => {
+        toast.success("Hareket geri alındı.");
+        onDone();
+      }}
+    />
+  );
+};
+
+export type { MoneyAccount };
+export { EntryDialog, MoveDialog, TakeBackDialog };

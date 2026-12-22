@@ -55,6 +55,18 @@ const card =
     if (open !== null) await tab(page, open);
   };
 
+const moneyAccount =
+  (name: string) =>
+  async (page: QaPage): Promise<void> => {
+    const p = asPage(page);
+    await menu(p, "Kasa ve banka");
+    await p
+      .getByRole("row", { name: new RegExp(name) })
+      .first()
+      .click();
+    await p.getByRole("heading", { name }).first().waitFor();
+  };
+
 const report = (name: string) => ({
   name: `Rapor: ${name}`,
   open: async (page: QaPage) => {
@@ -211,6 +223,68 @@ test("QA gates", async () => {
         },
         dialogs: [{ name: "Süz", open: button("Süz") }],
       },
+      {
+        name: "Kasa ve banka",
+        open: { menu: "Kasa ve banka" },
+        tabs: ["Gelir ve gider", "Kasa ve bankalar"],
+        dialogs: [
+          { name: "Gider yaz", open: button("Gider yaz") },
+          { name: "Süz", open: button("Süz") },
+          ...["Gelir yaz", "Virman", "Yeni kasa ya da banka"].map(menuDialog),
+        ],
+      },
+      {
+        name: "Kasa",
+        open: moneyAccount("Merkez kasa"),
+        tabs: ["Bilgiler"],
+        dialogs: ["Bilgileri düzenle", "Kullanımdan kaldır"].map(menuDialog),
+      },
+      {
+        name: "Banka",
+        open: moneyAccount("Ziraat Bankası"),
+        tabs: ["Bilgiler"],
+        dialogs: ["Bilgileri düzenle"].map(menuDialog),
+      },
+      {
+        name: "Kart",
+        open: moneyAccount("Şirket kartı"),
+        tabs: ["Bilgiler"],
+        dialogs: ["Bilgileri düzenle"].map(menuDialog),
+      },
+      {
+        name: "Gider",
+        open: async (page) => {
+          await moneyAccount("Ziraat Bankası")(page);
+          await asPage(page)
+            .getByRole("row", { name: /Elektrik faturası/ })
+            .click();
+          await asPage(page).getByText("Fiş ve belgeler").waitFor();
+        },
+        dialogs: [
+          {
+            name: "Geri al",
+            open: (page) =>
+              asPage(page)
+                .getByRole("button", { name: "Geri al" })
+                .first()
+                .click(),
+          },
+        ],
+      },
+      {
+        name: "Gün sonu",
+        open: async (page) => {
+          await menu(asPage(page), "Kasa ve banka");
+          await more("Gün sonu")(page);
+        },
+      },
+      {
+        name: "Geçmiş gün sonları",
+        open: async (page) => {
+          await menu(asPage(page), "Kasa ve banka");
+          await more("Geçmiş gün sonları")(page);
+        },
+      },
       { name: "Raporlar", open: { menu: "Raporlar" } },
       ...[
         "Borçlular ve yaşlandırma",
@@ -218,6 +292,10 @@ test("QA gates", async () => {
         "Risk aşımı",
         "Cari bakiyeleri",
         "Ödeme sözleri",
+        "Gelir ve gider",
+        "Kasa ve banka hareketleri",
+        "Gün sonları",
+        "Kredi ve kart borçları",
         "Stok durumu",
         "Fiyat listesi",
       ].map(report),
@@ -233,6 +311,7 @@ test("QA gates", async () => {
       section("Hazır açıklamalar", ["Hazır açıklama ekle"]),
       section("Cari grupları", ["Cari grubu ekle"]),
       section("Etiketler", ["Etiket ekle"]),
+      section("Gelir ve gider türleri", ["Gelir gider türü ekle"]),
       section("Ürün grupları", ["Ürün grubu ekle"]),
       section("Depolar", ["Depo ekle"]),
       section("Barkod etiketi"),

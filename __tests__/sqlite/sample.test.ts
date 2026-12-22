@@ -18,6 +18,10 @@ const TABLES = [
   "stock_summary",
   "stock_item_total",
   "reminder_task",
+  "treasury_account",
+  "treasury_category",
+  "treasury_movement",
+  "treasury_session",
 ];
 
 it("loads the host's sample with debts, promises and stock, and clears every trace of it", () => {
@@ -39,6 +43,14 @@ it("loads the host's sample with debts, promises and stock, and clears every tra
     tasks: { total: 2 },
     critical: 2,
   });
+  // A till holds what it opened with before anything is paid from it.
+  for (const { id } of books.list("treasury.account", {})) {
+    const { rows } = books.call<{ rows: { kind: string }[] }>(
+      "treasury.account.statement",
+      { account: id }
+    );
+    expect(rows.at(-1)).toMatchObject({ kind: "opening" });
+  }
   books.call("sample.clear");
   expect(counts()).toEqual(empty);
 });

@@ -26,6 +26,8 @@ import { sampleModule } from "./modules/sample";
 import { settingsModule } from "./modules/settings";
 import { shellModule } from "./modules/shell";
 import { transferModule } from "./modules/transfer";
+import { createTreasuryFaces, treasuryModule } from "./modules/treasury";
+import type { TreasuryFaces } from "./modules/treasury";
 import { registerOutputs } from "./outputs";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
@@ -51,7 +53,7 @@ type BookkeepingDataHostOptions = {
     readonly modules?: readonly EngineModule[];
     readonly operations?: (
       world: BookkeepingWorld,
-      within: PartyFaces & CatalogFaces
+      within: PartyFaces & CatalogFaces & TreasuryFaces
     ) => OperationTable;
     readonly sample?: SampleScript;
   };
@@ -86,6 +88,7 @@ const createBookkeepingDataHost = ({
       const faces = {
         ...createPartyFaces(world),
         ...createCatalogFaces(world),
+        ...createTreasuryFaces(world),
       };
       const statementOf = createStatementReader(world);
       registerOutputs(world, statementOf);
@@ -96,6 +99,7 @@ const createBookkeepingDataHost = ({
         ...attachmentsModule(world),
         ...partyModule(world, { ...faces, statementOf }),
         ...catalogModule(world, faces),
+        ...treasuryModule(world, faces),
         ...shellModule(world, {
           sources: world.registry.sources,
           hasRecords: () =>

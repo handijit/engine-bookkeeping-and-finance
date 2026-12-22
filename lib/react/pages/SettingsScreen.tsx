@@ -16,6 +16,7 @@ import { useBooks } from "../kit";
 import type { Route, SettingsSection } from "../routes";
 import {
   AccountGroupSettings,
+  CashCategorySettings,
   PeriodSettings,
   ProductGroupSettings,
   QuickTextSettings,
@@ -65,6 +66,17 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
       content: <AccountGroupSettings />,
     },
     { id: "tags", label: "Etiketler", content: <TagSettings /> },
+    ...(has("treasury")
+      ? ([
+          {
+            id: "cash-categories",
+            label: "Gelir ve gider türleri",
+            description:
+              "Giderlerin ve gelirlerin raporlarda toplandığı başlıklar.",
+            content: <CashCategorySettings />,
+          },
+        ] satisfies SettingsPageSection<SettingsSection>[])
+      : []),
     ...(has("catalog")
       ? ([
           {

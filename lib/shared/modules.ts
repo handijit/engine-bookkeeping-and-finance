@@ -9,6 +9,7 @@ const MODULE_LIST = [
   "attachments",
   "party",
   "catalog",
+  "treasury",
   "shell",
   "sample",
   "transfer",
@@ -24,6 +25,7 @@ const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
   attachments: "core",
   party: "reminders",
   catalog: "core",
+  treasury: "party",
   dashboard: "core",
 });
 

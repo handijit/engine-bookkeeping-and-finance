@@ -93,7 +93,13 @@ describe("the attachments", () => {
         glyph: "program-frame",
         modules: MODULE_LIST.filter(
           (module) =>
-            !["attachments", "party", "reminders", "catalog"].includes(module)
+            ![
+              "attachments",
+              "party",
+              "reminders",
+              "catalog",
+              "treasury",
+            ].includes(module)
         ),
       }),
     });

@@ -26,4 +26,5 @@ export {
 } from "./shared/records";
 export { REPORT_GROUPS, reportsOf } from "./shared/reports";
 export { ENGINE_TERMS } from "./shared/terms";
+export { MONEY_TEXTS, TREASURY_WORDS } from "./shared/treasury-texts";
 export * from "./shared/records/index";

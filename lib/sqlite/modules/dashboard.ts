@@ -1,5 +1,6 @@
 import { addDays } from "@handijitcom/date";
 import {
+  MONEY_KINDS,
   REPORT_GROUPS,
   reportsOf,
 } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -26,6 +27,7 @@ const dashboardModule = ({
   party,
   program,
   tasks,
+  treasury,
 }: BookkeepingWorld): OperationTable => {
   registerReportFunctions(db.raw);
   const reports = createReportOperations({
@@ -63,6 +65,16 @@ const dashboardModule = ({
                 limit: 1,
               }).total
             : 0,
+          // What the tills, the banks and the POS hold together, in lira accounts.
+          money: has("treasury")
+            ? treasury
+                .listAccounts()
+                .filter(
+                  ({ currency, kind }) =>
+                    currency === "TRY" && MONEY_KINDS.includes(kind)
+                )
+                .reduce((sum, { balance }) => sum + balance, 0)
+            : null,
           critical: has("catalog") ? item.belowCritical().length : 0,
         };
       },
