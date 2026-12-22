@@ -1,12 +1,13 @@
 import { engineProgramOptions } from "@handijitcom/app-kit/program";
 import type { ProgramOptions } from "@handijitcom/app-kit/program";
+import { createAttachmentExtension } from "@handijitcom/domain-attachment/electron";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
+  ATTACHMENTS_CHANNEL,
   BOOKKEEPING_CHANNELS,
   OUTPUT_NAMES,
 } from "@handijitcom/engine-bookkeeping-and-finance";
-
-import { ATTACHMENTS_WRITE, attachmentsExtension } from "./attachments";
+import { app, nativeImage, shell } from "electron";
 
 type BookkeepingProgramOptions = ReturnType<typeof engineProgramOptions> &
   Required<Pick<ProgramOptions, "outputs">> &
@@ -22,7 +23,7 @@ const bookkeepingProgramOptions = (
 ): BookkeepingProgramOptions => ({
   ...engineProgramOptions({
     channels: BOOKKEEPING_CHANNELS,
-    mainWrites: [ATTACHMENTS_WRITE],
+    mainWrites: [ATTACHMENTS_CHANNEL],
     jobs: [
       {
         channel: "party.promise.scan",
@@ -46,7 +47,12 @@ const bookkeepingProgramOptions = (
     modules: program.modules,
   }),
   ...(program.isModuleOn("attachments")
-    ? { extension: attachmentsExtension }
+    ? {
+        extension: createAttachmentExtension({
+          channel: ATTACHMENTS_CHANNEL,
+          electron: { app, nativeImage, shell },
+        }) as unknown as NonNullable<ProgramOptions["extension"]>,
+      }
     : {}),
   outputs: () => ({ titleOf: (output: string) => OUTPUT_NAMES[output] }),
 });

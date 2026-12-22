@@ -143,6 +143,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
   };
   const load = (
     <WriteButton
+      type="button"
       variant={UIVariant.SECONDARY}
       size={UISize.SMALL}
       onClick={() =>
@@ -214,6 +215,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
         if (view === "matched")
           return (
             <WriteButton
+              type="button"
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={() => setOpen({ kind: "unmatch", line: row })}
@@ -224,6 +226,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
         if (view === "ignored")
           return (
             <WriteButton
+              type="button"
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={() =>
@@ -241,6 +244,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
           <>
             {offer !== undefined && isReady(offer) ? (
               <WriteButton
+                type="button"
                 variant={UIVariant.GHOST}
                 size={UISize.SMALL}
                 disabled={isConfirming}
@@ -250,6 +254,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
               </WriteButton>
             ) : null}
             <WriteButton
+              type="button"
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={() => setOpen({ kind: "match", line: row })}
@@ -257,6 +262,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
               {offer !== undefined && isReady(offer) ? "Değiştir" : "Eşleştir"}
             </WriteButton>
             <WriteButton
+              type="button"
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={() => setOpen({ kind: "ignore", line: row })}
@@ -332,6 +338,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
             />
             {view === "waiting" && sure.length > 0 ? (
               <WriteButton
+                type="button"
                 variant={UIVariant.SECONDARY}
                 size={UISize.SMALL}
                 disabled={isConfirming}

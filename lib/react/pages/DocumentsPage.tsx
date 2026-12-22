@@ -220,12 +220,14 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
                   <>
                     <span>{`${String(ticked.length)} irsaliye seçildi`}</span>
                     <WriteButton
+                      type="button"
                       variant={UIVariant.SECONDARY}
                       onClick={() => void invoiceTicked()}
                     >
                       Seçilenleri faturala
                     </WriteButton>
                     <Button
+                      type="button"
                       variant={UIVariant.SECONDARY}
                       onClick={() =>
                         void printMerged(

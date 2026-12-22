@@ -254,7 +254,11 @@ const LetterCard: FC<LetterCardProps> = ({ account, revision, onWrite }) => {
       <TableCard
         title="Mutabakat mektupları"
         toolbar={
-          <WriteButton variant={UIVariant.SECONDARY} onClick={onWrite}>
+          <WriteButton
+            type="button"
+            variant={UIVariant.SECONDARY}
+            onClick={onWrite}
+          >
             Mutabakat mektubu yaz
           </WriteButton>
         }
@@ -319,6 +323,7 @@ const LetterCard: FC<LetterCardProps> = ({ account, revision, onWrite }) => {
                   row.response !== "pending" ? null : (
                     <>
                       <WriteButton
+                        type="button"
                         variant={UIVariant.SECONDARY}
                         size={UISize.SMALL}
                         onClick={() => setAnswering(row)}
@@ -326,6 +331,7 @@ const LetterCard: FC<LetterCardProps> = ({ account, revision, onWrite }) => {
                         Yanıtı yaz
                       </WriteButton>{" "}
                       <WriteButton
+                        type="button"
                         variant={UIVariant.GHOST}
                         size={UISize.SMALL}
                         onClick={() => setRemoving(row)}

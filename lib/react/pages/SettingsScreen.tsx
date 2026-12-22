@@ -9,17 +9,20 @@ import {
   useCompanySettings,
 } from "@handijitcom/app-kit/program-react";
 import { SettingsPage, useNavigation } from "@handijitcom/app-kit/react";
-import type { SettingsPageSection } from "@handijitcom/app-kit/react";
+import type {
+  SettingsPageSection,
+  SettingsSectionId,
+} from "@handijitcom/app-kit/react";
 import type { FC } from "react";
 
 import { useBooks } from "../kit";
-import type { Route, SettingsSection } from "../routes";
+import type { Route } from "../routes";
 import { useDeviceSettings } from "../parts/devices";
 import { SeriesList } from "../parts/lists";
 
 type SettingsScreenProps = {
   readonly bridge: ProgramBridge;
-  readonly section?: SettingsSection;
+  readonly section?: SettingsSectionId;
 };
 
 /** Ayarlar (TASARIM section 3): the closed list of what is the program's own. */
@@ -31,7 +34,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   const navigation = useNavigation<Route>();
   const company = useCompanySettings();
   const devices = useDeviceSettings();
-  const sections: SettingsPageSection<SettingsSection>[] = [
+  const sections: SettingsPageSection[] = [
     {
       id: "company",
       label: "Firma",
@@ -42,17 +45,15 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
       ? ([
           {
             id: "series",
-            label: "Belge serileri",
             description:
               "Numara, serinin üç harfi, yıl ve sıradan oluşur; belge kesildiğinde verilir.",
             content: <SeriesList />,
           },
-        ] satisfies SettingsPageSection<SettingsSection>[])
+        ] satisfies SettingsPageSection[])
       : []),
-    { id: "devices", label: "Cihazlar", ...devices },
+    { id: "devices", ...devices },
     {
       id: "transfer",
-      label: "İçe ve dışa aktarma",
       content: (
         <>
           <ImportSettings
@@ -64,22 +65,19 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
     },
     {
       id: "sample",
-      label: "Örnek veri",
       content: <SampleSettings />,
     },
     {
       id: "backup",
-      label: "Yedekleme",
       content: <BackupSettings bridge={bridge} />,
     },
     {
       id: LICENSE_SECTION,
-      label: "Lisans",
       content: <LicenseSettingsSection />,
     },
   ];
   return (
-    <SettingsPage<SettingsSection>
+    <SettingsPage
       sections={sections}
       current={section}
       onSelect={(next) =>

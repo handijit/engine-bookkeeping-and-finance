@@ -218,6 +218,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
                   <>
                     {next === undefined ? null : (
                       <WriteButton
+                        type="button"
                         variant={UIVariant.GHOST}
                         size={UISize.SMALL}
                         onClick={() => move(row, next)}
@@ -228,6 +229,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
                     {row.status === "sent_for_collection" ||
                     row.status === "pledged" ? (
                       <WriteButton
+                        type="button"
                         variant={UIVariant.GHOST}
                         size={UISize.SMALL}
                         onClick={() => move(row, "bounced")}

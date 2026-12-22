@@ -1,15 +1,5 @@
-import type { LICENSE_SECTION } from "@handijitcom/app-kit/program-react";
+import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 import type { DocumentType } from "@handijitcom/engine-bookkeeping-and-finance";
-
-/** Ayarlar's sections. */
-type SettingsSection =
-  | "company"
-  | "series"
-  | "devices"
-  | "transfer"
-  | "sample"
-  | "backup"
-  | typeof LICENSE_SECTION;
 
 /** The tabs of Cariler. */
 type AccountsTab =
@@ -86,7 +76,7 @@ type Route =
   | { readonly view: "report"; readonly id: string }
   | { readonly view: "period" }
   | { readonly view: "import" }
-  | { readonly view: "settings"; readonly section?: SettingsSection };
+  | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
 export type {
   AccountsTab,
@@ -95,6 +85,5 @@ export type {
   DuesTab,
   ProductsTab,
   Route,
-  SettingsSection,
   TreasuryTab,
 };

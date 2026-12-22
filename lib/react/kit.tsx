@@ -100,6 +100,7 @@ const MoreRows = ({
 }): ReactElement | null =>
   list.more === undefined ? null : (
     <Button
+      type="button"
       variant={UIVariant.SECONDARY}
       onClick={list.more}
       disabled={list.isLoading}

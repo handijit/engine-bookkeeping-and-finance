@@ -121,6 +121,7 @@ const PeriodPage: FC = () => {
         >
           {lock === null ? null : (
             <WriteButton
+              type="button"
               variant={UIVariant.SECONDARY}
               onClick={() =>
                 void act(
@@ -134,6 +135,7 @@ const PeriodPage: FC = () => {
             </WriteButton>
           )}
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() => setLocking(true)}
           >

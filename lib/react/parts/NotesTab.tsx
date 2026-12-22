@@ -141,6 +141,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
         title="Ödeme sözleri"
         toolbar={
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() => setDialog("promise")}
           >
@@ -200,6 +201,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
                 isAlwaysVisible: true,
                 render: (row) => (
                   <WriteButton
+                    type="button"
                     variant={UIVariant.GHOST}
                     size={UISize.SMALL}
                     onClick={() =>
@@ -225,6 +227,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
         title="Notlar"
         actions={
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() => setDialog("note")}
           >
@@ -261,6 +264,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
                 isAlwaysVisible: true,
                 render: (row) => (
                   <WriteButton
+                    type="button"
                     variant={UIVariant.GHOST}
                     size={UISize.SMALL}
                     onClick={() =>

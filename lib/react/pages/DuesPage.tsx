@@ -317,6 +317,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day }) => {
         ) : (
           <>
             <WriteButton
+              type="button"
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={() => setOpen({ kind: "pay", due })}
@@ -324,6 +325,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day }) => {
               {due.direction === "receivable" ? "Tahsil et" : "Öde"}
             </WriteButton>
             <WriteButton
+              type="button"
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={() => setOpen({ kind: "postpone", due })}
@@ -332,6 +334,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day }) => {
             </WriteButton>
             {due.kind === "planned" ? (
               <WriteButton
+                type="button"
                 variant={UIVariant.GHOST}
                 size={UISize.SMALL}
                 onClick={() => setOpen({ kind: "skip", due })}
@@ -390,6 +393,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day }) => {
         <>
           {row.state === "stuck" ? (
             <WriteButton
+              type="button"
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={() => void runNow(row.id, row.name)}
@@ -399,6 +403,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day }) => {
           ) : null}
           {row.state === "active" || row.state === "paused" ? (
             <WriteButton
+              type="button"
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={() =>
@@ -419,6 +424,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day }) => {
             </WriteButton>
           ) : null}
           <WriteButton
+            type="button"
             variant={UIVariant.GHOST}
             size={UISize.SMALL}
             onClick={() => setOpen({ kind: "remove", row })}
@@ -541,6 +547,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day }) => {
                     <>
                       <span>{`${String(letters.length)} ${lower("account")} seçildi`}</span>
                       <Button
+                        type="button"
                         variant={UIVariant.SECONDARY}
                         onClick={() =>
                           void printMerged(

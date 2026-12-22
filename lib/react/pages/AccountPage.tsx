@@ -302,6 +302,7 @@ const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
       title="Yetkililer"
       toolbar={
         <WriteButton
+          type="button"
           variant={UIVariant.SECONDARY}
           onClick={() => setEditing("new")}
         >
@@ -352,6 +353,7 @@ const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
               isAlwaysVisible: true,
               render: (row) => (
                 <WriteButton
+                  type="button"
                   variant={UIVariant.GHOST}
                   size={UISize.SMALL}
                   onClick={() =>
