@@ -320,7 +320,7 @@ const LETTER = defineRecord({
     account_name: { kind: "text", label: "Cari adı", readOnly: true },
     balance: {
       kind: "number",
-      label: "Bakiye",
+      label: "Kalan borç",
       scale: "kurus",
       readOnly: true,
     },

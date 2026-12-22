@@ -302,7 +302,7 @@ const ProductPage: FC<ProductPageProps> = ({ id, tab = "summary" }) => {
       {dialog === "card" || dialog === "prices" ? (
         <ProgramRecordDialog
           record="product"
-          title={dialog === "card" ? "Kartı düzenle" : "Fiyat ve vergi"}
+          title={dialog === "card" ? "Bilgileri düzenle" : "Fiyat ve vergi"}
           row={product}
           fields={
             dialog === "card"
@@ -349,8 +349,8 @@ const ProductPage: FC<ProductPageProps> = ({ id, tab = "summary" }) => {
         onClose={close}
         kind="destructive"
         title={`${product.name} silinsin mi?`}
-        description="Kart listelerden kalkar; geçmiş hareketleri raporlarda kalır."
-        confirmLabel="Kartı sil"
+        description="Listelerden kalkar; geçmiş hareketleri raporlarda kalır."
+        confirmLabel="Kaydı sil"
         onConfirm={async () => {
           close();
           if (

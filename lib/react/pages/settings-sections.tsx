@@ -328,7 +328,7 @@ const QuickTextSettings: FC = () => (
       {
         key: "amount",
         label: "Tutar",
-        isMoney: true,
+        isNumeric: true,
         render: (row) => moneyText(row["default_amount"] as number | null),
       },
     ]}

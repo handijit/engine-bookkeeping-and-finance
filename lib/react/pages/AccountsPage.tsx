@@ -255,7 +255,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
               }
             : {
                 title: `Burada henüz ${many} yok.`,
-                description: "İlk kartı ekleyin ya da Excel dosyanızdan alın.",
+                description: "İlk cariyi ekleyin ya da Excel dosyanızdan alın.",
                 action: {
                   label: `Yeni ${many}`,
                   onClick: () => setDialog("new"),

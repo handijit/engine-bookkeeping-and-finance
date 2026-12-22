@@ -95,13 +95,16 @@ const useList = <Row,>(
     let total = 0;
     let cursor: string | null = null;
     for (let page = 0; page < count; page += 1) {
-      const read: Page<Row> & { readonly nextCursor?: string | null } =
-        await call(channel, {
-          ...input,
-          ...(isRecord ? { cursor } : { offset: rows.length }),
-          limit: PAGE_SIZE,
-        });
-      rows.push(...read.rows);
+      const read: Partial<Page<Row>> & {
+        readonly items?: readonly Row[];
+        readonly total: number;
+        readonly nextCursor?: string | null;
+      } = await call(channel, {
+        ...input,
+        ...(isRecord ? { cursor } : { offset: rows.length }),
+        limit: PAGE_SIZE,
+      });
+      rows.push(...(read.rows ?? read.items ?? []));
       total = read.total;
       cursor = read.nextCursor ?? null;
       if (rows.length >= total) break;

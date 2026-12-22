@@ -9,7 +9,7 @@ const OUTPUT = Object.freeze({
 const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   [OUTPUT.statement]: "Hesap dökümü",
   [OUTPUT.letter]: "Mutabakat mektubu",
-  [OUTPUT.accountCard]: "Cari kartı",
+  [OUTPUT.accountCard]: "Cari bilgileri",
 });
 
 export { OUTPUT, OUTPUT_NAMES };

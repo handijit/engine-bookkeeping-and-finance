@@ -1,7 +1,6 @@
 import type { ProgramBridge } from "@handijitcom/app-kit";
 import {
   BackupSettings,
-  CompanyLogoSettings,
   ExportSettings,
   ImportSettings,
   LICENSE_SECTION,
@@ -47,12 +46,6 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
       label: "Firma",
       description: "Yazdırdığınız belgelerin başında görünür.",
       ...company,
-      content: (
-        <>
-          {company.content}
-          <CompanyLogoSettings />
-        </>
-      ),
     },
     {
       id: "accounts",

@@ -1,6 +1,6 @@
 {
   "name": "engine-bookkeeping-and-finance-host",
-  "productName": "Han Dijit Bookkeeping Host",
+  "productName": "Ön Muhasebe",
   "version": "0.1.0",
   "private": true,
   "description": "The engine's host program: every module on, a local licence. Not part of the npm package.",

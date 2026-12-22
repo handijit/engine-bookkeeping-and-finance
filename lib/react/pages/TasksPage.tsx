@@ -1,7 +1,7 @@
-import { ContentCard, Page, useNavigation } from "@handijitcom/app-kit/react";
+import { Page, useNavigation } from "@handijitcom/app-kit/react";
 import type { FC } from "react";
 
-import { Tasks } from "../parts/NotesTab";
+import { Tasks } from "../parts/Tasks";
 import type { Route } from "../routes";
 
 /** Görevler: every task of the company, a payment promise's day among them. */
@@ -14,9 +14,7 @@ const TasksPage: FC = () => {
       layout="scroll"
       testId="tasks"
     >
-      <ContentCard>
-        <Tasks onOpen={(id) => navigation.navigate({ view: "account", id })} />
-      </ContentCard>
+      <Tasks onOpen={(id) => navigation.navigate({ view: "account", id })} />
     </Page>
   );
 };

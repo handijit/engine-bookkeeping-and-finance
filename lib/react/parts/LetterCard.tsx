@@ -284,7 +284,7 @@ const LetterCard: FC<LetterCardProps> = ({ account, revision, onWrite }) => {
               },
               {
                 key: "balance",
-                label: "Bakiye",
+                label: "Kalan borç",
                 isNumeric: true,
                 render: (row) => balanceText(row.balance, row.currency),
               },

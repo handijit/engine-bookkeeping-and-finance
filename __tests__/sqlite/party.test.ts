@@ -475,7 +475,7 @@ describe("the printouts of a cari", () => {
       })
     ).toMatchObject({ tables: [{ rows: { length: 2 } }] });
     const card = print("account-card");
-    expect(card.title).toBe("Cari kartı · Demir Ltd");
+    expect(card.title).toBe("Cari bilgileri · Demir Ltd");
     for (const text of [
       "Sanayi Cad. 5, Diyarbakır",
       "250,00 TL borçlu",

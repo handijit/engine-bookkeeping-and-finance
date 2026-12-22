@@ -145,20 +145,20 @@ const StatementCard: FC<StatementCardProps> = ({
           {
             key: "debit",
             label: "Borç",
-            isMoney: true,
+            isNumeric: true,
             render: (row) =>
               row.debit === 0 ? "" : moneyText(row.debit, currency),
           },
           {
             key: "credit",
             label: "Alacak",
-            isMoney: true,
+            isNumeric: true,
             render: (row) =>
               row.credit === 0 ? "" : moneyText(row.credit, currency),
           },
           {
             key: "balance",
-            label: "Bakiye",
+            label: "Kalan borç",
             isNumeric: true,
             isAlwaysVisible: true,
             render: (row) => balanceText(row.balance, currency),

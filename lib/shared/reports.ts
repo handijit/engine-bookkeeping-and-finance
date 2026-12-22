@@ -67,6 +67,12 @@ const AS_OF_FILTER = {
   required: true,
 } as const;
 
+/** A phone as the screens write it (0532 900 00 00); a foreign number stays as it is. */
+const phoneSql = (value: string): string =>
+  `CASE WHEN ${value} LIKE '+90%' AND length(${value}) = 13 THEN '0' || substr(${value}, 4, 3)
+    || ' ' || substr(${value}, 7, 3) || ' ' || substr(${value}, 10, 2)
+    || ' ' || substr(${value}, 12, 2) ELSE NULLIF(${value}, '') END`;
+
 /** What a cari is, in words, from its card. */
 const KIND_SQL = `CASE c.kind ${ACCOUNT_KINDS.map(
   ({ label, value }) => `WHEN '${value}' THEN '${label}'`
@@ -106,7 +112,7 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
             ${open("side = 'credit' AND late <= 0", "not_due")},
             ${parts.map(({ key, test }) => open(`side = 'credit' AND ${test}`, key)).join(", ")}
           FROM open_credit GROUP BY account_id)
-        SELECT a.id AS account_id, c.name, c.name_sort, c.search, NULLIF(c.phone_e164, '') AS phone,
+        SELECT a.id AS account_id, c.name, c.name_sort, c.search, ${phoneSql("c.phone_e164")} AS phone,
           a.currency, b.credit - b.debit AS balance, aged.*
         FROM party_balance b
         JOIN party_account a ON a.id = b.account_id AND a.deleted_at IS NULL
@@ -152,7 +158,7 @@ const RISK_REPORT: ReportDefinition = {
   description: "Risk limitini aşan cariler ve limit aşılırken yazılan gerekçe.",
   keywords: "limit kredi risk aşan",
   source: `SELECT a.id AS account_id, c.name, c.name_sort, c.search,
-      NULLIF(c.phone_e164, '') AS phone, a.currency, a.credit_limit AS credit_limit,
+      ${phoneSql("c.phone_e164")} AS phone, a.currency, a.credit_limit AS credit_limit,
       b.debit - b.credit AS balance, b.debit - b.credit - a.credit_limit AS excess,
       (SELECT substr(m.description, instr(m.description, 'Limit aşımı: ') + 13)
         FROM party_movement m WHERE m.account_id = a.id AND m.reversed_by IS NULL
@@ -186,9 +192,10 @@ const BALANCES_REPORT: ReportDefinition = {
   description: "Bütün carilerin borcu, alacağı ve son hareketi.",
   keywords: "bakiye borç alacak liste",
   source: `SELECT a.id AS account_id, c.name, c.name_sort, c.search, ${KIND_SQL} AS kind_name,
-      c.kind AS kind, NULLIF(c.phone_e164, '') AS phone, a.currency,
+      c.kind AS kind, ${phoneSql("c.phone_e164")} AS phone, a.currency,
       COALESCE(b.debit, 0) AS debit, COALESCE(b.credit, 0) AS credit,
-      COALESCE(b.debit - b.credit, 0) AS balance,
+      MAX(COALESCE(b.debit - b.credit, 0), 0) AS receivable,
+      MAX(COALESCE(b.credit - b.debit, 0), 0) AS payable,
       (SELECT MAX(m.date) FROM party_movement m WHERE m.account_id = a.id) AS last_movement
     FROM party_account a
     JOIN party_contact c ON c.id = a.contact_id AND c.deleted_at IS NULL
@@ -200,9 +207,10 @@ const BALANCES_REPORT: ReportDefinition = {
     { key: "kind_name", label: "Tür", kind: "text", width: 20 },
     PHONE,
     CURRENCY,
-    money("debit", "Borç"),
-    money("credit", "Alacak"),
-    money("balance", "Bakiye"),
+    money("debit", "Toplam borç"),
+    money("credit", "Toplam alacak"),
+    money("receivable", "Bize borcu"),
+    money("payable", "Bizim borcumuz"),
     { key: "last_movement", label: "Son hareket", kind: "date", sort: true },
   ],
   fields: ["name_sort", "search", "kind"],
@@ -398,19 +406,42 @@ const PRICE_REPORT: ReportDefinition = {
   sort: { key: "name", direction: "asc" },
 };
 
-/**
- * The engine's reports (Raporlar) with the aging columns of the settings: the screen, printout
- * and Excel of each come from it.
- */
-const reportsOf = (limits: readonly number[]): readonly ReportDefinition[] => [
-  debtorsReport({
+/** R02: the party package's report, its phone and account code said as the engine says them. */
+const debtors = (limits: readonly number[]): ReportDefinition => {
+  const report = debtorsReport({
     id: "party.debtors",
     group: "party",
     partyLabel: "Cari",
     currencies: ACCOUNT_CURRENCIES,
     dueBy: "terms",
     limits,
-  }),
+  });
+  const source = report.source as Exclude<ReportDefinition["source"], string>;
+  return {
+    ...report,
+    source: (values) => {
+      const { params, sql } = source(values);
+      return {
+        params,
+        sql: `SELECT d.*, ${phoneSql("d.phone")} AS phone_text FROM (${sql}) d`,
+      };
+    },
+    columns: report.columns.map((column) =>
+      column.key === "phone"
+        ? { ...column, key: "phone_text" }
+        : column.key === "code"
+          ? { ...column, label: "Cari kodu" }
+          : column
+    ),
+  };
+};
+
+/**
+ * The engine's reports (Raporlar) with the aging columns of the settings: the screen, printout
+ * and Excel of each come from it.
+ */
+const reportsOf = (limits: readonly number[]): readonly ReportDefinition[] => [
+  debtors(limits),
   creditorsReport(limits),
   RISK_REPORT,
   BALANCES_REPORT,

@@ -163,7 +163,7 @@ type EditAccountDialogProps = {
 };
 
 const EDIT_TITLES: Readonly<Record<keyof typeof CARD_FIELDS, string>> = {
-  card: "Kartı düzenle",
+  card: "Bilgileri düzenle",
   invoice: "Fatura bilgileri",
   terms: "Limit, vade ve grup",
   opening: "Önceki borç",

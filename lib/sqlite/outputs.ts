@@ -58,7 +58,7 @@ ${field("Ad soyad, kaşe ve imza", "&nbsp;", " hd-field--2")}
 
 const CARD_TEMPLATE: TemplateDefinition = {
   key: "bookkeeping.account-card",
-  name: "Cari kartı",
+  name: "Cari bilgileri",
   kind: "report",
   paper: "A4",
   source: `{{> letterhead}}

@@ -3,6 +3,6 @@ import { defineBookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-fi
 /** The host's program: every module of the engine on. */
 export const PROGRAM = defineBookkeepingProgram({
   id: "engine-bookkeeping-and-finance-host",
-  name: "Han Dijit Bookkeeping Host",
+  name: "Ön Muhasebe",
   glyph: "program-frame",
 });

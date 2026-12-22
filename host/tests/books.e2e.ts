@@ -1,0 +1,177 @@
+// The engine's own work, driven in the built host as a user does: a card opened, a list brought
+// in and taken back, lines of the notebook, a statement, two cards made one, a stock count.
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import { answerDialogs, menu, settings } from "./drive";
+import { launchHost, passFirstStart } from "./launch";
+
+const folder = mkdtempSync(join(tmpdir(), "books-"));
+const LIST = join(folder, "cariler.csv");
+const PAPER = join(folder, "sozlesme.pdf");
+writeFileSync(
+  LIST,
+  "\uFEFFCari adı;Cari türü;Cep telefonu;Devir borç\nAli Demir Ticaret;Müşteri;0532 555 02 02;1.500,00\nVeli Gıda;Müşteri;0532 555 03 03;0\nOva Süt;Tedarikçi;;\n"
+);
+writeFileSync(PAPER, "%PDF-1.4\n%%EOF\n");
+
+const tab = (page: Page, name: string) =>
+  page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+const dialog = (page: Page) => page.getByRole("dialog");
+const save = (page: Page, name = "Kaydet") =>
+  dialog(page).getByRole("button", { name, exact: true }).click();
+const more = async (page: Page, item: string): Promise<void> => {
+  await page.getByRole("button", { name: "Diğer işlemler" }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+};
+/** Opens a cari from its list, by its name. */
+const openCard = async (page: Page, name: string): Promise<void> => {
+  await menu(page, "Cariler");
+  await tab(page, "Tümü");
+  await page.getByRole("row", { name: new RegExp(name) }).click();
+  await expect(page.getByRole("heading", { name }).first()).toBeVisible();
+};
+
+test("a small company's books, from the first card to the count", async () => {
+  const { app, page } = await launchHost();
+  page.setDefaultTimeout(10_000);
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: false });
+
+  await test.step("a cari is opened with its previous debt", async () => {
+    await menu(page, "Cariler");
+    await page.getByRole("button", { name: "Yeni cari" }).first().click();
+    await dialog(page).getByRole("textbox", { name: "Ad" }).fill("Ali Demir");
+    await dialog(page)
+      .getByRole("textbox", { name: "Telefon" })
+      .fill("05325550101");
+    await dialog(page)
+      .getByRole("textbox", { name: "Önceki borcu" })
+      .fill("1.250,50");
+    await save(page);
+    await expect(page.getByText("1.250,50 TL borçlu").first()).toBeVisible();
+  });
+
+  await test.step("a debt and a payment are written, the wrong one is taken back", async () => {
+    await page.getByRole("button", { name: "Hızlı hareket" }).click();
+    await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("749,50");
+    await dialog(page)
+      .getByRole("textbox", { name: "Açıklama" })
+      .fill("Toptan gıda");
+    await save(page);
+    await expect(page.getByText("2.000,00 TL borçlu").first()).toBeVisible();
+    await page.getByRole("button", { name: "Hızlı hareket" }).click();
+    await dialog(page).getByText("Alacak", { exact: true }).click();
+    await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("500");
+    await save(page);
+    await expect(page.getByText("1.500,00 TL borçlu").first()).toBeVisible();
+    await page.getByRole("button", { name: "Geri al" }).last().click();
+    await expect(page.getByText("2.000,00 TL borçlu").first()).toBeVisible();
+  });
+
+  await test.step("the statement lists what is live and is printed", async () => {
+    await tab(page, "Hesap dökümü");
+    const table = page.getByRole("table", { name: /Hesap dökümü/ });
+    await expect(table.getByText("Toptan gıda")).toBeVisible();
+    await expect(table.getByText("Devir")).toBeVisible();
+    await expect(table.getByText("500,00 TL", { exact: true })).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Hesap dökümünü yazdır" })
+      .last()
+      .click();
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
+  await test.step("a paper is kept beside the cari", async () => {
+    await answerDialogs(app, { open: PAPER, save: join(folder, "kopya.pdf") });
+    await tab(page, "Belgeler");
+    await page.getByRole("button", { name: "Dosya ekle" }).first().click();
+    await expect(page.getByText("sozlesme").first()).toBeVisible();
+  });
+
+  await test.step("a list is brought in and taken back whole", async () => {
+    await answerDialogs(app, { open: LIST, save: LIST });
+    const bringIn = async (): Promise<void> => {
+      await settings(page, "İçe ve dışa aktarma");
+      await page.getByRole("button", { name: "İçe aktarmayı başlat" }).click();
+      const wizard = page.getByRole("main");
+      await wizard.getByText("Cariler", { exact: true }).click();
+      await wizard.getByRole("button", { name: "Dosya seç" }).click();
+      await expect(wizard.getByText(/cariler.csv · 3 satır/)).toBeVisible();
+      await wizard.getByRole("button", { name: "İleri" }).click();
+      await expect(wizard.getByText("Sütunlar").first()).toBeVisible();
+      await wizard.getByRole("button", { name: "İleri" }).click();
+      await expect(wizard.getByText(/3 yeni kayıt eklenecek/)).toBeVisible();
+      await wizard
+        .getByRole("button", { name: "İçe aktar", exact: true })
+        .click();
+      await expect(
+        page.getByText(/İçe aktarıldı: 3 yeni/).last()
+      ).toBeVisible();
+    };
+    await bringIn();
+    await page.getByRole("button", { name: "Geri al" }).last().click();
+    await menu(page, "Cariler");
+    await tab(page, "Tümü");
+    await expect(page.getByText("1 cari", { exact: true })).toBeVisible();
+    await bringIn();
+    await menu(page, "Cariler");
+    await tab(page, "Tümü");
+    await expect(page.getByText("4 cari", { exact: true })).toBeVisible();
+  });
+
+  await test.step("two cards of one customer become one, with both debts", async () => {
+    await openCard(page, "Ali Demir Ticaret");
+    await menu(page, "Cariler");
+    await page.getByRole("row", { name: /Ali Demir 0532/ }).click();
+    await more(page, "Başka cari ile birleştir");
+    await dialog(page).getByRole("combobox").first().click();
+    await page.keyboard.type("Ticaret");
+    await page.getByRole("option", { name: /Ali Demir Ticaret/ }).click();
+    await save(page, "Birleştir");
+    await expect(page.getByText("3.500,00 TL borçlu").first()).toBeVisible();
+    await menu(page, "Cariler");
+    await tab(page, "Tümü");
+    await expect(page.getByText("3 cari", { exact: true })).toBeVisible();
+  });
+
+  await test.step("the stock is counted and brought to the shelf's", async () => {
+    await menu(page, "Ürünler");
+    await page.getByRole("button", { name: "Yeni ürün" }).first().click();
+    await dialog(page).getByRole("textbox", { name: "Ad" }).fill("Çay 1 kg");
+    await dialog(page)
+      .getByRole("textbox", { name: "Açılış stoğu" })
+      .fill("10");
+    await save(page);
+    await expect(page.getByText("Stokta 10 adet")).toBeVisible();
+    await menu(page, "Ürünler");
+    await page
+      .getByRole("button", { name: /Diğer|işlemler/i })
+      .first()
+      .click();
+    await page.getByRole("menuitem", { name: "Stok sayımı" }).click();
+    await page
+      .getByRole("row", { name: /Çay 1 kg/ })
+      .getByRole("gridcell")
+      .nth(2)
+      .click();
+    await page.keyboard.type("7");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("1 üründe fark var")).toBeVisible();
+    await page.getByRole("button", { name: "Sayımı yaz" }).click();
+    await save(page, "Sayımı yaz");
+    await expect(
+      page.getByText("Sayım yazıldı: 0 fazla, 1 eksik, 0 aynı.")
+    ).toBeVisible();
+    await menu(page, "Ürünler");
+    await expect(
+      page.getByRole("row", { name: /Çay 1 kg/ }).getByText("7 adet")
+    ).toBeVisible();
+  });
+  await app.close();
+});

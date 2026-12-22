@@ -10,7 +10,6 @@ import {
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
-import { TaskPanel } from "@handijitcom/domain-reminder/react";
 import {
   Button,
   DataTable,
@@ -24,10 +23,11 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { FC } from "react";
 
 import { moneyText, useAct, useBooks, useList, useRevision } from "../kit";
+import { Tasks } from "./Tasks";
 
 type Promised = {
   readonly id: string;
@@ -52,55 +52,6 @@ const STATUSES: Readonly<
   pending: { label: "Bekliyor", tone: "warning" },
   kept: { label: "Tutuldu", tone: "success" },
   broken: { label: "Tutulmadı", tone: "danger" },
-};
-
-type TasksProps = {
-  readonly account?: string;
-  readonly revision?: number;
-  /** Opens the cari a task is about, in the company's whole list. */
-  readonly onOpen?: (account: string) => void;
-};
-
-/** Görevler: the tasks of one cari, or of the whole company. */
-const Tasks: FC<TasksProps> = ({ account, revision = 0, onOpen }) => {
-  const { call } = useBooks();
-  const api = useMemo(
-    () => ({
-      listTasks: (query: object) => call<never>("reminders.task.list", query),
-      addTask: (input: object) => call("reminders.task.add", input),
-      completeTask: (id: string, version: number, resultNote?: string) =>
-        call("reminders.task.complete", {
-          id,
-          version,
-          note: resultNote ?? "",
-        }),
-      cancelTask: (id: string, version: number, resultNote?: string) =>
-        call("reminders.task.cancel", {
-          id,
-          version,
-          note: resultNote ?? "",
-        }),
-      reopenTask: (id: string, version: number) =>
-        call("reminders.task.reopen", { id, version }),
-    }),
-    [call]
-  );
-  return (
-    <TaskPanel
-      api={api}
-      refreshKey={revision}
-      {...(onOpen === undefined
-        ? {}
-        : {
-            onOpen: ({ target }) => {
-              if (target !== null) onOpen(target.id);
-            },
-          })}
-      {...(account === undefined
-        ? {}
-        : { target: { type: "party.account", id: account } })}
-    />
-  );
 };
 
 type NoteDialogProps = {
@@ -220,13 +171,13 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
               {
                 key: "amount",
                 label: "Tutar",
-                isMoney: true,
+                isNumeric: true,
                 render: (row) => moneyText(row.amount, row.currency),
               },
               {
                 key: "paid",
                 label: "Ödenen",
-                isMoney: true,
+                isNumeric: true,
                 render: (row) => moneyText(row.paid, row.currency),
               },
               {
@@ -269,9 +220,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
         )}
       </TableCard>
       {has("reminders") ? (
-        <ContentCard title="Görevler">
-          <Tasks account={account.id} revision={revision + round} />
-        </ContentCard>
+        <Tasks account={account.id} revision={revision + round} />
       ) : null}
       <ContentCard
         title="Notlar"
@@ -352,4 +301,4 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
   );
 };
 
-export { NotesTab, Tasks };
+export { NotesTab };

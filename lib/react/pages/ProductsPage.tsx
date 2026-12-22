@@ -163,7 +163,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
     {
       key: "sale_price",
       label: term("salePrice"),
-      isMoney: true,
+      isNumeric: true,
       ...sorted("sale_price"),
       render: (row) =>
         row.sale_price === null
@@ -229,7 +229,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
               }
             : {
                 title: `Henüz ${one} yok.`,
-                description: `İlk kartı ekleyin ya da Excel dosyanızdan alın.`,
+                description: "İlk kaydı ekleyin ya da Excel dosyanızdan alın.",
                 action: add,
               }
         }

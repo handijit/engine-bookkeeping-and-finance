@@ -89,8 +89,8 @@ const MergeDialog: FC<MergeDialogProps> = ({ keep, onClose, onMerged }) => {
       </Field>
       <Alert tone="warning">
         {goes === null
-          ? `Seçilen kart kapanır; hareketleri, borcu, notları ve belgeleri ${keep.name} kartına geçer.`
-          : `${goes.name} kartı kapanır; hareketleri, borcu, notları ve belgeleri ${keep.name} kartına geçer.`}{" "}
+          ? `Seçilen cari kapanır; hareketleri, borcu, notları ve belgeleri ${keep.name} altında toplanır.`
+          : `${goes.name} kapanır; hareketleri, borcu, notları ve belgeleri ${keep.name} altında toplanır.`}{" "}
         Birleştirme geri alınamaz.
       </Alert>
     </WriteFormDialog>

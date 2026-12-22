@@ -173,7 +173,7 @@ const AgingCard: FC<AgingCardProps> = ({ title, aged, limits, currency }) => (
         {
           key: "amount",
           label: "Tutar",
-          isMoney: true,
+          isNumeric: true,
           isAlwaysVisible: true,
           render: (row) =>
             row.amount === 0 ? "–" : moneyText(row.amount, currency),
@@ -438,6 +438,10 @@ const AccountPage: FC<AccountPageProps> = ({
     if (row.document === ENTRY) setLine(row.id);
     if (row.document === OPENING) setDialog("opening");
   };
+  const movement = {
+    label: "Hızlı hareket",
+    run: () => setDialog("movement"),
+  };
   const address = [account.address, account.district, account.city]
     .filter(Boolean)
     .join(", ");
@@ -455,17 +459,22 @@ const AccountPage: FC<AccountPageProps> = ({
           account.code,
           kindOf(account.kind),
           account.phone === null ? null : formatPhone(account.phone),
-          currency === "TRY" ? null : `${currency} hesabı`,
+          currency === "TRY" ? null : `Para birimi ${currency}`,
           account.status === "passive" ? "Pasif" : null,
         ]
           .filter(Boolean)
           .join(" · ")}
         back={back}
-        nextStep={{
-          label: "Hızlı hareket",
-          onClick: () => setDialog("movement"),
-          isWrite: true,
-        }}
+        // The documents have a next step of their own ("Dosya ekle"): one primary on a view.
+        {...(tab === "files"
+          ? {}
+          : {
+              nextStep: {
+                label: movement.label,
+                onClick: movement.run,
+                isWrite: true,
+              },
+            })}
         secondaryActions={[
           {
             id: "print",
@@ -480,6 +489,16 @@ const AccountPage: FC<AccountPageProps> = ({
                 },
               }),
           },
+          ...(tab === "files"
+            ? [
+                {
+                  id: "movement",
+                  label: movement.label,
+                  onSelect: movement.run,
+                  isWrite: true,
+                },
+              ]
+            : []),
         ]}
         actions={[
           {
@@ -490,13 +509,13 @@ const AccountPage: FC<AccountPageProps> = ({
           },
           {
             id: "card",
-            label: `${term("account")} kartı yazdır`,
+            label: `${term("account")} bilgilerini yazdır`,
             onSelect: () =>
               void print({ output: OUTPUT.accountCard, record: id }),
           },
           {
             id: "edit",
-            label: "Kartı düzenle",
+            label: "Bilgileri düzenle",
             onSelect: () => setDialog("card"),
             isWrite: true,
           },
@@ -743,8 +762,8 @@ const AccountPage: FC<AccountPageProps> = ({
         onClose={close}
         kind="destructive"
         title={`${account.name} silinsin mi?`}
-        description="Hareketi olan kart silinmez; artık kullanmıyorsanız durumunu Pasif yapın."
-        confirmLabel="Kartı sil"
+        description="Hareketi olan cari silinmez; artık kullanmıyorsanız durumunu Pasif yapın."
+        confirmLabel="Cariyi sil"
         onConfirm={async () => {
           close();
           if (

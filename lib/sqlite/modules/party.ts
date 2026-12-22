@@ -7,7 +7,7 @@ import type {
   Movement,
   MovementId,
 } from "@handijitcom/domain-party";
-import { dueDaySql } from "@handijitcom/domain-party";
+import { ageItems, dueDaySql, SETTLING_KINDS } from "@handijitcom/domain-party";
 import {
   contactPersonRecordService,
   customerStatement,
@@ -50,6 +50,9 @@ const ENTRY_SOURCE = "bookkeeping.entry";
 /** What the reason for going over the limit is written after, in the line's description. */
 const OVER_LIMIT = "Limit aşımı: ";
 const BASE_CURRENCY = "TRY";
+
+/** Leaves out unmatched collections and payments: an advance has no age. */
+const NOT_SETTLING = `m.kind NOT IN (${SETTLING_KINDS.map((kind) => `'${kind}'`).join(", ")})`;
 
 const PROMISE_LABEL = "Ödeme sözü";
 
@@ -674,22 +677,33 @@ const partyModule = (
               WHERE o.account_id = ?`,
             id
           )?.due;
-          const aging = (way: "debit" | "credit") =>
-            ledger.aging({
-              asOf: today,
-              side: way,
-              limits: agingLimits(),
-              accountIds: [id],
-            })[0] ?? null;
+          // The account's own open items: `ledger.aging` walks every account's to find them.
+          const items = read.all<{
+            side: "debit" | "credit";
+            dueDate: string;
+            openAmount: Kurus;
+          }>(
+            `SELECT m.side, m.due_date AS dueDate, o.open_amount AS openAmount
+              FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
+              WHERE o.account_id = ? AND ${NOT_SETTLING}`,
+            id
+          );
+          const aging = (way: "debit" | "credit") => {
+            const open = items.filter((item) => item.side === way);
+            return open.length === 0
+              ? null
+              : ageItems(open, today, agingLimits());
+          };
+          const risk = riskOf(account, 0);
           return {
             account: id,
             contact: contactId,
             today,
             limits: agingLimits(),
             limit: creditLimit,
-            exceeded: riskOf(account, 0).exceeded,
+            exceeded: risk.exceeded,
             currency,
-            balance: ledger.balance(id).balance,
+            balance: risk.balance,
             dueDate: due ?? null,
             receivable: aging("debit"),
             payable: aging("credit"),
