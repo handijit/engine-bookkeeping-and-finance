@@ -605,20 +605,25 @@ const AccountPage: FC<AccountPageProps> = ({
               }
         }
         // The prints stand beside the step in this order: the statement is the first of them.
+        // Its own tab prints the days chosen there.
         actions={[
-          {
-            id: "print",
-            label: "Hesap dökümünü yazdır",
-            onSelect: () =>
-              void print({
-                output: OUTPUT.statement,
-                record: id,
-                params: {
-                  from: `${state.today.slice(0, 4)}-01-01`,
-                  to: state.today,
+          ...(tab === "statement"
+            ? []
+            : [
+                {
+                  id: "print",
+                  label: "Hesap dökümünü yazdır",
+                  onSelect: () =>
+                    void print({
+                      output: OUTPUT.statement,
+                      record: id,
+                      params: {
+                        from: `${state.today.slice(0, 4)}-01-01`,
+                        to: state.today,
+                      },
+                    }),
                 },
-              }),
-          },
+              ]),
           ...(has("billing")
             ? [
                 {

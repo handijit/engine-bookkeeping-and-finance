@@ -53,6 +53,11 @@ import type { BookkeepingWorld, StoredRow } from "../world";
 const ENTRY_SOURCE = "bookkeeping.entry";
 /** What the reason for going over the limit is written after, in the line's description. */
 const OVER_LIMIT = "Limit aşımı: ";
+/** The line's own words: why it went over the limit is the company's, not the customer's to read. */
+const withoutReason = (description: string): string => {
+  const at = description.indexOf(OVER_LIMIT);
+  return at < 0 ? description : description.slice(0, at).replace(/ · $/u, "");
+};
 const BASE_CURRENCY = "TRY";
 
 const PROMISE_LABEL = "Ödeme sözü";
@@ -146,10 +151,11 @@ const createStatementReader = ({
   const byItsWords =
     (document: string): StatementSource =>
     (documentId, { id }) => {
-      const { description } = read.one<{ description: string }>(
+      const written = read.one<{ description: string }>(
         "SELECT description FROM party_movement WHERE id = ?",
         id
       ) as { description: string };
+      const description = withoutReason(written.description);
       return description === ""
         ? null
         : {

@@ -190,6 +190,16 @@ describe("the notebook (S03)", () => {
       "Limit aşımı: Son kez",
       "Tüp · Limit aşımı: Maaşı yarın",
     ]);
+    // The reason is the company's own: the statement given to the customer leaves it out.
+    const statement = JSON.stringify(
+      books.call("party.account.statement", {
+        account: ali.id,
+        from: "2026-01-01",
+        to: "2026-12-31",
+      })
+    );
+    expect(statement).toContain("Tüp");
+    expect(statement).not.toContain("Limit aşımı");
     // A payment never asks.
     books.entry(ali, 1_000, { side: "credit" });
     expect(
