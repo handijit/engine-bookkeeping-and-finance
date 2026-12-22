@@ -140,8 +140,7 @@ describe("the attachments", () => {
       /Unknown/
     );
     expect(plain.call("dashboard.today")).toMatchObject({
-      receivables: null,
-      debtors: [],
+      debtors: null,
       tasks: { total: 0 },
       critical: 0,
     });

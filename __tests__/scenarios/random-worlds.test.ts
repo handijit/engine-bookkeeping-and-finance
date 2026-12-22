@@ -6,6 +6,8 @@ import { createTestWorld } from "@handijitcom/engine-bookkeeping-and-finance/tes
 import type { TestWorld } from "@handijitcom/engine-bookkeeping-and-finance/testing";
 import { describe, expect, it } from "vitest";
 
+import { agingGaps, letterGaps } from "../support/equalities";
+
 type World = {
   readonly host: TestWorld;
   readonly engine: BookkeepingWorld;
@@ -20,7 +22,12 @@ type World = {
   locked: { readonly to: string; readonly lines: string } | null;
   /** The month handed to the accountant, with the file as it was that day. */
   handed: { readonly id: string; readonly file: string } | null;
+  /** The steps taken so far. */
+  steps: number;
 };
+
+/** Three reports of every cari are read at every so many steps: at each they take minutes. */
+const AGING_EVERY = 5;
 
 const START = Date.parse("2026-11-02T09:00:00Z");
 const DAY_MS = 86_400_000;
@@ -86,6 +93,7 @@ const setup = (): World => {
     spending,
     locked: null,
     handed: null,
+    steps: 0,
   };
 };
 
@@ -217,11 +225,22 @@ const STEPS: Readonly<
       amount: 1 + Math.floor(amount * 20_000),
     }),
   scan: (world) => ask(world, "party.promise.scan", {}),
-  letter: (world, [who = 0, back = 0]) =>
-    ask(world, "party.letter:save", {
+  letter: (world, [who = 0, back = 0]) => {
+    const answer = world.host.answer<{
+      ok: boolean;
+      code?: string;
+      row: { id: string };
+    }>("party.letter:save", {
       account: pick(world.accounts, who),
       as_of: dayOf(world, Math.floor(back * 5)),
-    }),
+    });
+    if (!answer.ok) return answer.code;
+    done.add("party.letter:save");
+    // It says what the account's lines say today; later ones may be written before its day.
+    const gaps = letterGaps(world.host, answer.row.id);
+    if (gaps.length > 0) throw new Error(gaps.join(", "));
+    return "ok";
+  },
   enter: (world, [what = 0, where = 0, many = 0]) =>
     ask(world, "catalog.stock.enter", {
       product: pick(world.products, what),
@@ -790,6 +809,13 @@ const INVARIANTS: readonly Invariant<World>[] = [
       ),
   },
   {
+    // The same debt is late, or falls due, on every screen that says so: Vadeler and the two aging
+    // reports, account by account.
+    name: "Vadeler and the aging reports are one",
+    check: ({ host, steps }) =>
+      steps % AGING_EVERY === 0 ? agingGaps(host) : [],
+  },
+  {
     name: "an account has one open promise task at most",
     check: (world) =>
       all<{ id: string }>(
@@ -804,8 +830,10 @@ const run = (steps: readonly WorldStep[], log?: (line: string) => void) =>
   runWorld<World>({
     steps,
     setup,
-    exec: (world, step) =>
-      (STEPS[step.op] as (typeof STEPS)[string])(world, step.draws),
+    exec: (world, step) => {
+      world.steps += 1;
+      return (STEPS[step.op] as (typeof STEPS)[string])(world, step.draws);
+    },
     invariants: INVARIANTS,
     teardown: ({ host }) => {
       host.close();

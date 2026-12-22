@@ -563,8 +563,7 @@ describe("aging and the debtors", () => {
     books.call("reminders.task.add", { title: "Ara", dueDate: TODAY });
     expect(books.call("dashboard.today")).toMatchObject({
       today: TODAY,
-      receivables: { overdue: { count: 1, amount: 10_000 } },
-      debtors: [{ name: "Ali Demir" }],
+      debtors: { total: 1, rows: [{ name: "Ali Demir", overdueDays: 21 }] },
       tasks: { total: 1 },
       critical: 1,
     });

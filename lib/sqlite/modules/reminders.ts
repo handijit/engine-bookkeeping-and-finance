@@ -4,6 +4,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { IN } from "../kit";
+import { duePromises } from "../world";
 import type { BookkeepingWorld } from "../world";
 
 const target = z.object({ type: z.string().min(1).max(80), id: IN.id });
@@ -15,6 +16,7 @@ const change = z.object({
 
 /** `reminders`: the tasks (yapılacak), on their own or about a cari. */
 const remindersModule = ({
+  clock,
   operations,
   tasks,
 }: BookkeepingWorld): OperationTable =>
@@ -24,13 +26,16 @@ const remindersModule = ({
         status: z.enum(["open", "done", "cancelled", "all"]).default("open"),
         target: target.optional(),
         dueBefore: IN.day.optional(),
+        // Only the payment promises whose day has come.
+        promises: z.boolean().default(false),
         search: z.string().max(200).optional(),
         offset: z.number().int().min(0).default(0),
         limit: z.number().int().min(1).max(200).default(50),
       }),
-      run: ({ dueBefore, search, target: about, ...query }) =>
+      run: ({ dueBefore, promises, search, target: about, ...query }) =>
         tasks.listTasks({
           ...query,
+          ...(promises ? duePromises(clock.today()) : {}),
           ...(about === undefined ? {} : { target: about }),
           ...(dueBefore === undefined ? {} : { dueBefore }),
           ...(search === undefined ? {} : { search }),

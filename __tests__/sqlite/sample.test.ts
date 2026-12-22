@@ -46,10 +46,9 @@ it("loads the host's sample with debts, promises and stock, and clears every tra
     );
   const empty = counts();
   books.call("sample.load");
-  // Aydın, Bereket, Çınar, Güneş, Nil and the advance to Elif, which has no day of its own;
-  // the third task is the dispatch whose seven days end today.
+  // The third task is the dispatch whose seven days end today.
   expect(books.call("dashboard.today")).toMatchObject({
-    receivables: { overdue: { count: 6 } },
+    debtors: { total: 8 },
     promises: 1,
     tasks: { total: 3 },
     critical: 2,

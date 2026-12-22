@@ -14,7 +14,7 @@ import {
   runQa,
 } from "@handijitcom/qa";
 import type { QaPage } from "@handijitcom/qa";
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
@@ -143,6 +143,29 @@ const typeCodes = async (p: Page): Promise<void> => {
     if ((await box.inputValue()) === "") await box.fill("679");
 };
 
+/** A tile of Bugün, pressed: the list it opens. */
+const tile =
+  (label: string) =>
+  async (page: QaPage): Promise<void> => {
+    await menu(asPage(page), "Bugün");
+    await asPage(page)
+      .getByRole("button", { name: new RegExp(`^${label}`) })
+      .click();
+  };
+
+/** The tile of the debtors says how many the list it opens holds. */
+const debtorsTile = async (page: QaPage): Promise<void> => {
+  const p = asPage(page);
+  await menu(p, "Bugün");
+  const box = p.getByRole("button", { name: /^Ödenmemiş alacaklar/ });
+  const said = /(\d+) cari/.exec((await box.textContent()) ?? "")?.[1];
+  await box.click();
+  await p.getByRole("tab", { name: /^Borçlular/, selected: true }).waitFor();
+  await expect(p.getByRole("table").locator("tbody tr")).toHaveCount(
+    Number(said)
+  );
+};
+
 const newDocument = async (page: QaPage): Promise<void> => {
   await menu(asPage(page), "Faturalar");
   await button("Fatura kes")(page);
@@ -252,6 +275,13 @@ test("QA gates", async () => {
         name: "Bugün",
         open: { menu: "Bugün" },
       },
+      { name: "Bugün: borçlular", open: debtorsTile },
+      {
+        name: "Bugün: tahsil edilecek",
+        open: tile("Bugün tahsil edilecek"),
+      },
+      { name: "Bugün: ödenecek", open: tile("Bugün ödenecek") },
+      { name: "Bugün: ödeme sözleri", open: tile("Günü gelen ödeme sözü") },
       {
         name: "Görevler",
         open: async (page) => {

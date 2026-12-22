@@ -5,7 +5,7 @@ import type {
   ReportGroup,
 } from "@handijitcom/report";
 
-import { OPEN_DAY, OPEN_FROM } from "./due-sql";
+import { FALLS_DUE, OPEN_DAY, OPEN_FROM } from "./due-sql";
 import {
   AS_OF_FILTER,
   CURRENCY,
@@ -55,8 +55,8 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
       key: `late_${String(index + 1)}`,
       label:
         to === null
-          ? `${String(from - 1)} günden çok`
-          : `${String(from)}-${String(to)} gün`,
+          ? `${String(from - 1)} günden fazla`
+          : `${String(from)}–${String(to)} gün gecikmiş`,
       test: `late >= ${String(from)}${to === null ? "" : ` AND late <= ${String(to)}`}`,
     };
   });
@@ -70,14 +70,16 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
     keywords: "tedarikçi borç ödenecek vade yaşlandırma",
     source: (values) => ({
       sql: `WITH open_credit AS (
-          SELECT o.account_id, o.open_amount, o.side, o.date, ${OPEN_DAY} AS due,
-            CAST(julianday(?) - julianday(${OPEN_DAY}) AS INTEGER) AS late
-          FROM ${OPEN_FROM}),
+          SELECT open.*, CAST(julianday(?) - julianday(open.due) AS INTEGER) AS late
+          FROM (SELECT o.account_id, o.open_amount, o.side, o.date,
+              CASE WHEN ${FALLS_DUE} THEN ${OPEN_DAY} END AS due
+            FROM ${OPEN_FROM}) open),
         aged AS (
           SELECT account_id, MIN(CASE WHEN side = 'credit' THEN date END) AS oldest,
             MIN(CASE WHEN side = 'credit' THEN due END) AS due,
-            MAX(CASE WHEN side = 'credit' THEN MAX(late, 0) END) AS overdue_days,
+            COALESCE(MAX(CASE WHEN side = 'credit' THEN MAX(late, 0) END), 0) AS overdue_days,
             ${open("side = 'debit'", "unapplied")},
+            ${open("side = 'credit' AND due IS NULL", "no_day")},
             ${open("side = 'credit' AND late <= 0", "not_due")},
             ${parts.map(({ key, test }) => open(`side = 'credit' AND ${test}`, key)).join(", ")}
           FROM open_credit GROUP BY account_id)
@@ -96,11 +98,13 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
       PHONE,
       CURRENCY,
       money("balance", "Borcumuz"),
-      money("not_due", "Günü gelmemiş"),
+      money("not_due", "Vadesi gelmemiş"),
+      // A return and a discount of a customer's: owed, and falling due on no day.
+      money("no_day", "Vadesi yok"),
       ...parts.map(({ key, label }) => money(key, label)),
       { ...money("unapplied", "Sayılmamış ödeme"), hidden: true },
       { key: "oldest", label: "En eski", kind: "date", sort: true },
-      { key: "due", label: "Ödeme günü", kind: "date", sort: true },
+      { key: "due", label: "Vade", kind: "date", sort: true },
       {
         key: "overdue_days",
         label: "Geciken gün",
@@ -112,7 +116,7 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
     filters: [
       SEARCH_FILTER,
       AS_OF_FILTER,
-      { key: "overdue_only", label: "Yalnız gecikenler", type: "boolean" },
+      { key: "overdue_only", label: "Yalnız vadesi geçenler", type: "boolean" },
       CURRENCY_FILTER,
     ],
     sort: { key: "balance", direction: "desc" },

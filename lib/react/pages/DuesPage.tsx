@@ -154,19 +154,22 @@ type DuesPageProps = {
   readonly tab?: DuesTab;
   /** The one day a calendar opened the list for. */
   readonly day?: string;
+  /** Only what is to be collected, or to be paid. */
+  readonly side?: "receivable" | "payable";
 };
 
 /** Vadeler (ListPage): what is to be collected and paid by its day, and what repeats. */
-const DuesPage: FC<DuesPageProps> = ({ tab = "week", day }) => {
+const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
   const { call, lower, printMerged, recordOf, term } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
   const today = todayIso();
   const [search, setSearch] = useState("");
   const settled = useSettled(search).trim();
-  const [filters, setFilters] = useState<Filters>(
-    day === undefined ? {} : { date: { from: day, to: day } }
-  );
+  const [filters, setFilters] = useState<Filters>({
+    ...(day === undefined ? {} : { date: { from: day, to: day } }),
+    ...(side === undefined ? {} : { direction: [side] }),
+  });
   const [ticked, setTicked] = useState<readonly string[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
   const [revision, reload] = useRevision();

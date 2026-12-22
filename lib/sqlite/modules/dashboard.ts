@@ -13,7 +13,7 @@ import {
 } from "@handijitcom/report/sqlite";
 
 import { IN } from "../kit";
-import { PROMISE_TASK } from "../world";
+import { duePromises } from "../world";
 import type { BookkeepingWorld } from "../world";
 import { dueTotals } from "./schedules";
 
@@ -51,19 +51,21 @@ const dashboardModule = ({
         const has = program.isModuleOn;
         return {
           today,
-          receivables: has("party")
-            ? party.ledger.receivables({ today, dueBy: "terms" })
-            : null,
+          // Whoever owes, the latest first: as many as the tab of the debtors holds.
           debtors: has("party")
-            ? party.ledger.debtors({ today, dueBy: "terms", limit: 5 }).rows
-            : [],
+            ? party.ledger.debtors({
+                today,
+                dueBy: "terms",
+                sort: "overdue",
+                limit: 5,
+              })
+            : null,
           tasks: has("reminders")
             ? tasks.listTasks({ dueBefore: addDays(today, 1), limit: 10 })
             : { items: [], total: 0 },
           promises: has("reminders")
             ? tasks.listTasks({
-                kind: PROMISE_TASK,
-                dueBefore: addDays(today, 1),
+                ...duePromises(today),
                 limit: 1,
               }).total
             : 0,

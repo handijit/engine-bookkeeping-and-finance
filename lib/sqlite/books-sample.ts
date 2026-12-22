@@ -327,13 +327,6 @@ const booksSample =
         on(shift(today, -days), () =>
           call("party.note.add", { account: idOf(of), text })
         );
-      for (const { asOf, days, of } of sample.letters ?? [])
-        on(shift(today, -days), () =>
-          save("party.letter", {
-            account: idOf(of),
-            as_of: shift(today, -asOf),
-          })
-        );
       call("party.promise.scan", {});
     }
     if (has("reminders"))
@@ -570,6 +563,15 @@ const booksSample =
           ]),
         });
     }
+    // A letter says the balance as the books stand: it is written once they do.
+    if (has("party"))
+      for (const { asOf, days, of } of sample.letters ?? [])
+        on(shift(today, -days), () =>
+          save("party.letter", {
+            account: idOf(of),
+            as_of: shift(today, -asOf),
+          })
+        );
   };
 
 export type { BooksSample };

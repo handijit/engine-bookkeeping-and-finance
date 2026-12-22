@@ -7,6 +7,7 @@ import {
   readCompany,
 } from "@handijitcom/data/sqlite";
 import type { DataContext, Sequences, Store } from "@handijitcom/data/sqlite";
+import { addDays } from "@handijitcom/date";
 import type { OutputItem, Outputs } from "@handijitcom/doc-template/sqlite";
 import {
   createDocTemplateStore,
@@ -207,6 +208,14 @@ const marksOf = (rows: readonly unknown[]): string =>
 const SETTLED_LINES = `SELECT statement_line_id AS line_id, amount FROM treasury_movement
   WHERE statement_line_id IS NOT NULL AND deleted_at IS NULL
     AND reversed_by IS NULL AND reversal_of IS NULL`;
+
+/** The payment promises whose day has come, as the tasks are asked for. */
+const duePromises = (
+  today: string
+): { readonly kind: string; readonly dueBefore: string } => ({
+  kind: PROMISE_TASK,
+  dueBefore: addDays(today, 1),
+});
 
 const TASK_KINDS = [PROMISE_TASK, UNBILLED_TASK].map((id) => ({
   id,
@@ -473,5 +482,6 @@ export {
   HAND_STOCK,
   OPENING_STOCK,
   PROMISE_TASK,
+  duePromises,
   UNBILLED_TASK,
 };

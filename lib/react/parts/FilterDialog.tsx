@@ -1,3 +1,4 @@
+import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import type { AnyRecordDefinition } from "@handijitcom/app-kit/records";
 import {
@@ -5,7 +6,6 @@ import {
   Combobox,
   DateField,
   Field,
-  FormDialog,
   FormGrid,
   FormGridItem,
   Select,
@@ -112,8 +112,9 @@ const FilterDialog: FC<FilterDialogProps> = ({
     );
   };
   return (
-    <FormDialog
+    <WriteFormDialog
       isOpen
+      isWrite={false}
       onClose={onClose}
       title="Süz"
       submitLabel="Uygula"
@@ -220,7 +221,7 @@ const FilterDialog: FC<FilterDialogProps> = ({
           </Field>
         );
       })}
-    </FormDialog>
+    </WriteFormDialog>
   );
 };
 

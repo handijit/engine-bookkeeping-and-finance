@@ -5,14 +5,9 @@ import {
   LeaveQuestion,
   ListPage,
   useNavigation,
+  WriteFormDialog,
 } from "@handijitcom/app-kit/react";
-import {
-  ConfirmDialog,
-  Field,
-  FormDialog,
-  Select,
-  toast,
-} from "@handijitcom/ui";
+import { ConfirmDialog, Field, Select, toast } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
 
@@ -295,8 +290,9 @@ const ScopeDialog: FC<ScopeDialogProps> = ({
   const [warehouse, setWarehouse] = useState(start.warehouse);
   const [group, setGroup] = useState(start.group);
   return (
-    <FormDialog
+    <WriteFormDialog
       isOpen
+      isWrite={false}
       onClose={onClose}
       title="Süz"
       submitLabel="Uygula"
@@ -335,7 +331,7 @@ const ScopeDialog: FC<ScopeDialogProps> = ({
           />
         )}
       </Field>
-    </FormDialog>
+    </WriteFormDialog>
   );
 };
 

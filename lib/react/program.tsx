@@ -103,6 +103,11 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
     const menu = menuOf(program.term);
     return program.menu.map((id) => ({ id, ...menu[id] }));
   }, [program]);
+  // The kit calls whoever owes a customer; here it may be a supplier or an employee too.
+  const labels = useMemo(
+    () => ({ templates: { account: { customer: program.term("account") } } }),
+    [program]
+  );
   const files = useMemo(
     () =>
       createAttachmentClient(
@@ -120,7 +125,11 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       case "today":
         return <TodayPage key={imports} />;
       case "tasks":
-        return <TasksPage />;
+        return (
+          <TasksPage
+            {...(route.only === undefined ? {} : { only: route.only })}
+          />
+        );
       case "accounts":
         return <AccountsPage key={imports} {...tabOf(route)} />;
       case "account":
@@ -142,9 +151,10 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       case "dues":
         return (
           <DuesPage
-            key={`${String(imports)}-${route.day ?? ""}`}
+            key={`${String(imports)}-${route.day ?? ""}-${route.side ?? ""}`}
             {...tabOf(route)}
             {...(route.day === undefined ? {} : { day: route.day })}
+            {...(route.side === undefined ? {} : { side: route.side })}
           />
         );
       case "due-calendar":
@@ -214,6 +224,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
+      labels={labels}
       search={
         <ProgramSearch<Route>
           routeOf={routeOf}

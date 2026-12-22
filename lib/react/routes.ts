@@ -36,7 +36,8 @@ type PeriodTab = "runs" | "codes";
 /** Every screen of the program: one route per screen, a record's page carries its id. */
 type Route =
   | { readonly view: "today" }
-  | { readonly view: "tasks" }
+  /** Görevler; from Bugün, the payment promises whose day has come. */
+  | { readonly view: "tasks"; readonly only?: "promises" }
   | { readonly view: "accounts"; readonly tab?: AccountsTab }
   | { readonly view: "account"; readonly id: string; readonly tab?: string }
   | { readonly view: "documents"; readonly tab?: DocumentsTab }
@@ -53,6 +54,8 @@ type Route =
       readonly tab?: DuesTab;
       /** The one day the calendar opened it for. */
       readonly day?: string;
+      /** What is to be collected, or what is to be paid. */
+      readonly side?: "receivable" | "payable";
     }
   | { readonly view: "due-calendar" }
   | { readonly view: "cheques"; readonly tab?: ChequesTab }

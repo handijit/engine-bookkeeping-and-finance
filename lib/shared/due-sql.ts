@@ -1,5 +1,5 @@
 import { BILLING_SCHEDULE_RECORD_TYPES } from "@handijitcom/domain-billing-schedule";
-import { SETTLING_KINDS } from "@handijitcom/domain-party";
+import { UNDUE_KINDS } from "@handijitcom/domain-party";
 
 import { SUPPLIER_TYPES } from "./records/billing";
 import { CHEQUE_TARGET, WAITING_CHEQUES } from "./records/cheques";
@@ -44,7 +44,7 @@ const OPEN_FROM = `party_open_item o
   LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
   LEFT JOIN ${POSTPONED} late ON late.movement_id = o.movement_id`;
 const OPEN_DAY = "COALESCE(d.due_on, late.effective_date, o.due_date)";
-const FALLS_DUE = `o.kind NOT IN (${quoted([...SETTLING_KINDS, "cheque", "note", "return"])})
+const FALLS_DUE = `o.kind NOT IN (${quoted(UNDUE_KINDS)})
     AND NOT (o.kind = 'adjustment' AND o.side = 'credit' AND EXISTS (SELECT 1 FROM party_account w
       JOIN party_contact wc ON wc.id = w.contact_id
       WHERE w.id = o.account_id AND wc.kind = 'customer'))`;
@@ -122,4 +122,4 @@ const DUE_SQL = `SELECT o.movement_id AS id, m.version, m.created_at, m.updated_
   LEFT JOIN party_contact qc ON qc.id = qa.contact_id
   WHERE ${WAITING}`;
 
-export { DUE_DAY, DUE_LINE_SQL, DUE_SQL, OPEN_DAY, OPEN_FROM };
+export { DUE_DAY, DUE_LINE_SQL, DUE_SQL, FALLS_DUE, OPEN_DAY, OPEN_FROM };

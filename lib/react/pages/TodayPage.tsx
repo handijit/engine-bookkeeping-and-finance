@@ -25,16 +25,17 @@ type Today = {
   /** What falls due on each side, in lira. */
   readonly dues: { readonly receivable: Side; readonly payable: Side } | null;
   readonly today: string;
-  readonly receivables: {
-    readonly overdue: { readonly count: number };
+  /** Whoever owes, the latest first, and how many they are. */
+  readonly debtors: {
+    readonly rows: readonly {
+      readonly accountId: string;
+      readonly name: string;
+      readonly currency: string;
+      readonly balance: number;
+      readonly overdueDays: number;
+    }[];
+    readonly total: number;
   } | null;
-  readonly debtors: readonly {
-    readonly accountId: string;
-    readonly name: string;
-    readonly currency: string;
-    readonly balance: number;
-    readonly overdueDays: number;
-  }[];
   readonly tasks: {
     readonly items: readonly {
       readonly id: string;
@@ -82,18 +83,23 @@ const TodayPage: FC = () => {
   }, [isSeen, revision]);
   const { data } = load;
   const go = (route: Route) => () => navigation.navigate(route);
+  const late = (data?.debtors?.rows ?? []).filter(
+    ({ overdueDays }) => overdueDays > 0
+  );
   const tiles: HomeTile[] =
     data === null
       ? []
       : [
-          ...(data.receivables === null
+          ...(data.debtors === null
             ? []
             : [
                 {
-                  id: "overdue",
+                  id: "debtors",
                   label: "Ödenmemiş alacaklar",
-                  count: data.receivables.overdue.count,
-                  tone: "danger" as const,
+                  // How many they are, not how much: what is owed in dollars is in no lira sum.
+                  count: `${String(data.debtors.total)} ${lower("account")}`,
+                  tone:
+                    late.length > 0 ? ("danger" as const) : ("info" as const),
                   hint: "Borçluları aç",
                   onOpen: go({ view: "accounts", tab: "debtors" }),
                 },
@@ -107,7 +113,12 @@ const TodayPage: FC = () => {
                   count: moneyText(data.dues.receivable.today),
                   tone: "info" as const,
                   hint: "Vadeleri aç",
-                  onOpen: go({ view: "dues", tab: "all", day: data.today }),
+                  onOpen: go({
+                    view: "dues",
+                    tab: "all",
+                    day: data.today,
+                    side: "receivable",
+                  }),
                 },
                 {
                   id: "pay-today",
@@ -115,7 +126,12 @@ const TodayPage: FC = () => {
                   count: moneyText(data.dues.payable.today),
                   tone: "warning" as const,
                   hint: "Vadeleri aç",
-                  onOpen: go({ view: "dues", tab: "all", day: data.today }),
+                  onOpen: go({
+                    view: "dues",
+                    tab: "all",
+                    day: data.today,
+                    side: "payable",
+                  }),
                 },
               ]),
           {
@@ -124,7 +140,7 @@ const TodayPage: FC = () => {
             count: data.promises,
             tone: "warning",
             hint: "Görevleri aç",
-            onOpen: go({ view: "tasks" }),
+            onOpen: go({ view: "tasks", only: "promises" }),
           },
           ...(data.money === null
             ? []
@@ -174,18 +190,16 @@ const TodayPage: FC = () => {
           ).then(reload),
       },
     })),
-    ...(data?.debtors ?? [])
-      .filter(({ overdueDays }) => overdueDays > 0)
-      .map((debtor): HomeListItem => ({
-        id: debtor.accountId,
-        title: debtor.name,
-        meta: `${formatMoney(debtor.balance as never, debtor.currency)} borcu var`,
-        status: {
-          label: `${String(debtor.overdueDays)} gün gecikti`,
-          tone: "danger",
-        },
-        onOpen: go({ view: "account", id: debtor.accountId }),
-      })),
+    ...late.map((debtor): HomeListItem => ({
+      id: debtor.accountId,
+      title: debtor.name,
+      meta: `${formatMoney(debtor.balance as never, debtor.currency)} borcu var`,
+      status: {
+        label: `${String(debtor.overdueDays)} gün gecikti`,
+        tone: "danger",
+      },
+      onOpen: go({ view: "account", id: debtor.accountId }),
+    })),
   ];
   const started = start.data;
   return (
