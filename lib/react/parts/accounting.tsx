@@ -54,13 +54,13 @@ type CodeFieldsProps = {
   readonly onChange: (key: string, value: string) => void;
 };
 
-/** One code per source; the uniform chart's own code is told under an empty one. */
-const CodeFields = ({
+/** One cell per code of `FormGrid`; the uniform chart's own code is told under an empty one. */
+const CodeCells = ({
   lines,
   onChange,
   valueOf,
 }: CodeFieldsProps): ReactElement => (
-  <FormGrid>
+  <>
     {lines.map((line) => {
       const value = valueOf(line);
       return (
@@ -85,7 +85,7 @@ const CodeFields = ({
         </FormGridItem>
       );
     })}
-  </FormGrid>
+  </>
 );
 
 type AccountCodesProps = {
@@ -132,13 +132,15 @@ const AccountCodes = ({ lines, onSaved }: AccountCodesProps): ReactElement => {
             }
           : {}),
         content: (
-          <CodeFields
-            lines={own}
-            valueOf={valueOf}
-            onChange={(key, value) =>
-              setTyped((all) => ({ ...all, [key]: value }))
-            }
-          />
+          <FormGrid>
+            <CodeCells
+              lines={own}
+              valueOf={valueOf}
+              onChange={(key, value) =>
+                setTyped((all) => ({ ...all, [key]: value }))
+              }
+            />
+          </FormGrid>
         ),
         isDirty: own.some(isChanged),
         isSaving: saving === group,
@@ -149,4 +151,4 @@ const AccountCodes = ({ lines, onSaved }: AccountCodesProps): ReactElement => {
 };
 
 export type { CodeLine, TypedCodes };
-export { AccountCodes, CodeFields, codeItems, codeKey, groupsOf };
+export { AccountCodes, CodeCells, codeItems, codeKey, groupsOf };

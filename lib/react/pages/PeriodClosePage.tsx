@@ -15,11 +15,11 @@ import {
   ReadOnlyValue,
   Select,
 } from "@handijitcom/ui";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { FC } from "react";
 
 import { moneyText, useBooks } from "../kit";
-import { CodeFields, codeItems, codeKey, groupsOf } from "../parts/accounting";
+import { CodeCells, codeItems, codeKey, groupsOf } from "../parts/accounting";
 import type { CodeLine, TypedCodes } from "../parts/accounting";
 import type { Route } from "../routes";
 
@@ -166,20 +166,24 @@ const PeriodClosePage: FC = () => {
                     )}${drafts.length > NAMED ? " ve diğerleri" : ""}. Taslaklar aktarılmaz; ay kapanınca bu tarihle kesilemez.`}
                 </Alert>
               )}
-              {groupsOf(missing).map(([group, lines]) => (
-                <section key={group}>
-                  <Heading level={3} size="xs">
-                    {group}
-                  </Heading>
-                  <CodeFields
-                    lines={lines}
-                    valueOf={valueOf}
-                    onChange={(key, value) =>
-                      setTyped((all) => ({ ...all, [key]: value }))
-                    }
-                  />
-                </section>
-              ))}
+              <FormGrid>
+                {groupsOf(missing).map(([group, lines]) => (
+                  <Fragment key={group}>
+                    <FormGridItem span={12}>
+                      <Heading level={3} size="xs">
+                        {group}
+                      </Heading>
+                    </FormGridItem>
+                    <CodeCells
+                      lines={lines}
+                      valueOf={valueOf}
+                      onChange={(key, value) =>
+                        setTyped((all) => ({ ...all, [key]: value }))
+                      }
+                    />
+                  </Fragment>
+                ))}
+              </FormGrid>
             </>
           ),
         },
