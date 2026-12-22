@@ -19,7 +19,7 @@ import {
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
-import { BoxSeam, People, Wallet2 } from "react-bootstrap-icons";
+import { BoxSeam, People, Receipt, Wallet2 } from "react-bootstrap-icons";
 
 import { HELP } from "./help";
 import { AttachmentsContext } from "./kit";
@@ -30,6 +30,9 @@ import { AccountsPage } from "./pages/AccountsPage";
 import { CashMovementPage } from "./pages/CashMovementPage";
 import { CountPage } from "./pages/CountPage";
 import { DayEndPage, DayEndsPage } from "./pages/DayEndPage";
+import { DocumentEditPage } from "./pages/DocumentEditPage";
+import { DocumentPage } from "./pages/DocumentPage";
+import { DocumentsPage } from "./pages/DocumentsPage";
 import { MoneyAccountPage } from "./pages/MoneyAccountPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
@@ -64,7 +67,9 @@ const routeOf = ({ id: found, kind }: SearchHit): Route | null => {
       ? { view: "product", id }
       : kind === "money_account"
         ? { view: "money-account", id }
-        : null;
+        : kind === "document"
+          ? { view: "document", id }
+          : null;
 };
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
@@ -110,6 +115,13 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
             {...tabOf(route)}
           />
         );
+      case "documents":
+        return <DocumentsPage key={imports} {...tabOf(route)} />;
+      case "document":
+        return <DocumentPage key={route.id} id={route.id} />;
+      case "document-edit":
+        // Not keyed: a new draft's first save gives the route its id, on the same screen.
+        return <DocumentEditPage route={route} />;
       case "products":
         return <ProductsPage key={imports} {...tabOf(route)} />;
       case "product":
@@ -121,7 +133,9 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
           <MoneyAccountPage key={route.id} id={route.id} {...tabOf(route)} />
         );
       case "cash-movement":
-        return <CashMovementPage key={route.id} id={route.id} />;
+        return (
+          <CashMovementPage key={route.id} id={route.id} {...tabOf(route)} />
+        );
       case "day-end":
         return <DayEndPage />;
       case "day-ends":
@@ -159,13 +173,19 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
             account: <People />,
             product: <BoxSeam />,
             money_account: <Wallet2 />,
+            document: <Receipt />,
           }}
           kindLabels={{
             account: program.term("account"),
             product: program.term("product"),
             money_account: program.term("moneyAccount"),
+            document: program.term("document"),
           }}
-          placeholder={`${program.term("account")} ya da ${program.term("product").toLocaleLowerCase("tr-TR")} ara`}
+          placeholder={`${[
+            program.term("account"),
+            program.term("product").toLocaleLowerCase("tr-TR"),
+            ...(program.isModuleOn("billing") ? ["belge no"] : []),
+          ].join(", ")} ara`}
         />
       }
       help={HELP}

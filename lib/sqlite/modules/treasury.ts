@@ -81,7 +81,8 @@ const treasuryModule = (
   world: BookkeepingWorld,
   { openAccount }: TreasuryFaces
 ): OperationTable => {
-  const { clock, operations, outputs, record, registry, treasury } = world;
+  const { clock, operations, outputs, record, registry, settle, treasury } =
+    world;
 
   // --- Kasa ve banka ----------------------------------------------------------------------
   const base = accountRecord(treasury, {
@@ -518,7 +519,13 @@ const treasuryModule = (
           const movement =
             one(id) ?? refuse("NOT_FOUND", "Hareket bulunamadı.");
           const { category, kind } = namesOf(movement, pathsOf());
-          return { ...movement, categoryName: category, kindName: kind };
+          return {
+            ...movement,
+            categoryName: category,
+            kindName: kind,
+            // The cari it was taken from or paid to: its receipt is printed for it.
+            partyAccountId: treasury.getMovement(movement.id).partyAccountId,
+          };
         },
       }),
       "treasury.movement.takeBack": operation({
@@ -528,13 +535,16 @@ const treasuryModule = (
           account: IN.id.nullable().default(null),
         }),
         write: true,
-        run: ({ account, id, reason }) =>
-          treasury
-            .takeBack(id as MovementId, {
-              reason,
-              accountId: account as TreasuryAccountId | null,
-            })
-            .map((movement) => ({ id: movement.id })),
+        run: ({ account, id, reason }) => {
+          const { partyAccountId } = treasury.getMovement(id as MovementId);
+          const written = treasury.takeBack(id as MovementId, {
+            reason,
+            accountId: account as TreasuryAccountId | null,
+          });
+          // What it had closed is owed again; the cari's other money may close it.
+          if (partyAccountId !== null) settle(partyAccountId);
+          return written.map((movement) => ({ id: movement.id }));
+        },
       }),
       "treasury.session.read": operation({
         input: IN.noInput,

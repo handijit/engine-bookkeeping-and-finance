@@ -6,6 +6,7 @@ import {
   Gear,
   House,
   People,
+  Receipt,
   Wallet2,
 } from "react-bootstrap-icons";
 
@@ -34,6 +35,12 @@ const menuOf = (
     route: { view: "accounts" },
     matches: ["account"],
     icon: <People />,
+  },
+  documents: {
+    label: term("document.plural"),
+    route: { view: "documents" },
+    matches: ["document", "document-edit"],
+    icon: <Receipt />,
   },
   treasury: {
     label: term("moneyAccount.plural"),

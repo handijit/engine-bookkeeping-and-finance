@@ -4,21 +4,32 @@ import {
   accountStatementTemplate,
   balanceInWords,
 } from "@handijitcom/domain-party";
+import { ACCOUNT_LINE_PARTIAL, accountLine } from "@handijitcom/domain-party";
 import type { AccountId, ContactId } from "@handijitcom/domain-party";
-import type { TemplateDefinition } from "@handijitcom/doc-template";
-import type { SessionId } from "@handijitcom/domain-treasury";
 import {
+  commercialDocumentLiveData,
+  commercialDocumentPrintData,
+  commercialDocumentTemplates,
+} from "@handijitcom/domain-commercial-document";
+import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
+import type { TemplateDefinition } from "@handijitcom/doc-template";
+import type { MovementId, SessionId } from "@handijitcom/domain-treasury";
+import {
+  receiptLiveData,
+  receiptPrintData,
   sessionPrintData,
   treasuryTemplates,
 } from "@handijitcom/domain-treasury";
 import {
   ACCOUNT_KINDS,
+  COLLECTED_TYPES,
   MONEY_TEXTS,
   OUTPUT,
   OUTPUT_NAMES,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 
 import { refuse } from "./kit";
+import { numberOf, TYPE_LABELS } from "./modules/billing";
 import type { StatementReader } from "./modules/party";
 import type { BookkeepingWorld } from "./world";
 
@@ -98,7 +109,7 @@ ${field("Risk limiti", '{{limit | default:"–"}}')}
 
 /** The printed outputs of the modules: the statement, the letter and the cari's card. */
 const registerOutputs = (
-  { clock, outputs, party, read, treasury }: BookkeepingWorld,
+  { clock, documents, outputs, party, read, treasury }: BookkeepingWorld,
   statementOf: StatementReader
 ): void => {
   const accountOf = (id: string) => {
@@ -233,7 +244,94 @@ const registerOutputs = (
     },
   });
 
-  const { closing, closingRoll } = treasuryTemplates(MONEY_TEXTS);
+  const documentOf = (id: string): CommercialDocument =>
+    documents.get(id) ?? refuse("NOT_FOUND", "Belge bulunamadı.");
+  /** Önceki borcunuz + Bu belge − Ödenen: on what a customer owes for, once it is issued. */
+  const accountOfDocument = ({
+    accountId,
+    id,
+    movementId,
+    totals,
+    type,
+  }: CommercialDocument) =>
+    accountId === null || movementId === null || !COLLECTED_TYPES.includes(type)
+      ? null
+      : accountLine(statementOf(accountId, {}), {
+          document: totals.payable,
+          own: [id],
+        });
+  const templates = commercialDocumentTemplates(undefined, {
+    beforeFooter: ACCOUNT_LINE_PARTIAL,
+  });
+  const onSmallPaper = (template: TemplateDefinition): TemplateDefinition => ({
+    ...template,
+    key: `${template.key}-a5`,
+    paper: "A5",
+  });
+  const documentOutput = (
+    code: string,
+    layouts: Readonly<Record<string, TemplateDefinition>>
+  ): void => {
+    outputs.register({
+      code,
+      layouts,
+      title: (record) => {
+        const document = documentOf(record);
+        return [
+          `${TYPE_LABELS.get(document.type) as string} ${numberOf(document)}`,
+          document.party?.name,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      },
+      data: (record, company) => {
+        const document = documentOf(record);
+        return {
+          // A document the other side numbered is printed by that number.
+          ...commercialDocumentPrintData(
+            { ...document, number: document.number && numberOf(document) },
+            { company }
+          ),
+          account: accountOfDocument(document),
+        };
+      },
+      frozen: (record) => documentOf(record).storedStatus === "final",
+      live: (record) => {
+        const document = documentOf(record);
+        return commercialDocumentLiveData({
+          ...document,
+          number: document.number && numberOf(document),
+        });
+      },
+    });
+  };
+  documentOutput(OUTPUT.invoice, {
+    A4: templates.invoice,
+    A5: onSmallPaper(templates.invoice),
+  });
+  documentOutput(OUTPUT.despatch, {
+    A4: templates.dispatch,
+    A5: onSmallPaper(templates.dispatch),
+  });
+  documentOutput(OUTPUT.offer, { A4: templates.offer });
+
+  const { closing, closingRoll, receipt, receiptRoll } =
+    treasuryTemplates(MONEY_TEXTS);
+  const receiptOf = (id: string) => treasury.receiptData(id as MovementId);
+  outputs.register({
+    code: OUTPUT.receipt,
+    layouts: { A5: receipt, "receipt-80": receiptRoll },
+    title: (record) => {
+      const { number, partyName } = receiptOf(record);
+      return [`Makbuz ${number}`, partyName].filter(Boolean).join(" · ");
+    },
+    data: (record, company) =>
+      receiptPrintData(receiptOf(record), { company, texts: MONEY_TEXTS }),
+    frozen: () => true,
+    live: (record) =>
+      receiptLiveData(receiptOf(record), { texts: MONEY_TEXTS }),
+  });
+
   const sessionOf = (id: string) => treasury.sessionSummary(id as SessionId);
   outputs.register({
     code: OUTPUT.cashClose,

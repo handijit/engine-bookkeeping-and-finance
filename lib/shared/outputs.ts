@@ -4,6 +4,10 @@ const OUTPUT = Object.freeze({
   letter: "reconciliation-letter",
   accountCard: "account-card",
   cashClose: "cash-close",
+  invoice: "invoice",
+  despatch: "despatch",
+  offer: "proforma",
+  receipt: "receipt",
 } as const);
 
 /** Each output's name, on screen and as a file. */
@@ -12,6 +16,15 @@ const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   [OUTPUT.letter]: "Mutabakat mektubu",
   [OUTPUT.accountCard]: "Cari bilgileri",
   [OUTPUT.cashClose]: "Gün sonu tutanağı",
+  [OUTPUT.invoice]: "Fatura",
+  [OUTPUT.despatch]: "İrsaliye",
+  [OUTPUT.offer]: "Proforma fatura",
+  [OUTPUT.receipt]: "Makbuz",
 });
 
-export { OUTPUT, OUTPUT_NAMES };
+/** The invoice's layout that prints only its values, on the company's own form. */
+const FORM_LAYOUT = "form";
+/** The record asked for when the form itself is tried: no invoice, the names in frames. */
+const FORM_TRIAL = "hizalama";
+
+export { FORM_LAYOUT, FORM_TRIAL, OUTPUT, OUTPUT_NAMES };

@@ -122,7 +122,11 @@ const EntryDialog: FC<EntryDialogProps> = ({
               action: {
                 label: "Fişini ekle",
                 onClick: () =>
-                  navigation.navigate({ view: "cash-movement", id }),
+                  navigation.navigate({
+                    view: "cash-movement",
+                    id,
+                    tab: "papers",
+                  }),
               },
             }
           );

@@ -1,5 +1,7 @@
 import type { JsonValue } from "@handijitcom/data";
 
+import { FIRST_FORM } from "./form";
+
 /** A ready text of Ayarlar › Mesaj metinleri, in app-kit's `MessageTextDefinition` shape. */
 type MessageText = {
   readonly kind: string;
@@ -20,12 +22,15 @@ const SETTING = Object.freeze({
   agingLimits: "party.agingLimits",
   /** The size of a product's barcode label (`ITEM_LABEL_SIZES`). */
   labelSize: "catalog.labelSize",
+  /** The pre-printed invoice form (`InvoiceForm`). */
+  invoiceForm: "billing.invoiceForm",
 } as const);
 
 /** Every setting's value until the user changes it. */
 const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   [SETTING.agingLimits]: [30, 60, 90],
   [SETTING.labelSize]: "40x30",
+  [SETTING.invoiceForm]: FIRST_FORM,
 });
 
 export type { MessageText };

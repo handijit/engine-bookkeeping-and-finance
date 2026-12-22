@@ -41,7 +41,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { newId, uniqueKey } from "@handijitcom/data";
 import { z } from "zod";
 
-import { hit, IN, refuse } from "../kit";
+import { hit, IN, rangeClause, refuse } from "../kit";
 import { ACCOUNT_TARGET, PROMISE_TASK } from "../world";
 import type { BookkeepingWorld, StoredRow } from "../world";
 
@@ -83,23 +83,8 @@ type LetterRow = StoredRow & {
 
 type QuickTextRow = StoredRow & { readonly scope: string };
 
-/** A date range of a list's filter. */
-const rangeClause = (column: string, value: unknown) => {
-  const { from = null, to = null } = (value ?? {}) as {
-    from?: string | null;
-    to?: string | null;
-  };
-  return allOf([
-    ...(from === null ? [] : [{ sql: `${column} >= ?`, params: [from] }]),
-    ...(to === null ? [] : [{ sql: `${column} <= ?`, params: [to] }]),
-  ]);
-};
-
 /** The hand-made faces of the ledger the engine's modules share. */
-const createPartyFaces = ({
-  party,
-  registry,
-}: BookkeepingWorld): PartyFaces => ({
+const createPartyFaces = ({ party, settle }: BookkeepingWorld): PartyFaces => ({
   movementWithin: ({
     account,
     amount,
@@ -136,8 +121,7 @@ const createPartyFaces = ({
       sourceId: newId(),
       description,
     });
-    party.ledger.settle(owner.id);
-    for (const told of registry.dueListeners) told(owner.id);
+    settle(owner.id);
     return movement;
   },
 });
@@ -198,6 +182,7 @@ const partyModule = (
     read,
     record,
     registry,
+    settle,
     tasks,
   } = world;
   const { ledger } = party;
@@ -225,8 +210,7 @@ const partyModule = (
       );
     else {
       ledger.reverse(movement.id, { reason: "Hareket silindi" });
-      ledger.settle(movement.accountId);
-      for (const told of registry.dueListeners) told(movement.accountId);
+      settle(movement.accountId);
     }
   };
   const movements: RecordService = {
@@ -845,8 +829,7 @@ const partyModule = (
             mergeVersion: (card as { version: number }).version,
             reason,
           });
-          ledger.settle(kept.id);
-          for (const told of registry.dueListeners) told(kept.id);
+          settle(kept.id);
           return { account: kept.id, name: contacts.get(kept.id)?.["name"] };
         },
       }),

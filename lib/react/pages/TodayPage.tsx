@@ -10,8 +10,9 @@ import { formatDate } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
 
-import { useAct, useBooks, useRevision } from "../kit";
+import { moneyText, useAct, useBooks, useRevision } from "../kit";
 import type { Page } from "../kit";
+import { TYPE_ACTIONS } from "../parts/documents";
 import { MovementDialog } from "../parts/MovementDialog";
 import type { Route } from "../routes";
 
@@ -33,7 +34,7 @@ type Today = {
       readonly version: number;
       readonly title: string;
       readonly dueDate: string | null;
-      readonly target: { readonly id: string } | null;
+      readonly target: { readonly type: string; readonly id: string } | null;
     }[];
     readonly total: number;
   };
@@ -43,14 +44,13 @@ type Today = {
   readonly money: number | null;
 };
 
+/** What an uninvoiced dispatch's task points at; every other one points at a cari. */
+const DOCUMENT = "commercialdocument.document";
+
 const LONG_DAY = new Intl.DateTimeFormat("tr-TR", {
   dateStyle: "full",
   timeZone: "UTC",
 });
-
-/** A sum on a tile: "124.350 TL"; the kuruş are on the page it opens. */
-const wholeLira = (amount: number): string =>
-  `${Math.trunc(amount / 100).toLocaleString("tr-TR")} TL`;
 
 /** Bugün (TASARIM section 3): who is late, what was promised for today, what is running out. */
 const TodayPage: FC = () => {
@@ -84,7 +84,7 @@ const TodayPage: FC = () => {
             : [
                 {
                   id: "overdue",
-                  label: "Geciken alacak",
+                  label: "Ödenmemiş alacaklar",
                   count: data.receivables.overdue.count,
                   tone: "danger" as const,
                   hint: "Borçluları aç",
@@ -105,7 +105,7 @@ const TodayPage: FC = () => {
                 {
                   id: "money",
                   label: "Kasa ve bankadaki para",
-                  count: wholeLira(data.money),
+                  count: moneyText(data.money),
                   tone: "info" as const,
                   hint: "Kasa ve bankayı aç",
                   onOpen: go({ view: "treasury" }),
@@ -132,7 +132,9 @@ const TodayPage: FC = () => {
       onOpen: go(
         task.target === null
           ? { view: "tasks" }
-          : { view: "account", id: task.target.id, tab: "notes" }
+          : task.target.type === DOCUMENT
+            ? { view: "document", id: task.target.id }
+            : { view: "account", id: task.target.id, tab: "notes" }
       ),
       action: {
         label: "Yapıldı",
@@ -167,11 +169,19 @@ const TodayPage: FC = () => {
           : {
               subtitle: LONG_DAY.format(new Date(`${data.today}T12:00:00Z`)),
             })}
-        primaryAction={{
-          label: "Hızlı hareket",
-          isWrite: true,
-          onClick: () => setWriting(true),
-        }}
+        primaryAction={
+          has("billing")
+            ? {
+                label: TYPE_ACTIONS.sales_invoice.create,
+                isWrite: true,
+                onClick: go({ view: "document-edit", type: "sales_invoice" }),
+              }
+            : {
+                label: "Hızlı hareket",
+                isWrite: true,
+                onClick: () => setWriting(true),
+              }
+        }
         tiles={tiles}
         nextUp={waiting}
         onShowAll={go({ view: "tasks" })}

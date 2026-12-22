@@ -1,0 +1,155 @@
+import {
+  DEBT_TYPES,
+  DISPATCH_TYPES,
+  DOCUMENT_STATES,
+  DOCUMENT_TYPES,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import type {
+  DocumentState,
+  DocumentType,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import { formatDate, StatusBadge } from "@handijitcom/ui";
+import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
+
+import { moneyText } from "../kit";
+
+/** A document as Faturalar and a cari's page list it. */
+type DocumentRow = {
+  readonly id: string;
+  readonly version: number;
+  readonly number: string | null;
+  readonly document_type: DocumentType;
+  readonly date: string;
+  readonly due_date: string | null;
+  readonly account: string | null;
+  readonly party_name: string | null;
+  readonly currency: string;
+  readonly payable: number;
+  readonly open_amount: number;
+  readonly state: DocumentState;
+};
+
+/** The state's colour by its meaning (program-docs ux/, section 2). */
+const TONES: Readonly<Record<DocumentState, StatusTone>> = {
+  draft: "warning",
+  issued: "info",
+  invoiced: "success",
+  open: "warning",
+  partial: "info",
+  overdue: "danger",
+  paid: "success",
+  cancelled: "neutral",
+};
+const stateOf = (
+  state: DocumentState
+): { readonly label: string; readonly tone: StatusTone } => ({
+  label: DOCUMENT_STATES.find(({ value }) => value === state)?.label ?? "",
+  tone: TONES[state],
+});
+const typeLabel = (type: string): string =>
+  DOCUMENT_TYPES.find(({ value }) => value === type)?.label ?? "";
+
+/** What issuing a type is called on its button, and what its new document is. */
+const TYPE_ACTIONS: Readonly<
+  Record<DocumentType, { readonly create: string; readonly issue: string }>
+> = {
+  sales_invoice: { create: "Fatura kes", issue: "Faturayı kes" },
+  purchase_invoice: { create: "Alış faturası gir", issue: "Faturayı kaydet" },
+  sales_dispatch: { create: "İrsaliye kes", issue: "İrsaliyeyi kes" },
+  purchase_dispatch: {
+    create: "Alış irsaliyesi gir",
+    issue: "İrsaliyeyi kaydet",
+  },
+  sales_return: { create: "Satış iadesi", issue: "İade faturasını kes" },
+  purchase_return: { create: "Alış iadesi", issue: "İade faturasını kes" },
+  freelance_receipt: {
+    create: "Serbest meslek makbuzu kes",
+    issue: "Makbuzu kes",
+  },
+  expense_voucher: { create: "Gider pusulası yaz", issue: "Pusulayı kes" },
+  proforma: { create: "Proforma hazırla", issue: "Proformayı kes" },
+};
+
+/** The documents written from nothing, beside the sales invoice; a return starts at its invoice. */
+const OTHER_NEW: readonly DocumentType[] = [
+  "purchase_invoice",
+  "sales_dispatch",
+  "purchase_dispatch",
+  "freelance_receipt",
+  "expense_voucher",
+  "proforma",
+];
+
+const isDebt = (type: string): boolean => DEBT_TYPES.includes(type);
+const isDispatch = (type: string): boolean => DISPATCH_TYPES.includes(type);
+
+/** The columns of a list of documents; a cari's own page leaves its name out. */
+const documentColumns = (
+  isOfAccount = false
+): DataTableColumn<DocumentRow>[] => [
+  {
+    key: "number",
+    label: "Belge no",
+    isAlwaysVisible: true,
+    render: (row) => row.number ?? "Taslak",
+  },
+  ...(isOfAccount
+    ? []
+    : [
+        {
+          key: "party_name",
+          label: "Cari",
+          isAlwaysVisible: true,
+          render: (row: DocumentRow) => row.party_name ?? "–",
+        },
+      ]),
+  {
+    key: "document_type",
+    label: "Tür",
+    render: (row) => typeLabel(row.document_type),
+  },
+  { key: "date", label: "Tarih", render: (row) => formatDate(row.date) },
+  {
+    key: "due_date",
+    label: "Vade",
+    render: (row) =>
+      row.due_date === null || !isDebt(row.document_type)
+        ? "–"
+        : formatDate(row.due_date),
+  },
+  {
+    key: "payable",
+    label: "Tutar",
+    isMoney: true,
+    isAlwaysVisible: true,
+    render: (row) => moneyText(row.payable, row.currency),
+  },
+  {
+    key: "open_amount",
+    label: "Kalan",
+    isMoney: true,
+    render: (row) =>
+      row.open_amount === 0 || !isDebt(row.document_type)
+        ? "–"
+        : moneyText(row.open_amount, row.currency),
+  },
+  {
+    key: "state",
+    label: "Durum",
+    render: (row) => {
+      const { label, tone } = stateOf(row.state);
+      return <StatusBadge tone={tone}>{label}</StatusBadge>;
+    },
+  },
+];
+
+export type { DocumentRow };
+export {
+  documentColumns,
+  isDebt,
+  isDispatch,
+  OTHER_NEW,
+  stateOf,
+  TYPE_ACTIONS,
+  typeLabel,
+};

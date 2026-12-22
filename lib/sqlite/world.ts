@@ -1,7 +1,11 @@
 import { createAccessStore } from "@handijitcom/access/sqlite";
 import type { AccessStore } from "@handijitcom/access/sqlite";
 import { definePermissions } from "@handijitcom/access";
-import { createSequences, createStore } from "@handijitcom/data/sqlite";
+import {
+  createSequences,
+  createStore,
+  readCompany,
+} from "@handijitcom/data/sqlite";
 import type { DataContext, Sequences, Store } from "@handijitcom/data/sqlite";
 import type { Outputs } from "@handijitcom/doc-template/sqlite";
 import {
@@ -12,10 +16,20 @@ import { createAttachmentStore } from "@handijitcom/domain-attachment/sqlite";
 import type { AttachmentStore } from "@handijitcom/domain-attachment/sqlite";
 import type { BillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
 import { createBillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
-import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
-import { createCommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
-import type { CommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
-import type { StatementSource } from "@handijitcom/domain-party";
+import {
+  createCommercialDocumentService,
+  createSalesInvoices,
+} from "@handijitcom/domain-commercial-document/sqlite";
+import type {
+  CommercialDocumentService,
+  SalesInvoices,
+} from "@handijitcom/domain-commercial-document/sqlite";
+import type {
+  Account,
+  AccountId,
+  Contact,
+  StatementSource,
+} from "@handijitcom/domain-party";
 import {
   contactRecordService,
   createPartyStore,
@@ -46,10 +60,14 @@ import type { MatchingService } from "@handijitcom/matching";
 import type { Rate6 } from "@handijitcom/decimal";
 import type {
   BookkeepingProgramDefinition,
+  InvoiceForm,
   StockLineSource,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   ACCOUNT_CURRENCIES,
+  FORM_LAYOUT,
+  FORM_TRIAL,
+  OUTPUT,
   SETTING,
   SETTING_DEFAULTS,
   TREASURY_WORDS,
@@ -70,7 +88,9 @@ import type {
   SettingStore,
 } from "@handijitcom/engine-kit/sqlite";
 
-import { createReader } from "./kit";
+import { drawCalibration, drawForm } from "./form";
+import { DOCUMENT_ITEM, documentItems, moveDocumentStock } from "./goods";
+import { createReader, refuse } from "./kit";
 import type { Reader } from "./kit";
 import { BOOKKEEPING_TABLE, SETTING_TABLE } from "./schema";
 import type { BookkeepingTableName } from "./schema";
@@ -123,6 +143,8 @@ type BookkeepingWorld = EngineWorld & {
   readonly stock: StockService;
   readonly item: StockItem<StockLineSource>;
   readonly documents: CommercialDocumentService;
+  /** The sales invoices and their returns: their series, e-documents and what was given back. */
+  readonly invoices: SalesInvoices;
   readonly treasury: TreasuryService;
   readonly matching: MatchingService;
   readonly billingSchedule: BillingScheduleService;
@@ -137,6 +159,8 @@ type BookkeepingWorld = EngineWorld & {
     definition: RecordDefinition<never>,
     service: RecordService
   ) => OperationTable;
+  /** Matches an account's open money with its open debts, and tells who keeps its dues. */
+  readonly settle: (account: string) => void;
   /** The company's main warehouse, made at the first start. */
   readonly warehouse: () => WarehouseId;
   /** The aging columns' upper day limits. */
@@ -145,6 +169,8 @@ type BookkeepingWorld = EngineWorld & {
 
 /** The one open promise task a cari has. */
 const PROMISE_TASK = "party.promise";
+/** The one open task a dispatch without its invoice has. */
+const UNBILLED_TASK = "billing.unbilled";
 /** What a task or an attachment of a cari points at. */
 const ACCOUNT_TARGET = "party.account";
 
@@ -171,7 +197,10 @@ const SETTLED_LINES = `SELECT statement_line_id AS line_id, amount FROM treasury
   WHERE statement_line_id IS NOT NULL AND deleted_at IS NULL
     AND reversed_by IS NULL AND reversal_of IS NULL`;
 
-const TASK_KINDS = [{ id: PROMISE_TASK, singleOpen: true }];
+const TASK_KINDS = [PROMISE_TASK, UNBILLED_TASK].map((id) => ({
+  id,
+  singleOpen: true,
+}));
 
 /**
  * One open file's services, made once and handed to every module: engine-kit's world, the
@@ -235,7 +264,12 @@ const createWorld = (
   };
   // Every bond of a card goes with it when a duplicate is merged. The services below are made
   // over the party's ledger, so the hooks read them when they run.
+  const treasury = createTreasuryService(data, {
+    ledger: () => party.ledger,
+    texts: TREASURY_WORDS,
+  });
   const party = createPartyStore(data, {
+    cash: treasury.cashBridge,
     onContactMerge: (from, to) => {
       moveSubject("party.contact", from, to);
       moveDue("contact_id", from, to);
@@ -280,17 +314,32 @@ const createWorld = (
     categoryType: TREASURY_RECORD_TYPES.category,
     settledSql: SETTLED_LINES,
   });
-  const treasury = createTreasuryService(data, {
-    ledger: party.ledger,
-    texts: TREASURY_WORDS,
-  });
   const billingSchedule = createBillingScheduleService(data, {
     ledger: party.ledger as never,
   });
+  /** Whom an account is of: an account has its card as long as it lives. */
+  const contactOf = (account: string): Contact =>
+    party.contacts.get(
+      (party.accounts.get(account as AccountId) as Account).contactId
+    ) as Contact;
+  // An invoice writes its own debt (engine document section 3.5): its number, day and goods too.
   const documents = createCommercialDocumentService(data, {
     ledger: party.ledger,
-    // A sale's invoice is posted by what issues it, never by the document itself.
-    unpostedTypes: [...SALES_INVOICE_TYPES, "proforma"],
+    partyOf: (account) => {
+      const card = contactOf(account);
+      return { ...card, phone: card.phoneE164 };
+    },
+    items: { [DOCUMENT_ITEM]: documentItems(read) },
+    onEvent: (event) => moveDocumentStock({ data, stock, warehouse }, event),
+  });
+  const invoices = createSalesInvoices(documents, {
+    contactOf,
+    company: () => readCompany(data),
+    eInvoice: true,
+    customer: {
+      name: program.term("account"),
+      of: program.term("account.gen").toLocaleLowerCase("tr-TR"),
+    },
   });
 
   const stock = createStockService(data, { negativeStock: () => "allow" });
@@ -355,6 +404,7 @@ const createWorld = (
     stock,
     item,
     documents,
+    invoices,
     treasury,
     matching,
     billingSchedule,
@@ -369,6 +419,16 @@ const createWorld = (
       store: createDocTemplateStore(data),
       company: () => companyLetterhead(data),
       stylesheet,
+      whole: ({ layout, output, record: asked }) => {
+        if (output !== OUTPUT.invoice || layout !== FORM_LAYOUT) return null;
+        const form = settings.read(
+          SETTING.invoiceForm
+        ) as unknown as InvoiceForm;
+        if (asked === FORM_TRIAL) return drawCalibration(form, stylesheet);
+        const document =
+          documents.get(asked) ?? refuse("NOT_FOUND", "Belge bulunamadı.");
+        return drawForm(form, document, stylesheet);
+      },
     }),
     record: (definition, service) => {
       registry.services.set(definition.id, service);
@@ -380,6 +440,10 @@ const createWorld = (
         text: program.text,
         refs: (name) => registry.services.get(name),
       });
+    },
+    settle: (account) => {
+      party.ledger.settle(account as AccountId);
+      for (const told of registry.dueListeners) told(account);
     },
     warehouse,
     agingLimits: () => settings.read(SETTING.agingLimits) as readonly number[],
@@ -394,4 +458,5 @@ export {
   HAND_STOCK,
   OPENING_STOCK,
   PROMISE_TASK,
+  UNBILLED_TASK,
 };

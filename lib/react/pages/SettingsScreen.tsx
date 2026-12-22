@@ -20,8 +20,10 @@ import {
   PeriodSettings,
   ProductGroupSettings,
   QuickTextSettings,
+  SeriesSettings,
   TagSettings,
   useAgingSettings,
+  useInvoiceFormSettings,
   useLabelSettings,
   WarehouseSettings,
 } from "./settings-sections";
@@ -41,6 +43,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   const company = useCompanySettings();
   const aging = useAgingSettings();
   const label = useLabelSettings();
+  const invoiceForm = useInvoiceFormSettings();
   const sections: SettingsPageSection<SettingsSection>[] = [
     {
       id: "company",
@@ -74,6 +77,24 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
             description:
               "Giderlerin ve gelirlerin raporlarda toplandığı başlıklar.",
             content: <CashCategorySettings />,
+          },
+        ] satisfies SettingsPageSection<SettingsSection>[])
+      : []),
+    ...(has("billing")
+      ? ([
+          {
+            id: "documents",
+            label: "Belge serileri",
+            description:
+              "Numara, serinin üç harfi, yıl ve sıradan oluşur; belge kesildiğinde verilir.",
+            content: <SeriesSettings />,
+          },
+          {
+            id: "invoice-form",
+            label: "Matbu fatura formu",
+            description:
+              "Bastırdığınız forma yazdırırken değerler kayıyorsa milimetre yazın; eksi değer sola ve yukarı kaydırır.",
+            ...invoiceForm,
           },
         ] satisfies SettingsPageSection<SettingsSection>[])
       : []),

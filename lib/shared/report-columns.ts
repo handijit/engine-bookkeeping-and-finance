@@ -2,6 +2,15 @@ import type { ReportColumn } from "@handijitcom/report";
 
 import { ACCOUNT_CURRENCIES } from "./records/party";
 
+/** A stored value said in words, inside SQL. */
+const caseOf = (
+  column: string,
+  labels: readonly (readonly [string, string])[]
+): string =>
+  `CASE ${column} ${labels
+    .map(([value, label]) => `WHEN '${value}' THEN '${label}'`)
+    .join(" ")} ELSE '' END`;
+
 const money = (key: string, label: string): ReportColumn => ({
   key,
   label,
@@ -59,6 +68,7 @@ const phoneSql = (value: string): string =>
 
 export {
   AS_OF_FILTER,
+  caseOf,
   CURRENCY,
   CURRENCY_FILTER,
   money,

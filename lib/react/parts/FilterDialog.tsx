@@ -1,14 +1,27 @@
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import type { AnyRecordDefinition } from "@handijitcom/app-kit/records";
-import { Checkbox, Combobox, Field, FormDialog, Select } from "@handijitcom/ui";
+import {
+  Checkbox,
+  Combobox,
+  DateField,
+  Field,
+  FormDialog,
+  FormGrid,
+  FormGridItem,
+  Select,
+} from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
 
 import { useBooks } from "../kit";
 import type { Page } from "../kit";
+import { AccountField } from "./AccountField";
+import type { AccountRow } from "./AccountField";
 
-/** A list's filters as its channel reads them: chosen values, or yes. */
-type Filters = Readonly<Record<string, readonly string[] | true>>;
+/** The days a list is narrowed to, either end left open. */
+type Days = { readonly from?: string; readonly to?: string };
+/** A list's filters as its channel reads them: chosen values, days, or yes. */
+type Filters = Readonly<Record<string, readonly string[] | Days | true>>;
 
 const isFiltering = (filters: Filters): boolean =>
   Object.keys(filters).length > 0;
@@ -24,6 +37,10 @@ type FilterDialogProps = {
 
 type Option = { readonly value: string; readonly label: string };
 const ALL = "";
+/** A record with too many rows for a list read whole; it has a field of its own. */
+const ACCOUNT = "account";
+const isDays = (value: Filters[string] | undefined): value is Days =>
+  typeof value === "object" && !Array.isArray(value);
 
 /** The chosen filters without one of them. */
 const without = (filters: Filters, id: string): Filters =>
@@ -50,7 +67,7 @@ const FilterDialog: FC<FilterDialogProps> = ({
   const listed = useLoad(async () => {
     const entries = await Promise.all(
       filters
-        .filter(({ kind }) => kind === "ref")
+        .filter(({ id, kind }) => kind === "ref" && id !== ACCOUNT)
         .map(async (filter) => {
           const field = fieldOf(filter.field);
           const record =
@@ -70,6 +87,24 @@ const FilterDialog: FC<FilterDialogProps> = ({
     );
     return Object.fromEntries(entries) as Record<string, readonly Option[]>;
   }, [only.join()]);
+  // The chosen cari with its name; the filter itself holds only the id.
+  const [picked, setPicked] = useState<AccountRow | null>(null);
+  const accountId = (chosen[ACCOUNT] as readonly string[] | undefined)?.[0];
+  useLoad(async () => {
+    if (accountId !== undefined && picked?.id !== accountId)
+      setPicked(await call<AccountRow>("party.account:get", accountId));
+    return null;
+  }, [accountId]);
+  const chooseDay = (id: string, end: keyof Days, day: string): void => {
+    const value = chosen[id];
+    const days = Object.fromEntries(
+      Object.entries({ ...(isDays(value) ? value : {}), [end]: day }).filter(
+        ([, typed]) => typed !== ""
+      )
+    ) as Days;
+    const rest = without(chosen, id);
+    setChosen(Object.keys(days).length === 0 ? rest : { ...rest, [id]: days });
+  };
   const choose = (id: string, value: string | null): void => {
     const rest = without(chosen, id);
     setChosen(
@@ -99,6 +134,43 @@ const FilterDialog: FC<FilterDialogProps> = ({
                 setChosen(
                   event.target.checked ? { ...rest, [id]: true } : rest
                 );
+              }}
+            />
+          );
+        if (kind === "date-range") {
+          const days = isDays(value) ? value : {};
+          return (
+            <FormGrid key={id}>
+              {(["from", "to"] as const).map((end) => (
+                <FormGridItem key={end} span={6}>
+                  <Field
+                    label={`${title}: ${end === "from" ? "ilk gün" : "son gün"}`}
+                  >
+                    {(control) => (
+                      <DateField
+                        {...control}
+                        value={days[end] ?? ""}
+                        onChange={(event) =>
+                          chooseDay(id, end, event.target.value)
+                        }
+                      />
+                    )}
+                  </Field>
+                </FormGridItem>
+              ))}
+            </FormGrid>
+          );
+        }
+        if (id === ACCOUNT)
+          return (
+            <AccountField
+              key={id}
+              label={title}
+              isOptional
+              value={picked?.id === accountId ? picked : null}
+              onChange={(account) => {
+                setPicked(account);
+                choose(id, account?.id ?? null);
               }}
             />
           );

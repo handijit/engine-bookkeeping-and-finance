@@ -28,7 +28,14 @@ type AccountFieldProps = {
   readonly error?: string | undefined;
   /** An account the field does not offer (the one a duplicate is merged into). */
   readonly except?: string;
+  /** Opens a new card's dialog, offered under what was found. */
+  readonly onNew?: () => void;
+  /** Left empty it says "Tümü": a filter, not a question. */
+  readonly isOptional?: boolean;
 };
+
+/** The choice that opens a new card; no cari's id. */
+const NEW = "new";
 
 const SHOWN = 20;
 
@@ -39,8 +46,10 @@ const AccountField: FC<AccountFieldProps> = ({
   onChange,
   error,
   except,
+  onNew,
+  isOptional = false,
 }) => {
-  const { call } = useBooks();
+  const { call, lower } = useBooks();
   const [search, setSearch] = useState("");
   const settled = useSettled(search);
   const found = useLoad(
@@ -57,33 +66,45 @@ const AccountField: FC<AccountFieldProps> = ({
       ? rows
       : [value, ...rows];
   return (
-    <Field label={label} isRequired {...(error === undefined ? {} : { error })}>
+    <Field
+      label={label}
+      isRequired={!isOptional}
+      {...(error === undefined ? {} : { error })}
+    >
       {(field) => (
         <Combobox
           {...field}
           label={label}
           value={value?.id ?? null}
-          onChange={(id) =>
-            onChange(all.find((account) => account.id === id) ?? null)
-          }
+          isClearable={isOptional}
+          onChange={(id) => {
+            if (id === NEW) onNew?.();
+            else onChange(all.find((account) => account.id === id) ?? null);
+          }}
           onSearch={setSearch}
           isLoading={found.isLoading}
-          options={all.map((account) => ({
-            value: account.id,
-            label: account.name,
-            description: [
-              account.phone,
-              account.balance === 0
-                ? null
-                : balanceText(account.balance, account.currency),
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          }))}
+          options={[
+            ...all.map((account) => ({
+              value: account.id,
+              label: account.name,
+              description: [
+                account.phone,
+                account.balance === 0
+                  ? null
+                  : balanceText(account.balance, account.currency),
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            })),
+            ...(onNew === undefined
+              ? []
+              : [{ value: NEW, label: `Yeni ${lower("account")} ekle` }]),
+          ]}
           labels={{
-            placeholder: "Seçin",
+            placeholder: isOptional ? "Tümü" : "Seçin",
             searchPlaceholder: "Ad, telefon ya da vergi no",
             emptyMessage: "Bu aramayla kayıt yok.",
+            clearLabel: "Temizle",
           }}
         />
       )}

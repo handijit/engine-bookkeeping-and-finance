@@ -236,6 +236,89 @@ const STEPS: Readonly<
       account: pick(world.money, account),
     });
   },
+  invoice: (world, [who = 0, kind = 0, what = 0, many = 0, price = 0]) => {
+    const type = pick(
+      ["sales_invoice", "sales_invoice", "purchase_invoice", "sales_dispatch"],
+      kind
+    );
+    const goods = pick(
+      world.host.call<{ variant: string; itemType: string; name: string }[]>(
+        "billing.goods.find",
+        {}
+      ),
+      what
+    );
+    const draft = world.host.call<{ id: string; version: number }>(
+      "billing.document.write",
+      {
+        type,
+        date: dayOf(world),
+        accountId: pick(world.accounts, who),
+        ...(type === "purchase_invoice"
+          ? { externalRef: `A-${String(Math.floor(price * 1e9))}` }
+          : {}),
+        lines: [
+          {
+            item: { type: goods.itemType, id: goods.variant },
+            description: goods.name,
+            quantity: 1 + Math.floor(many * 50_000),
+            unitCode: "C62",
+            unitPrice: Math.floor(price * 900_000),
+            vatRate: 2_000,
+          },
+        ],
+      }
+    );
+    return ask(world, "billing.invoice.issue", {
+      ...draft,
+      ...(price < 0.5 ? {} : { reason: "Tanıdık" }),
+    });
+  },
+  settleBill: (world, [which = 0, amount = 0, from = 0]) => {
+    const bills = all<{ id: string; account: string; direction: string }>(
+      world,
+      `SELECT id, account_id AS account, direction FROM commercialdocument_document
+        WHERE movement_id IS NOT NULL ORDER BY id`
+    );
+    if (bills.length === 0) return "none";
+    const bill = pick(bills, which);
+    return ask(
+      world,
+      bill.direction === "sales" ? "billing.collect" : "billing.pay",
+      {
+        account: bill.account,
+        document: bill.id,
+        place: pick(world.money, from),
+        amount: 1 + Math.floor(amount * 60_000),
+      }
+    );
+  },
+  cancelBill: (world, [which = 0, back = 0]) => {
+    const bills = all<{ id: string }>(
+      world,
+      "SELECT id FROM commercialdocument_document WHERE finalized_at IS NOT NULL ORDER BY id"
+    );
+    if (bills.length === 0) return "none";
+    const { id } = pick(bills, which);
+    if (back < 0.7)
+      return ask(world, "billing.document.cancel", { id, reason: "Yanlış" });
+    const draft = world.host.answer<{ value?: { id: string } }>(
+      "billing.invoice.return",
+      { id }
+    ).value?.id;
+    if (draft === undefined) return "refused";
+    const [row] = all<{ version: number }>(
+      world,
+      "SELECT version FROM commercialdocument_document WHERE id = ?",
+      draft
+    );
+    done.add("billing.invoice.return");
+    return ask(world, "billing.invoice.issue", {
+      id: draft,
+      version: row?.version,
+      reason: "İade",
+    });
+  },
   dayEnd: (world, [gap = 0, hand = 0]) => {
     const { tills } = world.host.call<{
       tills: {
@@ -351,6 +434,21 @@ const INVARIANTS: readonly Invariant<World>[] = [
     ],
   },
   {
+    // 2 and 3: what a document posted is what it says, and a cancelled one owes nothing.
+    name: "a document and its debt are one",
+    check: (world) =>
+      all<{ id: string }>(
+        world,
+        `SELECT d.id FROM commercialdocument_document d
+            LEFT JOIN party_movement m ON m.id = d.movement_id
+            LEFT JOIN party_open_item o ON o.movement_id = m.id
+          WHERE d.finalized_at IS NOT NULL AND m.id IS NOT NULL AND (m.amount <> d.payable_amount
+            OR COALESCE(o.open_amount, 0) > m.amount
+            OR (EXISTS (SELECT 1 FROM commercialdocument_event e WHERE e.document_id = d.id
+                AND e.kind = 'cancelled') AND (o.open_amount > 0 OR m.reversed_by IS NULL)))`
+      ).map(({ id }) => id),
+  },
+  {
     // 7: nothing is written into a locked day, nor taken out of it.
     name: "a locked period does not change",
     check: (world) =>
@@ -395,6 +493,11 @@ describe("S17: random worlds keep section 3.5's promises", () => {
       })
     ).toEqual([]);
     expect([...done].sort()).toEqual([
+      "billing.collect",
+      "billing.document.cancel",
+      "billing.invoice.issue",
+      "billing.invoice.return",
+      "billing.pay",
       "catalog.count.apply",
       "catalog.stock.enter",
       "catalog.stock.out",

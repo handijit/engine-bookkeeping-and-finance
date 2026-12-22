@@ -49,17 +49,18 @@ test("the program is read-only while its license is not valid", async () => {
     expect(page.getByRole("button", { name }).first(), name).toBeEnabled();
   const tab = (name: string) =>
     page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
-  await greyed("Hızlı hareket");
+  await greyed("Fatura kes");
   await page.getByRole("button", { name: "Tümü" }).first().click();
   for (const name of ["Yeni görev", "İptal et", "Tamamla"]) await greyed(name);
   await menu(page, "Cariler");
   await greyed("Yeni cari");
   await tab("Tümü");
   await page.getByRole("row", { name: /Bereket Lokantası/ }).click();
-  await greyed("Hızlı hareket");
+  await greyed("Tahsil et");
   await open("Hesap dökümünü yazdır");
   await page.getByRole("button", { name: "Diğer işlemler" }).click();
   for (const name of [
+    "Hızlı hareket",
     "Mutabakat mektubu",
     "Bilgileri düzenle",
     "Fatura bilgileri",
@@ -85,8 +86,46 @@ test("the program is read-only while its license is not valid", async () => {
     await greyed(name);
   await tab("Mutabakat");
   await greyed("Mutabakat mektubu yaz");
-  await tab("Belgeler");
+  await tab("Dosyalar");
   await greyed("Dosya ekle");
+  await menu(page, "Faturalar");
+  await greyed("Fatura kes");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /işlemler/ })
+    .first()
+    .click();
+  for (const name of [
+    "Alış faturası gir",
+    "İrsaliye kes",
+    "Alış irsaliyesi gir",
+    "Serbest meslek makbuzu kes",
+    "Gider pusulası yaz",
+    "Proforma hazırla",
+  ])
+    await expect(
+      page.getByRole("menuitem").filter({ hasText: name }).first(),
+      name
+    ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await tab("Tümü");
+  await page
+    .getByRole("row", { name: /Çınar Kafe.*Kısmen/ })
+    .first()
+    .click();
+  await greyed("Tahsil et");
+  await open("Yazdır");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Diğer işlemler" })
+    .first()
+    .click();
+  for (const name of ["Matbu form no", "İadesini kes", "İptal et"])
+    await expect(
+      page.getByRole("menuitem").filter({ hasText: name }).first(),
+      name
+    ).toBeDisabled();
+  await page.keyboard.press("Escape");
   await menu(page, "Ürünler");
   await greyed("Yeni ürün");
   await page.getByRole("row", { name: /Bulgur 5 kg/ }).click();
@@ -120,8 +159,9 @@ test("the program is read-only while its license is not valid", async () => {
     ).toBeDisabled();
   await page.keyboard.press("Escape");
   await page.getByRole("row", { name: /Elektrik faturası/ }).click();
-  await greyed("Dosya ekle");
   await greyed("Geri al");
+  await tab("Fiş ve belgeler");
+  await greyed("Dosya ekle");
   await settings(page, "Firma");
   const save = page.getByRole("button", { name: "Kaydet" }).first();
   await expect(save).toBeDisabled();
@@ -134,6 +174,7 @@ test("the program is read-only while its license is not valid", async () => {
     "Ürün grubu ekle",
     "Depo ekle",
     "Gelir gider türü ekle",
+    "Belge serisi ekle",
     "Dönemi kilitle",
   ])
     await greyed(name);

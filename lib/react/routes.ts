@@ -1,4 +1,5 @@
 import type { LICENSE_SECTION } from "@handijitcom/app-kit/program-react";
+import type { DocumentType } from "@handijitcom/engine-bookkeeping-and-finance";
 
 /** Ayarlar's sections. */
 type SettingsSection =
@@ -11,6 +12,8 @@ type SettingsSection =
   | "product-groups"
   | "warehouses"
   | "labels"
+  | "documents"
+  | "invoice-form"
   | "period"
   | "import"
   | "sample"
@@ -19,6 +22,10 @@ type SettingsSection =
 
 /** The tabs of Cariler. */
 type AccountsTab = "customers" | "suppliers" | "employees" | "debtors" | "all";
+
+/** The tabs of Faturalar. */
+type DocumentsTab =
+  "draft" | "unpaid" | "paid" | "dispatches" | "cancelled" | "all";
 
 /** The tabs of Kasa ve banka. */
 type TreasuryTab = "accounts" | "movements";
@@ -32,6 +39,15 @@ type Route =
   | { readonly view: "tasks" }
   | { readonly view: "accounts"; readonly tab?: AccountsTab }
   | { readonly view: "account"; readonly id: string; readonly tab?: string }
+  | { readonly view: "documents"; readonly tab?: DocumentsTab }
+  | { readonly view: "document"; readonly id: string }
+  | {
+      /** A draft being written: one kept already, or a new one of a type (for a cari). */
+      readonly view: "document-edit";
+      readonly id?: string;
+      readonly type?: DocumentType;
+      readonly account?: string;
+    }
   | { readonly view: "products"; readonly tab?: ProductsTab }
   | { readonly view: "product"; readonly id: string; readonly tab?: string }
   | { readonly view: "count" }
@@ -41,7 +57,11 @@ type Route =
       readonly id: string;
       readonly tab?: string;
     }
-  | { readonly view: "cash-movement"; readonly id: string }
+  | {
+      readonly view: "cash-movement";
+      readonly id: string;
+      readonly tab?: string;
+    }
   | { readonly view: "day-end" }
   | { readonly view: "day-ends" }
   | { readonly view: "reports" }
@@ -49,4 +69,11 @@ type Route =
   | { readonly view: "import" }
   | { readonly view: "settings"; readonly section?: SettingsSection };
 
-export type { AccountsTab, ProductsTab, Route, SettingsSection, TreasuryTab };
+export type {
+  AccountsTab,
+  DocumentsTab,
+  ProductsTab,
+  Route,
+  SettingsSection,
+  TreasuryTab,
+};

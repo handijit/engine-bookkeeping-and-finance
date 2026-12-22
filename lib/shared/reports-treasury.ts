@@ -1,16 +1,9 @@
 import type { ReportDefinition } from "@handijitcom/report";
 
 import { MONEY_ACCOUNT_KINDS } from "./records/treasury";
-import { CURRENCY, CURRENCY_FILTER, money } from "./report-columns";
+import { caseOf, CURRENCY, CURRENCY_FILTER, money } from "./report-columns";
 import { MONEY_TEXTS } from "./treasury-texts";
 
-const caseOf = (
-  column: string,
-  labels: readonly (readonly [string, string])[]
-): string =>
-  `CASE ${column} ${labels
-    .map(([value, label]) => `WHEN '${value}' THEN '${label}'`)
-    .join(" ")} ELSE '' END`;
 const ACCOUNT_KIND = "COALESCE(a.kind_detail, a.kind)";
 const KIND_NAME = caseOf(
   ACCOUNT_KIND,
@@ -36,7 +29,7 @@ const SEARCH = {
 } as const;
 const ACCOUNT_KIND_FILTER = {
   key: "account_kind",
-  label: "Hesap türü",
+  label: "Kasa, banka ya da kart",
   type: "choice",
   column: "account_kind",
   options: MONEY_ACCOUNT_KINDS.map(({ label, value }) => ({ value, label })),

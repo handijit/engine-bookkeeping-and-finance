@@ -24,8 +24,19 @@ const tab = (page: Page, name: string) =>
 const dialog = (page: Page) => page.getByRole("dialog");
 const save = (page: Page, name = "Kaydet") =>
   dialog(page).getByRole("button", { name, exact: true }).click();
+/** Waits until the notices are gone: they stay while the pointer rests on them. */
+const quiet = async (page: Page): Promise<void> => {
+  await page.mouse.move(0, 0);
+  await expect(
+    page.getByRole("region", { name: "Bildirimler" }).getByRole("status")
+  ).toHaveCount(0, { timeout: 15_000 });
+};
 const more = async (page: Page, item: string): Promise<void> => {
-  await page.getByRole("button", { name: "Diğer işlemler" }).click();
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Diğer işlemler" })
+    .first()
+    .click();
   await page.getByRole("menuitem", { name: item }).click();
 };
 /** Opens a cari from its list, by its name. */
@@ -55,15 +66,36 @@ test("a small company's books, from the first card to the count", async () => {
     await expect(page.getByText("1.250,50 TL borçlu").first()).toBeVisible();
   });
 
+  await test.step("a card already there is opened from the notice, and nothing is written", async () => {
+    await menu(page, "Cariler");
+    await page.getByRole("button", { name: "Yeni cari" }).first().click();
+    await dialog(page).getByRole("textbox", { name: "Ad" }).fill("Ali D.");
+    await dialog(page)
+      .getByRole("textbox", { name: "Telefon" })
+      .fill("05325550101");
+    await dialog(page)
+      .getByRole("button", { name: /Ali Demir|aç|kullan/i })
+      .first()
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Ali Demir" }).first()
+    ).toBeVisible();
+    await expect(dialog(page)).toHaveCount(0);
+    await menu(page, "Cariler");
+    await tab(page, "Tümü");
+    await expect(page.getByText("1 cari", { exact: true })).toBeVisible();
+    await page.getByRole("row", { name: /Ali Demir/ }).click();
+  });
+
   await test.step("a debt and a payment are written, the wrong one is taken back", async () => {
-    await page.getByRole("button", { name: "Hızlı hareket" }).click();
+    await more(page, "Hızlı hareket");
     await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("749,50");
     await dialog(page)
       .getByRole("textbox", { name: "Açıklama" })
       .fill("Toptan gıda");
     await save(page);
     await expect(page.getByText("2.000,00 TL borçlu").first()).toBeVisible();
-    await page.getByRole("button", { name: "Hızlı hareket" }).click();
+    await more(page, "Hızlı hareket");
     await dialog(page).getByText("Alacak", { exact: true }).click();
     await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("500");
     await save(page);
@@ -89,7 +121,7 @@ test("a small company's books, from the first card to the count", async () => {
 
   await test.step("a paper is kept beside the cari", async () => {
     await answerDialogs(app, { open: PAPER, save: join(folder, "kopya.docx") });
-    await tab(page, "Belgeler");
+    await tab(page, "Dosyalar");
     await page.getByRole("button", { name: "Dosya ekle" }).first().click();
     await expect(page.getByText("sozlesme").first()).toBeVisible();
     await expect(
@@ -219,6 +251,68 @@ test("a small company's books, from the first card to the count", async () => {
     await expect(wizard.getByText("Fark yok")).toBeVisible();
     await wizard.getByRole("button", { name: "Kasayı kapat" }).click();
     await expect(page.getByText("Kasa kapandı.").first()).toBeVisible();
+  });
+
+  await test.step("an invoice is drafted, issued, paid in part and reported", async () => {
+    await openCard(page, "Veli Gıda");
+    await more(page, "Fatura bilgileri");
+    for (const [name, value] of [
+      [/Vergi no/, "1234567890"],
+      [/^Adres/, "Çarşı Cd. 5"],
+      [/^İl$/, "Kocaeli"],
+      [/^İlçe/, "İzmit"],
+    ] as const) {
+      const box = dialog(page).getByRole("textbox", { name }).first();
+      if ((await box.count()) > 0) await box.fill(value);
+    }
+    await save(page);
+    await menu(page, "Bugün");
+    await page.getByRole("button", { name: "Fatura kes" }).first().click();
+    await quiet(page);
+    // Nothing is missing on a paper just opened; issuing says what is.
+    await expect(page.getByText("Düzeltilecekler")).toHaveCount(0);
+    await page.getByRole("button", { name: /^Faturayı kes/ }).click();
+    await expect(page.getByText("Düzeltilecekler")).toBeVisible();
+    await page.getByRole("combobox", { name: /Cari/ }).click();
+    await page.keyboard.type("Veli");
+    await page.getByRole("option", { name: /Veli Gıda/ }).click();
+    const line = page.getByRole("combobox", { name: /Satır ekle/ });
+    await line.click();
+    await page.keyboard.type("Çay 1 kg");
+    await page
+      .getByRole("option", { name: /Çay 1 kg/ })
+      .first()
+      .click();
+    await line.click();
+    await page.keyboard.type("Nakliye bedeli");
+    await page.getByRole("option", { name: /“Nakliye bedeli” yaz/ }).click();
+    const cells = page.getByRole("row", { name: /Nakliye bedeli/ });
+    await cells.getByRole("gridcell").nth(3).click();
+    await expect(cells.getByText("%20")).toBeVisible();
+    await page.keyboard.type("1000");
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: /^Taslağı kaydet/ }).click();
+    await expect(page.getByText(/Taslak kaydedildi/).last()).toBeVisible();
+    await quiet(page);
+    await page.getByRole("button", { name: /^Faturayı kes/ }).click();
+    await expect(page.getByText("Ödenmedi").first()).toBeVisible();
+    await page.getByRole("button", { name: "Tahsil et" }).first().click();
+    await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("400");
+    await dialog(page).getByRole("button", { name: "Tahsil et" }).click();
+    await expect(page.getByText("Kısmen ödendi").first()).toBeVisible();
+    await menu(page, "Faturalar");
+    await tab(page, "Ödenmemiş");
+    await expect(page.getByRole("row", { name: /Veli Gıda/ })).toBeVisible();
+    await menu(page, "Raporlar");
+    await page
+      .getByRole("main")
+      .getByText("Satış ve alış", { exact: true })
+      .click();
+    await expect(
+      page
+        .getByRole("grid", { name: /Satış ve alış/ })
+        .getByRole("gridcell", { name: "1.000,00 TL" })
+    ).toBeVisible();
   });
 
   await test.step("closing takes a backup with the paper in it", async () => {

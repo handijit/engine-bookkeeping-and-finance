@@ -5,9 +5,76 @@ import type { Route } from "./routes";
 /** The help panel's articles (TASARIM section 11): one per main task, the open screen's first. */
 const HELP: readonly HelpArticle<Route>[] = [
   {
+    id: "invoice",
+    title: "Fatura kesmek",
+    summary: "Bugün > Fatura kes: cari, satırlar, Faturayı kes.",
+    body: (
+      <p>
+        Cariyi seçin ya da oradan yeni cari ekleyin. Satır ekle&apos;ye ürünün
+        adını yazın ya da barkodunu okutun; miktarı ve fiyatı satırın üstünde
+        değiştirin. Yarım kalan faturayı Taslağı kaydet ile bırakabilirsiniz.
+        Faturayı kes&apos;e basınca numara verilir, tutar carinin borcuna
+        yazılır, ürünler stoktan düşer. Kesilen fatura değişmez: yanlışsa iptal
+        edin ya da iadesini kesin.
+      </p>
+    ),
+    keywords: ["fatura", "satış", "taslak", "kesmek", "iptal", "iade"],
+    screens: ["today", "documents", "document-edit"],
+    route: { view: "documents" },
+  },
+  {
+    id: "collect",
+    title: "Tahsilat ya da ödeme yazmak",
+    summary: "Faturanın ya da carinin sayfasında Tahsil et.",
+    body: (
+      <p>
+        Faturadan açarsanız para önce o faturayı kapatır; carinin sayfasından
+        açarsanız en eski borçtan başlar. Tutarın bir kısmını da yazabilirsiniz.
+        Kaydettikten sonra bildirimdeki Makbuz yazdır ile makbuzu basın. Yanlış
+        yazdığınız tahsilatı Kasa ve banka&apos;daki hareketinden geri alın.
+      </p>
+    ),
+    keywords: ["tahsilat", "ödeme", "makbuz", "kısmi", "kapatmak"],
+    screens: ["documents", "document", "account"],
+    route: { view: "documents", tab: "unpaid" },
+  },
+  {
+    id: "dispatch",
+    title: "İrsaliyeleri faturalamak",
+    summary: "Faturalar > İrsaliyeler: işaretleyin, Faturala.",
+    body: (
+      <p>
+        Aynı carinin irsaliyelerini işaretleyip tek faturada
+        birleştirebilirsiniz. İrsaliyenin faturası yedi gün içinde kesilir; süre
+        dolmadan iki gün önce Bugün ekranında hatırlatılır. Bekleyenlerin tamamı
+        Raporlar&apos;daki Faturalanmamış irsaliyeler&apos;dedir.
+      </p>
+    ),
+    keywords: ["irsaliye", "sevk", "faturalamak", "yedi gün"],
+    screens: ["documents", "document"],
+    route: { view: "documents", tab: "dispatches" },
+  },
+  {
+    id: "e-invoice",
+    title: "e-Fatura ve e-Arşiv",
+    summary:
+      "Kesilmiş faturanın sayfasında dosyayı kaydedin, numarasını yazın.",
+    body: (
+      <p>
+        Faturanın sayfasındaki Diğer işlemler&apos;den dosyayı kaydedip
+        GİB&apos;in sayfasına yükleyin; orada verilen numarayı yine bu sayfadan
+        faturaya yazın. Numarası yazılmamış faturaları Faturalar&apos;da Süz ile
+        bulursunuz. Alış iadesinin dosyası hazırlanmaz.
+      </p>
+    ),
+    keywords: ["e-fatura", "e-arşiv", "gib", "xml", "portal"],
+    screens: ["document"],
+    route: { view: "documents" },
+  },
+  {
     id: "movement",
     title: "Borç ya da alacak yazmak",
-    summary: "Bugün > Hızlı hareket: cari, yön, tutar, Kaydet.",
+    summary: "Cariler > Diğer işlemler > Hızlı hareket.",
     body: (
       <p>
         Hızlı hareket&apos;e basın, cariyi seçin, borç mu alacak mı olduğunu
@@ -18,8 +85,8 @@ const HELP: readonly HelpArticle<Route>[] = [
       </p>
     ),
     keywords: ["borç", "alacak", "veresiye", "hareket", "kısayol"],
-    screens: ["today", "accounts"],
-    route: { view: "today" },
+    screens: ["accounts"],
+    route: { view: "accounts" },
   },
   {
     id: "statement",

@@ -9,6 +9,7 @@ import {
 import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
 import type { MovementListRow } from "@handijitcom/domain-treasury";
 import type { ReversibleMovement } from "@handijitcom/domain-treasury/react";
+import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   formatDate,
   FormGrid,
@@ -25,6 +26,8 @@ import type { Route } from "../routes";
 type Movement = MovementListRow & {
   readonly categoryName: string | null;
   readonly kindName: string;
+  /** The cari the money came from or went to; null for an expense. */
+  readonly partyAccountId: string | null;
 };
 
 const PAPER_KINDS = [
@@ -35,8 +38,11 @@ const PAPER_KINDS = [
 ];
 
 /** One line of a till or a bank: what it was for, its receipt, and taking it back. */
-const CashMovementPage: FC<{ readonly id: string }> = ({ id }) => {
-  const { call, has, term } = useBooks();
+const CashMovementPage: FC<{ readonly id: string; readonly tab?: string }> = ({
+  id,
+  tab = "summary",
+}) => {
+  const { call, has, print, term } = useBooks();
   const navigation = useNavigation<Route>();
   const files = useAttachmentApi();
   const [revision, reload] = useRevision();
@@ -61,7 +67,8 @@ const CashMovementPage: FC<{ readonly id: string }> = ({ id }) => {
         onRetry={load.reload}
       />
     );
-  const { accountId, amount, currency, undo } = movement;
+  const { accountId, amount, currency, partyAccountId, partyName, undo } =
+    movement;
   const isTakenBack =
     movement.reversedBy !== null || movement.takenBackBy !== null;
   const facts: readonly (readonly [string, ReactNode])[] = [
@@ -84,7 +91,20 @@ const CashMovementPage: FC<{ readonly id: string }> = ({ id }) => {
         ? null
         : `${moneyText(movement.vatAmount, currency)} (${formatPct(movement.vatRate)})`,
     ],
-    ["Kime ya da kimden", movement.partyName],
+    [
+      "Kime ya da kimden",
+      partyAccountId === null || partyName === null ? (
+        partyName
+      ) : (
+        <Reference
+          key="party"
+          text={partyName}
+          onOpen={() =>
+            navigation.navigate({ view: "account", id: partyAccountId })
+          }
+        />
+      ),
+    ],
     ["Belge no", movement.documentRef],
     ...(currency === "TRY"
       ? []
@@ -111,8 +131,18 @@ const CashMovementPage: FC<{ readonly id: string }> = ({ id }) => {
           .filter(Boolean)
           .join(" · ")}
         back={back}
-        secondaryActions={
-          undo === null
+        secondaryActions={[
+          ...(partyAccountId === null || isTakenBack
+            ? []
+            : [
+                {
+                  id: "receipt",
+                  label: "Makbuz yazdır",
+                  onSelect: () =>
+                    void print({ output: OUTPUT.receipt, record: id }),
+                },
+              ]),
+          ...(undo === null
             ? []
             : [
                 {
@@ -121,40 +151,50 @@ const CashMovementPage: FC<{ readonly id: string }> = ({ id }) => {
                   onSelect: () => setTakingBack(true),
                   isWrite: true,
                 },
-              ]
-        }
+              ]),
+        ]}
         error={load.error}
         onRetry={load.reload}
         testId="cash-movement"
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: "cash-movement", id, tab: next })
+        }
         tabs={[
           {
             id: "summary",
             label: "Bilgiler",
             frame: "cards",
             content: (
-              <>
-                <ContentCard title="Hareket">
-                  <FormGrid>
-                    {facts.map(([label, value]) => (
-                      <FormGridItem key={label} span={4}>
-                        <ReadOnlyValue label={label} value={value ?? "–"} />
-                      </FormGridItem>
-                    ))}
-                  </FormGrid>
-                </ContentCard>
-                {files === null || !has("attachments") ? null : (
-                  <AttachmentPanel
-                    api={files}
-                    entity={{ type: "treasury.movement", id }}
-                    categories={PAPER_KINDS}
-                    title="Fiş ve belgeler"
-                    hasOpenButton
-                    isAddPrimary={false}
-                  />
-                )}
-              </>
+              <ContentCard title="Hareket">
+                <FormGrid>
+                  {facts.map(([label, value]) => (
+                    <FormGridItem key={label} span={4}>
+                      <ReadOnlyValue label={label} value={value ?? "–"} />
+                    </FormGridItem>
+                  ))}
+                </FormGrid>
+              </ContentCard>
             ),
           },
+          ...(files === null || !has("attachments")
+            ? []
+            : [
+                {
+                  id: "papers",
+                  label: "Fiş ve belgeler",
+                  content: (
+                    <AttachmentPanel
+                      api={files}
+                      entity={{ type: "treasury.movement", id }}
+                      categories={PAPER_KINDS}
+                      title="Fiş ve belgeler"
+                      hasOpenButton
+                      isAddPrimary={false}
+                    />
+                  ),
+                },
+              ]),
         ]}
       />
       {isTakingBack ? (

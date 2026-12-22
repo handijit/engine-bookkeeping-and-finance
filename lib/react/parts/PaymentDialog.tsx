@@ -1,0 +1,291 @@
+import { fieldError, formatMoney, todayIso } from "@handijitcom/app-kit";
+import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
+import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
+import {
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  formatDate,
+  Input,
+  MoneyInput,
+  RateInput,
+  ReadOnlyValue,
+  Select,
+  toast,
+} from "@handijitcom/ui";
+import { useState } from "react";
+import type { FC } from "react";
+
+import { balanceText, moneyText, useBooks, useSettled } from "../kit";
+import type { AccountRow } from "./AccountField";
+
+/** Money the cari pays, or money paid to it. */
+type Way = "in" | "out";
+
+type Place = {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: string;
+};
+type Closing = {
+  /** What is left of the amount once every open debt is closed. */
+  readonly left: number;
+  readonly targets: readonly {
+    readonly label: string;
+    readonly date: string;
+    readonly amount: number;
+  }[];
+};
+
+const METHODS: Readonly<Record<string, string>> = {
+  cash: "cash",
+  bank: "wire_transfer",
+  pos: "card",
+  credit_card: "card",
+};
+const HOW: Readonly<Record<string, string>> = {
+  cash: "Nakit",
+  bank: "Havale",
+  pos: "Kart",
+  credit_card: "Kredi kartı",
+};
+/** The debts named under the amount; the rest are said by their count. */
+const NAMED = 3;
+
+type PaymentDialogProps = {
+  readonly way: Way;
+  readonly account: Pick<AccountRow, "balance" | "currency" | "id" | "name">;
+  /** The document it is paid for: closed first, its open amount offered. */
+  readonly document?: {
+    readonly id: string;
+    readonly number: string;
+    readonly open: number;
+  };
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+};
+
+/** Tahsil et, Ödeme yap: how much, where to, and which debts it closes. */
+const PaymentDialog: FC<PaymentDialogProps> = ({
+  way,
+  account,
+  document,
+  onClose,
+  onSaved,
+}) => {
+  const { call, print } = useBooks();
+  const { balance, currency, id, name } = account;
+  // A cari owes with a positive balance and is owed with a negative one.
+  const owed = Math.max(way === "in" ? balance : -balance, 0);
+  const offered = document?.open ?? (owed === 0 ? null : owed);
+  const [amount, setAmount] = useState<number | null>(offered);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [date, setDate] = useState(todayIso());
+  const [rate, setRate] = useState<number | null>(null);
+  const [description, setDescription] = useState("");
+  const [failure, setFailure] = useState<unknown>(null);
+  const [isTouched, setTouched] = useState(false);
+  const [isSaving, setSaving] = useState(false);
+  const isForeign = currency !== "TRY";
+  const places = useLoad(async () => {
+    const all = await call<readonly Place[]>("billing.places", { currency });
+    // A credit card pays; a card machine takes money in.
+    return all.filter(
+      ({ kind }) => kind !== (way === "in" ? "credit_card" : "pos")
+    );
+  }, [currency, way]);
+  const place =
+    places.data?.find((each) => each.id === chosen) ?? places.data?.[0];
+  const asked = useSettled(String(amount ?? 0));
+  const closing = useLoad(
+    async () =>
+      document !== undefined || Number(asked) <= 0
+        ? null
+        : call<Closing>("billing.allocate.preview", {
+            account: id,
+            amount: Number(asked),
+            way,
+          }),
+    [asked, id, way]
+  );
+  const missing = {
+    amount: amount === null || amount <= 0 ? "Tutarı yazın." : undefined,
+    rate: isForeign && rate === null ? "Kuru yazın." : undefined,
+    place:
+      places.data !== null && place === undefined
+        ? `${currency} cinsinden bir kasa ya da banka açın.`
+        : undefined,
+  };
+  const errorOf = (field: string): { error?: string } => {
+    const error =
+      (isTouched ? missing[field as keyof typeof missing] : undefined) ??
+      fieldError(failure, field);
+    return error === undefined ? {} : { error };
+  };
+  const save = async (): Promise<void> => {
+    setTouched(true);
+    if (Object.values(missing).some((text) => text !== undefined)) return;
+    if (place === undefined) return;
+    setSaving(true);
+    setFailure(null);
+    try {
+      const money = await call<{ id: string }>(
+        way === "in" ? "billing.collect" : "billing.pay",
+        {
+          account: id,
+          amount,
+          date,
+          method: METHODS[place.kind],
+          place: place.id,
+          rate: isForeign ? rate : null,
+          description: description.trim(),
+          document: document?.id ?? null,
+        }
+      );
+      toast.success(
+        `${name}: ${formatMoney(amount as never, currency)} ${way === "in" ? "tahsil edildi" : "ödendi"}.`,
+        {
+          action: {
+            label: "Makbuz yazdır",
+            onClick: () =>
+              void print({ output: OUTPUT.receipt, record: money.id }),
+          },
+        }
+      );
+      onSaved();
+      onClose();
+    } catch (error) {
+      setFailure(error);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const isNamed = ["amount", "rate", "date", "place"].some(
+    (field) => fieldError(failure, field) !== undefined
+  );
+  const targets = closing.data?.targets ?? [];
+  const closes = [
+    ...targets
+      .slice(0, NAMED)
+      .map(
+        ({ amount: closed, date: day, label }) =>
+          `${label || "Borç"} (${formatDate(day)}): ${moneyText(closed, currency)}`
+      ),
+    ...(targets.length > NAMED
+      ? [`ve ${String(targets.length - NAMED)} borç daha`]
+      : []),
+    ...((closing.data?.left ?? 0) > 0
+      ? [`Avans kalır: ${moneyText(closing.data?.left ?? 0, currency)}`]
+      : []),
+  ];
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={`${way === "in" ? "Tahsil et" : "Ödeme yap"} · ${name}`}
+      submitLabel={way === "in" ? "Tahsil et" : "Öde"}
+      onSubmit={save}
+      isSubmitting={isSaving}
+      isDirty={amount !== offered || description !== ""}
+      error={failure === null || isNamed ? undefined : sayError(failure)}
+      testId="payment-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={6}>
+          <ReadOnlyValue
+            label={document === undefined ? "Güncel borç" : "Belge"}
+            value={
+              document === undefined
+                ? balanceText(balance, currency)
+                : `${document.number} · kalan ${moneyText(document.open, currency)}`
+            }
+          />
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field label="Tutar" isRequired {...errorOf("amount")}>
+            {(field) => (
+              <MoneyInput
+                {...field}
+                autoFocus
+                minorDigits={2}
+                currency={isForeign ? currency : "TL"}
+                value={amount}
+                onChange={setAmount}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field
+            label={way === "in" ? "Nereye alındı" : "Nereden ödendi"}
+            isRequired
+            {...errorOf("place")}
+          >
+            {(field) => (
+              <Select
+                {...field}
+                label={way === "in" ? "Nereye alındı" : "Nereden ödendi"}
+                value={place?.id ?? ""}
+                onChange={setChosen}
+                options={(places.data ?? []).map((each) => ({
+                  value: each.id,
+                  label: `${HOW[each.kind] ?? ""} · ${each.name}`,
+                }))}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field label="Tarih" isRequired {...errorOf("date")}>
+            {(field) => (
+              <DateField
+                {...field}
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {isForeign ? (
+          <FormGridItem span={6}>
+            <Field
+              label={`Kur (1 ${currency} kaç TL)`}
+              isRequired
+              {...errorOf("rate")}
+            >
+              {(field) => (
+                <RateInput {...field} value={rate} onChange={setRate} />
+              )}
+            </Field>
+          </FormGridItem>
+        ) : null}
+        <FormGridItem span={12}>
+          <Field label="Açıklama">
+            {(field) => (
+              <Input
+                {...field}
+                autoComplete="off"
+                maxLength={300}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {closes.length === 0 ? null : (
+          <FormGridItem span={12}>
+            <ReadOnlyValue
+              label="Hangi faturaya sayılacak"
+              value={closes.join(" · ")}
+            />
+          </FormGridItem>
+        )}
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+export type { Way };
+export { PaymentDialog };

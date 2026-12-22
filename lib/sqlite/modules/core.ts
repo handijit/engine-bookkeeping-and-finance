@@ -5,7 +5,12 @@ import {
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { ITEM_LABEL_SIZES } from "@handijitcom/domain-stock";
-import { SETTING } from "@handijitcom/engine-bookkeeping-and-finance";
+import {
+  FORM_PARTS,
+  FORM_SHIFT_LIMIT_MM,
+  SETTING,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import type { FormPart } from "@handijitcom/engine-bookkeeping-and-finance";
 import { z } from "zod";
 
 import { IN, refuse } from "../kit";
@@ -20,6 +25,13 @@ const messageText = z
 
 const LIMITS_MESSAGE = "Gün sınırları küçükten büyüğe, en çok beş tane.";
 
+const FAR_MESSAGE = `En çok ${String(FORM_SHIFT_LIMIT_MM)} mm kaydırılır.`;
+const mm = z
+  .number()
+  .min(-FORM_SHIFT_LIMIT_MM, FAR_MESSAGE)
+  .max(FORM_SHIFT_LIMIT_MM, FAR_MESSAGE);
+const shift = z.object({ xMm: mm, yMm: mm });
+
 const RULES: Readonly<Record<string, z.ZodType>> = {
   [SETTING.agingLimits]: z
     .array(z.number().int().min(1).max(3_650))
@@ -31,6 +43,14 @@ const RULES: Readonly<Record<string, z.ZodType>> = {
       LIMITS_MESSAGE
     ),
   [SETTING.labelSize]: z.enum(ITEM_LABEL_SIZES),
+  [SETTING.invoiceForm]: z.object({
+    paper: z.enum(["A4", "A5"]),
+    page: shift,
+    parts: z.partialRecord(
+      z.enum(FORM_PARTS.map(({ id }) => id) as [FormPart, ...FormPart[]]),
+      shift
+    ),
+  }),
 };
 
 /** The rule of a setting's value, by its key; a setting without one keeps any JSON value. */

@@ -1,0 +1,913 @@
+import { addDays } from "@handijitcom/date";
+import type { Kurus, Rate6 } from "@handijitcom/decimal";
+import type {
+  CommercialDocument,
+  DraftInput,
+  DraftPatch,
+} from "@handijitcom/domain-commercial-document";
+import {
+  COMMERCIAL_DOCUMENT_RECORD_TYPES,
+  SALES_INVOICE_TYPES,
+} from "@handijitcom/domain-commercial-document";
+import { seriesRecordService } from "@handijitcom/domain-commercial-document/sqlite";
+import type {
+  Account,
+  AccountId,
+  Movement,
+  MovementId,
+} from "@handijitcom/domain-party";
+import { computeDueDate, dueDaySql } from "@handijitcom/domain-party";
+import type { TreasuryAccountId } from "@handijitcom/domain-treasury";
+import { TREASURY_RECORD_TYPES } from "@handijitcom/domain-treasury";
+import {
+  COLLECTED_TYPES,
+  DEBT_TYPES,
+  DISPATCH_INVOICED,
+  DISPATCH_TYPES,
+  DOCUMENT,
+  DOCUMENT_TYPES,
+  DOCUMENT_VOID,
+  INVOICE_WITHIN,
+  MONEY_TEXTS,
+  PRODUCT,
+  SERIES,
+  SUPPLIER_TYPES,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import type {
+  DocumentState,
+  DocumentType,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  allOf,
+  inClause,
+  operation,
+  operationTable,
+  readPage,
+  searchClause,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import { DOCUMENT_ITEM, goodsOfProduct } from "../goods";
+import { hit, IN, quoted, rangeClause, refuse } from "../kit";
+import { UNBILLED_TASK } from "../world";
+import type { BookkeepingWorld } from "../world";
+import type { TreasuryFaces } from "./treasury";
+
+/** What a document posts under in the cari's ledger, and what a task of it points at. */
+const DOCUMENT_SOURCE = COMMERCIAL_DOCUMENT_RECORD_TYPES.document;
+const OVER_LIMIT_KEY = "over-limit";
+const BASE_CURRENCY = "TRY";
+/** An uninvoiced dispatch's task opens two days before its last day. */
+const UNBILLED_AFTER = INVOICE_WITHIN - 2;
+
+const TYPE_LABELS: ReadonlyMap<string, string> = new Map(
+  DOCUMENT_TYPES.map(({ label, value }) => [value, label])
+);
+const TYPE_VALUES = DOCUMENT_TYPES.map(({ value }) => value) as [
+  DocumentType,
+  ...DocumentType[],
+];
+
+/** What a document is turned into: a dispatch into its invoice, a proforma into a sale. */
+const NEXT_TYPE: Readonly<Record<string, DocumentType>> = {
+  sales_dispatch: "sales_invoice",
+  purchase_dispatch: "purchase_invoice",
+  proforma: "sales_invoice",
+};
+const RETURN_TYPE: Readonly<Record<string, DocumentType>> = {
+  sales_invoice: "sales_return",
+  purchase_invoice: "purchase_return",
+};
+
+/** The series a file starts with, one a document type; the sales invoice's own are its service's. */
+const FIRST_SERIES: readonly (readonly [string, DocumentType])[] = [
+  ["SIR", "sales_dispatch"],
+  ["ALF", "purchase_invoice"],
+  ["ALI", "purchase_dispatch"],
+  ["AIF", "purchase_return"],
+  ["GPS", "expense_voucher"],
+  ["SMM", "freelance_receipt"],
+  ["PRF", "proforma"],
+];
+
+const isOneOf = (types: readonly string[], type: string): boolean =>
+  types.includes(type);
+
+/** Opens the number series that are missing; one whose letters are taken is left to the user. */
+const ensureSeries = ({ documents, invoices }: BookkeepingWorld): void => {
+  invoices.ensureSeries();
+  const taken = new Set(documents.series.list().map(({ prefix }) => prefix));
+  for (const [prefix, documentType] of FIRST_SERIES)
+    if (
+      documents.series.list({ documentType }).length === 0 &&
+      !taken.has(prefix)
+    )
+      documents.series.create({
+        prefix,
+        name: TYPE_LABELS.get(documentType) as string,
+        documentType,
+        isDefault: true,
+      });
+};
+
+/** Money that moves for a cari, inside the caller's transaction. */
+type CashInput = {
+  readonly way: "in" | "out";
+  readonly account: string;
+  readonly amount: number;
+  readonly date: string;
+  readonly method: "cash" | "wire_transfer" | "card";
+  /** The till, bank or card; none: the first of the method's kind. */
+  readonly place?: string | null;
+  readonly rate?: number | null;
+  readonly description?: string;
+  /** The document it is paid for, closed first. */
+  readonly document?: string | null;
+};
+
+/** What the other modules and a sector call inside their own transaction. */
+type BillingFaces = {
+  readonly moneyWithin: (input: CashInput) => {
+    readonly id: string;
+    readonly number: string | null;
+  };
+  /** A document's own number: the other side's for one it numbered. */
+  readonly numberOf: (document: CommercialDocument) => string;
+};
+
+const numberOf = ({
+  externalRef,
+  number,
+  type,
+}: Pick<CommercialDocument, "externalRef" | "number" | "type">): string =>
+  (isOneOf(SUPPLIER_TYPES, type) ? (externalRef ?? number) : number) ??
+  "Taslak";
+
+const createBillingFaces = (
+  world: BookkeepingWorld,
+  { openAccount }: TreasuryFaces
+): BillingFaces => {
+  const { documents, party, settle, treasury } = world;
+  return {
+    numberOf,
+    moneyWithin: ({
+      account,
+      amount,
+      date,
+      description = "",
+      document = null,
+      method,
+      place = null,
+      rate = null,
+      way,
+    }) => {
+      const owner =
+        party.accounts.get(account as AccountId) ??
+        refuse("NOT_FOUND", "Cari bulunamadı.", { field: "account" });
+      if (owner.currency !== BASE_CURRENCY && rate === null)
+        refuse(
+          "INVALID",
+          `${owner.currency} carisinde kur gerekir: 1 ${owner.currency} kaç lira?`,
+          { field: "rate" }
+        );
+      const cash =
+        place === null
+          ? treasury.accountFor({ method, currency: owner.currency })
+          : openAccount(place);
+      const bill = document === null ? null : documents.get(document);
+      if (document !== null && bill?.accountId !== owner.id)
+        refuse("NOT_FOUND", "Belge bulunamadı.", { field: "document" });
+      const open = bill?.openAmount ?? 0;
+      const { cash: source } = party.ledger[way === "in" ? "collect" : "pay"]({
+        accountId: owner.id,
+        date,
+        amount: amount as Kurus,
+        cashAccountId: cash.id,
+        method,
+        description,
+        ...(owner.currency === BASE_CURRENCY
+          ? {}
+          : { rate: rate as Rate6, rateDate: date }),
+        allocate:
+          open === 0
+            ? "none"
+            : [
+                {
+                  movementId: bill?.movementId as MovementId,
+                  amount: Math.min(open, amount) as Kurus,
+                },
+              ],
+      });
+      // What is left of it closes the oldest of the other open debts.
+      settle(owner.id);
+      return {
+        id: source.sourceId,
+        number: treasury.getMovement(source.sourceId as never).number,
+      };
+    },
+  };
+};
+
+// --- Reading --------------------------------------------------------------------------------
+const stateSql = (today: string): string => `CASE
+  WHEN doc.finalized_at IS NULL THEN 'draft'
+  WHEN ${DOCUMENT_VOID} THEN 'cancelled'
+  WHEN doc.type IN (${quoted(DISPATCH_TYPES)}) THEN
+    CASE WHEN ${DISPATCH_INVOICED} THEN 'invoiced' ELSE 'issued' END
+  WHEN doc.type NOT IN (${quoted(DEBT_TYPES)}) THEN 'issued'
+  WHEN o.open_amount IS NULL THEN 'paid'
+  WHEN ${dueDaySql("terms")} < '${today}' THEN 'overdue'
+  WHEN o.open_amount < m.amount THEN 'partial'
+  ELSE 'open' END`;
+const DOCUMENT_FROM = `commercialdocument_document doc
+  LEFT JOIN party_movement m ON m.id = doc.movement_id
+  LEFT JOIN party_open_item o ON o.movement_id = doc.movement_id
+  LEFT JOIN party_item_due d ON d.movement_id = doc.movement_id AND d.deleted_at IS NULL`;
+/** A sales invoice whose e-Fatura or e-Arşiv number is not written yet. */
+const LACKS_E_DOCUMENT = `(doc.type IN (${quoted(SALES_INVOICE_TYPES)})
+  AND doc.finalized_at IS NOT NULL AND doc.edocument_number IS NULL AND NOT ${DOCUMENT_VOID})`;
+const NUMBER = `CASE WHEN doc.type IN (${quoted(SUPPLIER_TYPES)})
+  THEN COALESCE(doc.external_ref, doc.number) ELSE doc.number END`;
+const documentSelect = (today: string): string => `doc.id, doc.version,
+  doc.created_at, doc.updated_at, doc.deleted_at, ${NUMBER} AS number,
+  doc.type AS document_type, doc.date, COALESCE(d.due_on, doc.due_date) AS due_date,
+  doc.account_id AS account, doc.party_name, doc.note, doc.currency, doc.subtotal,
+  doc.vat_total, doc.payable_amount AS payable, COALESCE(o.open_amount, 0) AS open_amount,
+  ${stateSql(today)} AS state, doc.edocument_number AS e_document_number,
+  ${LACKS_E_DOCUMENT} AS lacks_e_document, doc.form_number,
+  doc.external_ref`;
+
+const UNPAID: readonly DocumentState[] = ["open", "partial", "overdue"];
+/** The few documents a state is among, found by an index: the state itself is worked out. */
+const amongSql = (states: readonly string[]): string =>
+  states.length === 0
+    ? ""
+    : states.every((state) => isOneOf(UNPAID, state))
+      ? `doc.id IN (SELECT m2.source_id FROM party_open_item o2
+          JOIN party_movement m2 ON m2.id = o2.movement_id
+          WHERE m2.source_type = '${DOCUMENT_SOURCE}')`
+      : states.every((state) => state === "draft")
+        ? "doc.finalized_at IS NULL"
+        : states.every((state) => state === "cancelled")
+          ? `doc.id IN (SELECT e2.document_id FROM commercialdocument_event e2
+              WHERE e2.kind IN ('cancelled', 'rejected'))`
+          : "";
+const SORTS: Readonly<Record<string, string>> = {
+  number: "doc.number",
+  payable: "doc.payable_amount",
+};
+
+const nullable = (longest: number) =>
+  z
+    .string()
+    .trim()
+    .max(longest)
+    .nullable()
+    .default(null)
+    .transform((text) => text || null);
+const pct = z.number().int().min(0).max(10_000);
+const rate = z.number().int().positive().nullable().default(null);
+const reference = z.object({ type: IN.id, id: IN.id });
+
+/** A line of a draft as the editor holds it; what is left out comes from the card. */
+const lineInput = z.object({
+  id: IN.id.optional(),
+  item: reference.nullable().optional(),
+  itemCode: z.string().max(60).nullable().optional(),
+  description: z.string().max(500).optional(),
+  quantity: z.number().int().min(0).max(1e13),
+  unitCode: z.string().max(10).nullable().optional(),
+  unitPrice: z.number().int().min(0).max(1e13).optional(),
+  discountRates: z.array(pct).max(3).optional(),
+  vatRate: pct.optional(),
+  exemptionCode: z.string().max(10).nullable().optional(),
+  withholding: z
+    .object({ code: z.string().max(10) })
+    .nullable()
+    .optional(),
+  stopajRate: pct.nullable().optional(),
+  sourceLineId: IN.id.nullable().optional(),
+  note: z.string().max(300).nullable().optional(),
+});
+
+const draftInput = z.object({
+  id: IN.id.nullable().default(null),
+  version: IN.version.nullable().default(null),
+  type: z.enum(TYPE_VALUES),
+  date: IN.day,
+  dueDate: IN.day.nullable().default(null),
+  accountId: IN.id.nullable().default(null),
+  currency: z.string().length(3).default(BASE_CURRENCY),
+  rate,
+  pricesIncludeVat: z.boolean().default(false),
+  documentDiscount: z
+    .union([z.object({ rate: pct }), z.object({ amount: IN.amount })])
+    .nullable()
+    .default(null),
+  externalRef: nullable(60),
+  note: nullable(500),
+  shipment: z
+    .object({
+      plate: nullable(20),
+      driverName: nullable(120),
+      driverId: nullable(11),
+      carrier: nullable(200),
+    })
+    .nullable()
+    .default(null),
+  lines: z.array(lineInput).max(500),
+});
+
+const cashInput = z.object({
+  account: IN.id,
+  amount: IN.amount,
+  date: IN.day.optional(),
+  method: z.enum(["cash", "wire_transfer", "card"]).default("cash"),
+  place: IN.id.nullable().default(null),
+  rate,
+  description: IN.note,
+  document: IN.id.nullable().default(null),
+});
+
+/** `billing`: the invoices, dispatches and returns, and the money taken and paid for them. */
+const billingModule = (
+  world: BookkeepingWorld,
+  { moneyWithin }: BillingFaces
+): OperationTable => {
+  const {
+    clock,
+    data,
+    documents,
+    invoices,
+    item,
+    operations,
+    party,
+    program,
+    read,
+    record,
+    registry,
+    settle,
+    tasks,
+    treasury,
+  } = world;
+
+  const documentOf = (id: string): CommercialDocument =>
+    documents.get(id) ??
+    refuse("NOT_FOUND", "Belge bulunamadı.", { field: "id" });
+  const draftOf = (id: string): CommercialDocument => {
+    const document = documentOf(id);
+    if (document.storedStatus !== "draft")
+      refuse(
+        "WRONG_STATUS",
+        "Kesilmiş belge değişmez; iptal edip yenisini kesin."
+      );
+    return document;
+  };
+  const accountOf = (id: string): Account =>
+    party.accounts.get(id as AccountId) ??
+    refuse("NOT_FOUND", "Cari bulunamadı.", { field: "accountId" });
+
+  // --- Belge ------------------------------------------------------------------------------
+  const service: RecordService = {
+    list: ({ filters, limit, offset, search, sort }) => {
+      const today = clock.today();
+      const states = (filters["state"] ?? []) as readonly string[];
+      const way = sort.direction === "desc" ? "DESC" : "ASC";
+      const column = SORTS[sort.field];
+      const lacksNumber = filters["no-e-document"] === true;
+      return readPage(data.db, {
+        select: documentSelect(today),
+        from: DOCUMENT_FROM,
+        where: allOf([
+          { sql: "doc.deleted_at IS NULL", params: [] },
+          { sql: amongSql(states), params: [] },
+          searchClause("doc.search", search),
+          inClause("doc.type", filters["type"]),
+          inClause("doc.account_id", filters["account"]),
+          rangeClause("doc.date", filters["date"]),
+          inClause(stateSql(today), states),
+          { sql: lacksNumber ? LACKS_E_DOCUMENT : "", params: [] },
+        ]),
+        orderBy:
+          column === undefined
+            ? `doc.date ${way}, doc.number ${way}, doc.id ${way}`
+            : `${column} ${way}, doc.date DESC, doc.id`,
+        offset,
+        limit,
+      });
+    },
+    get: (id) =>
+      read.one(
+        `SELECT ${documentSelect(clock.today())} FROM ${DOCUMENT_FROM}
+          WHERE doc.id = ? AND doc.deleted_at IS NULL`,
+        id
+      ) ?? null,
+    save: ({ id, values, version }) => {
+      if (id === null)
+        refuse("INVALID", "Belge satırlarıyla yazılır: Faturalar › Yeni.");
+      draftOf(id as string);
+      return documents.updateDraft(id as string, version as number, {
+        ...(values["date"] === undefined
+          ? {}
+          : { date: values["date"] as string }),
+        ...(values["due_date"] === undefined
+          ? {}
+          : { dueDate: values["due_date"] as string | null }),
+        ...(values["note"] === undefined
+          ? {}
+          : { note: values["note"] as string | null }),
+      }).id;
+    },
+    remove: ({ id, version }) => {
+      draftOf(id);
+      documents.removeDraft(id, version);
+    },
+  };
+
+  registry.statementSources.set(DOCUMENT_SOURCE, (documentId) => {
+    const { given, number, type } = read.one<{
+      type: string;
+      number: string;
+      given: string;
+    }>(
+      `SELECT doc.type, ${NUMBER} AS number, COALESCE(' (e-belge ' || doc.edocument_number || ')', '')
+          AS given FROM commercialdocument_document doc WHERE doc.id = ?`,
+      documentId
+    ) as { type: string; number: string; given: string };
+    return {
+      document: DOCUMENT_SOURCE,
+      documentId,
+      number,
+      label: `${TYPE_LABELS.get(type) as string} ${number}${given}`,
+    };
+  });
+  registry.statementSources.set(
+    TREASURY_RECORD_TYPES.movement,
+    (documentId) => {
+      const { kind, number } = read.one<{ kind: string; number: string }>(
+        "SELECT kind, COALESCE(number, '') AS number FROM treasury_movement WHERE id = ?",
+        documentId
+      ) as { kind: string; number: string };
+      const label =
+        `${MONEY_TEXTS.movementKinds[kind] as string} ${number}`.trim();
+      return {
+        document: TREASURY_RECORD_TYPES.movement,
+        documentId,
+        number,
+        label,
+      };
+    }
+  );
+  registry.sources.push({
+    module: "billing",
+    find: (search, limit) =>
+      read
+        .all<{ id: string; number: string; type: string; party: string }>(
+          `SELECT doc.id, ${NUMBER} AS number, doc.type, COALESCE(doc.party_name, '') AS party
+            FROM commercialdocument_document doc
+            WHERE doc.deleted_at IS NULL AND doc.finalized_at IS NOT NULL
+              AND (doc.number LIKE ? OR doc.external_ref LIKE ? OR doc.edocument_number LIKE ?)
+            ORDER BY doc.date DESC LIMIT ?`,
+          ...Array.from({ length: 3 }, () => `%${search.trim()}%`),
+          // A word of a name is the cari's own hit; a number has a digit in it.
+          /\d/u.test(search) ? limit : 0
+        )
+        .map(({ id, number, party: name, type }) =>
+          hit(
+            "document",
+            id,
+            number,
+            [TYPE_LABELS.get(type), name].filter(Boolean).join(" · ")
+          )
+        ),
+  });
+
+  /** The day a document of the account falls due by the account's own rule. */
+  const dueOf = (account: Account, date: string): string =>
+    computeDueDate(date, account.dueRule);
+
+  /** The other side's number is written once: the same invoice is not entered twice. */
+  const checkSupplierNumber = (
+    draft: Pick<CommercialDocument, "accountId" | "externalRef" | "type">,
+    id: string | null
+  ): void => {
+    if (!isOneOf(SUPPLIER_TYPES, draft.type) || draft.externalRef === null)
+      return;
+    const twin = read.one(
+      `SELECT 1 FROM commercialdocument_document doc WHERE doc.account_id = ? AND doc.type = ?
+          AND doc.external_ref = ? AND doc.id <> ? AND doc.deleted_at IS NULL AND NOT ${DOCUMENT_VOID}`,
+      draft.accountId,
+      draft.type,
+      draft.externalRef,
+      id ?? ""
+    );
+    if (twin !== undefined)
+      refuse(
+        "CONFLICT",
+        `${draft.externalRef} numaralı belge bu cariye zaten yazılmış.`,
+        { field: "externalRef" }
+      );
+  };
+
+  const paymentsOf = ({ direction, movementId }: CommercialDocument) => {
+    if (movementId === null) return [];
+    const [own, other] =
+      direction === "sales"
+        ? (["debit_id", "credit_id"] as const)
+        : (["credit_id", "debit_id"] as const);
+    return read.all<{
+      id: string;
+      type: string;
+      date: string;
+      amount: number;
+      number: string | null;
+    }>(
+      `SELECT m.source_id AS id, m.source_type AS type, m.date, a.amount,
+          COALESCE(t.number, c.number, NULLIF(m.description, '')) AS number
+        FROM party_allocation a JOIN party_movement m ON m.id = a.${other}
+        LEFT JOIN treasury_movement t ON t.id = m.source_id
+        LEFT JOIN commercialdocument_document c ON c.id = m.source_id
+        WHERE a.${own} = ? AND a.reversal_of IS NULL AND a.reversed_by IS NULL
+        ORDER BY m.date, m.id`,
+      movementId
+    );
+  };
+  const view = (id: string) => {
+    const document = documentOf(id);
+    const row = service.get(id) as Readonly<Record<string, unknown>>;
+    const target = RETURN_TYPE[document.type];
+    const isLive =
+      document.storedStatus === "final" && row["state"] !== "cancelled";
+    return {
+      document,
+      state: row["state"] as DocumentState,
+      number: numberOf(document),
+      typeLabel: TYPE_LABELS.get(document.type) as string,
+      openAmount: row["open_amount"] as number,
+      dueDate: row["due_date"] as string | null,
+      nextType:
+        isLive && row["state"] !== "invoiced"
+          ? (NEXT_TYPE[document.type] ?? null)
+          : null,
+      isReturnable:
+        isLive &&
+        target !== undefined &&
+        documents
+          .remaining(id, target)
+          .some(({ remaining }) => remaining !== 0),
+      payments: isLive ? paymentsOf(document) : [],
+      links: documents.links(id).map(({ sourceId, targetId }) => {
+        const other = documentOf(sourceId === id ? targetId : sourceId);
+        return {
+          id: other.id,
+          label: TYPE_LABELS.get(other.type) as string,
+          number: numberOf(other),
+        };
+      }),
+      overLimitReason:
+        documents.events(id).find(({ key }) => key === OVER_LIMIT_KEY)
+          ?.reason ?? null,
+    };
+  };
+
+  const convert = (
+    ids: readonly string[],
+    targetType: string,
+    date: string
+  ): { readonly id: string } => {
+    const [first] = ids.map(documentOf) as [CommercialDocument];
+    const draft = documents.convert(ids, targetType, {
+      date,
+      dueDate:
+        first.accountId === null || !isOneOf(DEBT_TYPES, targetType)
+          ? null
+          : dueOf(accountOf(first.accountId), date),
+    });
+    return { id: draft.id };
+  };
+
+  /** One open task for each dispatch whose seven days are nearly over; closed once invoiced. */
+  const scanUnbilled = (): {
+    readonly opened: number;
+    readonly closed: number;
+  } => {
+    const today = clock.today();
+    const waiting = new Map(
+      documents
+        .uninvoicedDispatches({ asOf: today, direction: "sales" })
+        .filter(({ daysOpen }) => daysOpen >= UNBILLED_AFTER)
+        .map((dispatch) => [dispatch.documentId, dispatch])
+    );
+    const open = read.all<{ id: string; version: number; target: string }>(
+      `SELECT id, version, target_id AS target FROM reminder_task
+        WHERE kind = ? AND status = 'open' AND deleted_at IS NULL`,
+      UNBILLED_TASK
+    );
+    let closed = 0;
+    for (const { id, target, version } of open)
+      if (!waiting.has(target)) {
+        tasks.completeTask(id as never, version, "İrsaliye faturalandı.");
+        closed += 1;
+      }
+    let opened = 0;
+    for (const [id, { date, number, partyName }] of waiting) {
+      const known = read.one(
+        "SELECT 1 FROM reminder_task WHERE kind = ? AND target_id = ? AND deleted_at IS NULL",
+        UNBILLED_TASK,
+        id
+      );
+      if (known !== undefined) continue;
+      tasks.addTask({
+        title: `Faturası kesilecek irsaliye: ${[number, partyName].filter(Boolean).join(" · ")}`,
+        kind: UNBILLED_TASK,
+        target: { type: DOCUMENT_SOURCE, id },
+        dueDate: addDays(date, INVOICE_WITHIN),
+      });
+      opened += 1;
+    }
+    return { opened, closed };
+  };
+
+  const one = z.object({ id: IN.id });
+  return {
+    ...record(DOCUMENT as never, service),
+    ...record(
+      SERIES as never,
+      seriesRecordService(documents, { types: TYPE_VALUES })
+    ),
+    ...operationTable(operations, "billing", {
+      // What a new document starts with once its cari is picked.
+      "billing.document.start": operation({
+        input: z.object({
+          type: z.enum(TYPE_VALUES),
+          account: IN.id.nullable().default(null),
+          date: IN.day.optional(),
+        }),
+        run: ({ account, date = clock.today(), type }) => {
+          const owner = account === null ? null : accountOf(account);
+          return {
+            date,
+            dueDate:
+              owner === null || !isOneOf(DEBT_TYPES, type)
+                ? null
+                : dueOf(owner, date),
+            currency: owner?.currency ?? BASE_CURRENCY,
+            pricesIncludeVat: program.pricesIncludeVat,
+          };
+        },
+      }),
+      "billing.document.write": operation({
+        input: draftInput,
+        undo: "Belge taslağı",
+        run: ({ id, version, ...given }) => {
+          const input = given as unknown as DraftInput;
+          if (id !== null) draftOf(id);
+          checkSupplierNumber(
+            {
+              type: input.type,
+              accountId: input.accountId ?? null,
+              externalRef: input.externalRef ?? null,
+            },
+            id
+          );
+          // A kept draft's type stays as it was made: `updateDraft` takes none.
+          const draft =
+            id === null
+              ? documents.createDraft(input)
+              : documents.updateDraft(
+                  id,
+                  version as number,
+                  {
+                    ...input,
+                    type: undefined,
+                  } as DraftPatch
+                );
+          return { id: draft.id, version: draft.version };
+        },
+      }),
+      "billing.document.view": operation({
+        input: one,
+        run: ({ id }) => view(id),
+      }),
+      "billing.document.convert": operation({
+        input: z.object({
+          ids: z.array(IN.id).min(1).max(200),
+          date: IN.day.optional(),
+        }),
+        undo: "Belge taslağı",
+        run: ({ date = clock.today(), ids }) => {
+          const types = new Set(ids.map((id) => documentOf(id).type));
+          const [type] = types;
+          const target = NEXT_TYPE[type as string];
+          if (types.size > 1 || target === undefined)
+            return refuse(
+              "INVALID",
+              "Aynı türden irsaliyeleri seçin; faturası birlikte kesilir."
+            );
+          return convert(ids, target, date);
+        },
+      }),
+      "billing.document.cancel": operation({
+        input: z.object({
+          id: IN.id,
+          reason: z.string().trim().min(3, "İptal nedenini yazın.").max(300),
+          date: IN.day.optional(),
+        }),
+        // A document is taken back by its cancellation, which the books keep.
+        write: true,
+        run: ({ date = clock.today(), id, reason }) => {
+          const { accountId } = documents.cancel(id, { reason, date });
+          if (accountId !== null) settle(accountId);
+          return view(id);
+        },
+      }),
+      "billing.goods.find": operation({
+        input: z.object({
+          search: z.string().max(200).default(""),
+          limit: z.number().int().min(1).max(50).default(20),
+        }),
+        run: ({ limit, search }) => {
+          const { rows } = (
+            registry.services.get(PRODUCT.id) as RecordService
+          ).list({
+            search,
+            filters: {},
+            sort: { field: "name", direction: "asc" },
+            offset: 0,
+            limit,
+          });
+          const onHand = item.onHand(rows.map(({ id }) => id) as never);
+          return rows.map(({ id }) => {
+            const goods = goodsOfProduct(read, id);
+            return {
+              ...goods,
+              itemType: DOCUMENT_ITEM,
+              onHand: goods.tracked
+                ? (onHand.get(id as never) as number)
+                : null,
+            };
+          });
+        },
+      }),
+      "billing.invoice.issue": operation({
+        input: z.object({
+          id: IN.id,
+          version: IN.version,
+          reason: IN.note,
+        }),
+        write: true,
+        run: ({ id, reason, version }) => {
+          const draft = draftOf(id);
+          const { accountId, totals, type } = draft;
+          if (isOneOf(SUPPLIER_TYPES, type) && (draft.externalRef ?? "") === "")
+            refuse("INVALID", "Satıcının belge numarasını yazın.", {
+              field: "externalRef",
+            });
+          checkSupplierNumber(draft, id);
+          const risk =
+            accountId === null || !isOneOf(COLLECTED_TYPES, type)
+              ? null
+              : party.ledger.checkRisk(accountId as AccountId, {
+                  amount: totals.payable,
+                });
+          if (risk?.exceeded === true && reason === "")
+            refuse(
+              "INVALID",
+              "Bu belge carinin risk limitini aşar; neden kesildiğini belirtin.",
+              {
+                field: "reason",
+                details: { limit: risk.limit, risk: risk.risk },
+              }
+            );
+          const issued = (SALES_INVOICE_TYPES as readonly string[]).includes(
+            type
+          )
+            ? invoices.issue(id, version)
+            : documents.finalize(id, version);
+          if (risk?.exceeded === true)
+            documents.recordFollowUp(id, OVER_LIMIT_KEY, reason);
+          if (issued.accountId !== null) settle(issued.accountId);
+          return { id, number: numberOf(issued) };
+        },
+      }),
+      "billing.invoice.return": operation({
+        input: z.object({ id: IN.id, date: IN.day.optional() }),
+        undo: "İade taslağı",
+        run: ({ date = clock.today(), id }) => {
+          const target = RETURN_TYPE[documentOf(id).type];
+          return target === undefined
+            ? refuse("WRONG_STATUS", "Bu belgenin iadesi kesilmez.")
+            : convert([id], target, date);
+        },
+      }),
+      "billing.invoice.eInvoice.check": operation({
+        input: one,
+        run: ({ id }) => invoices.check(id),
+      }),
+      "billing.invoice.eInvoice": operation({
+        input: one,
+        run: ({ id }) => invoices.file(id),
+      }),
+      "billing.invoice.eArchive.portal": operation({
+        input: one,
+        run: ({ id }) => invoices.portal(id),
+      }),
+      "billing.invoice.eDocument": operation({
+        input: z.object({
+          id: IN.id,
+          number: nullable(40),
+          uuid: nullable(40),
+        }),
+        undo: "e-Belge bilgisi",
+        run: ({ id, ...numbers }) => {
+          invoices.recordEDocument(id, numbers);
+          return {};
+        },
+      }),
+      "billing.invoice.formNo": operation({
+        input: z.object({ id: IN.id, number: nullable(40) }),
+        undo: "Matbu form no",
+        run: ({ id, number }) => {
+          documents.recordFormNumber(id, number);
+          return {};
+        },
+      }),
+      "billing.collect": operation({
+        input: cashInput,
+        // Taken back from the money's own page, by its counter-line.
+        write: true,
+        run: ({ date = clock.today(), ...input }) =>
+          moneyWithin({ ...input, date, way: "in" }),
+      }),
+      "billing.pay": operation({
+        input: cashInput,
+        write: true,
+        run: ({ date = clock.today(), ...input }) =>
+          moneyWithin({ ...input, date, way: "out" }),
+      }),
+      // Hangi faturaya sayılsın: what an amount would close, the oldest debt first.
+      "billing.allocate.preview": operation({
+        input: z.object({
+          account: IN.id,
+          amount: IN.amount,
+          way: z.enum(["in", "out"]).default("in"),
+        }),
+        run: ({ account, amount, way }) => {
+          const { left, targets } = party.ledger.previewAllocation(
+            accountOf(account).id,
+            amount as Kurus,
+            { side: way === "in" ? "debit" : "credit" }
+          );
+          return {
+            left,
+            targets: targets.map(({ amount: closed, movementId }) => {
+              const { date, description, sourceId, sourceType } =
+                party.ledger.get(movementId) as Movement;
+              const named = registry.statementSources.get(
+                sourceType as string
+              )?.(sourceId as string, { id: movementId } as never);
+              return {
+                label: named?.label ?? description,
+                date,
+                amount: closed,
+              };
+            }),
+          };
+        },
+      }),
+      "billing.places": operation({
+        input: z.object({ currency: z.string().length(3) }),
+        run: ({ currency }) =>
+          treasury
+            .listAccounts()
+            .filter(
+              (each) =>
+                each.currency === currency &&
+                ["cash", "bank", "pos", "credit_card"].includes(each.kind)
+            )
+            .map(({ id, kind, name }) => ({
+              id: id as TreasuryAccountId as string,
+              kind,
+              name,
+            })),
+      }),
+      "billing.unbilled.scan": operation({
+        input: IN.noInput,
+        write: true,
+        run: scanUnbilled,
+      }),
+    }),
+  };
+};
+
+export type { BillingFaces, CashInput };
+export {
+  billingModule,
+  createBillingFaces,
+  DOCUMENT_SOURCE,
+  ensureSeries,
+  numberOf,
+  TYPE_LABELS,
+};

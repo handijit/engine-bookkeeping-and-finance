@@ -22,6 +22,10 @@ const TABLES = [
   "treasury_category",
   "treasury_movement",
   "treasury_session",
+  "commercialdocument_document",
+  "commercialdocument_line",
+  "commercialdocument_event",
+  "commercialdocument_link",
 ];
 
 it("loads the host's sample with debts, promises and stock, and clears every trace of it", () => {
@@ -36,11 +40,12 @@ it("loads the host's sample with debts, promises and stock, and clears every tra
     );
   const empty = counts();
   books.call("sample.load");
-  // Aydın, Bereket, Çınar, Güneş and the advance to Elif, which has no day of its own.
+  // Aydın, Bereket, Çınar, Güneş, Nil and the advance to Elif, which has no day of its own;
+  // the third task is the dispatch whose seven days end today.
   expect(books.call("dashboard.today")).toMatchObject({
-    receivables: { overdue: { count: 5 } },
+    receivables: { overdue: { count: 6 } },
     promises: 1,
-    tasks: { total: 2 },
+    tasks: { total: 3 },
     critical: 2,
   });
   // A till holds what it opened with before anything is paid from it.

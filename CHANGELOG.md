@@ -18,7 +18,12 @@ All notable changes to this package are documented here. The format follows
   critical levels and barcode labels.
 - `treasury`: tills, banks, cards and loans in four currencies, income and expense by category with
   their receipts, transfers, the day end with its count and report, and the money reports.
+- `billing`: invoices, dispatches, returns, freelance receipts, expense vouchers and proformas from a
+  draft to their payment; a dispatch's invoice within seven days, collections and payments that close
+  the chosen debt first, e-Fatura and e-Arşiv files, the company's own printed form and its number,
+  number series, and the reports of sales, VAT and uninvoiced dispatches.
 - `reminders`, `attachments` (main keeps the files, a backup packs them) and the period lock.
-- Eleven reports, the statement, the letter and the card as printouts.
+- Fifteen reports with a daily summary; the statement, the letter, the card and every document as
+  printouts.
 - `BookkeepingProgram` takes `cardSections`: the tabs a program adds to a cari's page.
-- Requires (`@handijitcom/`): access ^1.3.5, api-client ^1.2.0, app-kit ^7.11.0, barcode ^2.4.0, data ^2.12.0, date ^1.3.0, decimal ^1.0.0, doc-template ^1.6.0, document-theme ^1.6.1, domain-attachment ^1.8.0, domain-billing-schedule ^1.1.0, domain-commercial-document ^2.8.0, domain-custom-field ^1.3.4, domain-party ^1.8.1, domain-product ^3.3.0, domain-reminder ^2.2.3, domain-stock ^2.5.0, domain-tax ^1.2.0, domain-treasury ^3.6.0, electron ^2.2.0, engine-kit ^2.7.0, license ^1.0.0, matching ^1.1.0, print ^1.4.0, program-identity ^2.0.3, report ^1.6.0, tr ^1.3.0, tr-codes ^1.3.0, ui ^4.18.2.
+- Requires (`@handijitcom/`): access ^1.3.5, api-client ^1.2.0, app-kit ^7.15.2, barcode ^2.4.0, data ^2.13.0, date ^1.3.0, decimal ^1.0.0, doc-template ^1.6.1, document-theme ^1.6.1, domain-attachment ^1.8.1, domain-billing-schedule ^1.1.0, domain-commercial-document ^2.13.0, domain-custom-field ^1.3.4, domain-party ^1.9.2, domain-product ^3.4.1, domain-reminder ^2.2.4, domain-stock ^2.6.1, domain-tax ^1.2.0, domain-treasury ^3.6.2, electron ^2.3.1, engine-kit ^2.10.0, license ^1.0.1, matching ^1.1.0, print ^1.4.0, program-identity ^2.0.3, report ^1.6.1, tr ^1.3.0, tr-codes ^1.3.0, ui ^4.18.5.

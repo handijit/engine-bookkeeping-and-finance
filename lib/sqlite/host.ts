@@ -11,6 +11,12 @@ import type {
 
 import { BOOKKEEPING_MIGRATION_CHAIN } from "./chain";
 import { attachmentsModule } from "./modules/attachments";
+import {
+  billingModule,
+  createBillingFaces,
+  ensureSeries,
+} from "./modules/billing";
+import type { BillingFaces } from "./modules/billing";
 import { catalogModule, createCatalogFaces } from "./modules/catalog";
 import type { CatalogFaces } from "./modules/catalog";
 import { coreModule } from "./modules/core";
@@ -53,7 +59,7 @@ type BookkeepingDataHostOptions = {
     readonly modules?: readonly EngineModule[];
     readonly operations?: (
       world: BookkeepingWorld,
-      within: PartyFaces & CatalogFaces & TreasuryFaces
+      within: PartyFaces & CatalogFaces & TreasuryFaces & BillingFaces
     ) => OperationTable;
     readonly sample?: SampleScript;
   };
@@ -85,10 +91,12 @@ const createBookkeepingDataHost = ({
       : { sector: { modules: sector.modules } }),
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
+      const money = createTreasuryFaces(world);
       const faces = {
         ...createPartyFaces(world),
         ...createCatalogFaces(world),
-        ...createTreasuryFaces(world),
+        ...money,
+        ...createBillingFaces(world, money),
       };
       const statementOf = createStatementReader(world);
       registerOutputs(world, statementOf);
@@ -100,6 +108,7 @@ const createBookkeepingDataHost = ({
         ...partyModule(world, { ...faces, statementOf }),
         ...catalogModule(world, faces),
         ...treasuryModule(world, faces),
+        ...billingModule(world, faces),
         ...shellModule(world, {
           sources: world.registry.sources,
           hasRecords: () =>
@@ -115,6 +124,7 @@ const createBookkeepingDataHost = ({
       };
       world.outputs.install();
       if (program.isModuleOn("catalog")) world.warehouse();
+      if (program.isModuleOn("billing")) ensureSeries(world);
       return operations;
     },
   });

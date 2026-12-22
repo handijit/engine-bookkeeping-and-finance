@@ -40,6 +40,7 @@ import type { FC, ReactNode } from "react";
 import {
   balanceText,
   moneyText,
+  MoreRows,
   useAct,
   useAttachmentApi,
   useBooks,
@@ -49,10 +50,13 @@ import {
 import type { Page } from "../kit";
 import { EditAccountDialog } from "../parts/AccountDialog";
 import type { AccountRow } from "../parts/AccountField";
+import { documentColumns, TYPE_ACTIONS } from "../parts/documents";
+import type { DocumentRow } from "../parts/documents";
 import { LetterCard, LetterDialog } from "../parts/LetterCard";
 import { MergeDialog } from "../parts/MergeDialog";
 import { MovementDialog } from "../parts/MovementDialog";
 import { NotesTab } from "../parts/NotesTab";
+import { PaymentDialog } from "../parts/PaymentDialog";
 import { StatementCard } from "../parts/StatementCard";
 import type { StatementLine } from "../parts/StatementCard";
 import type { Route } from "../routes";
@@ -114,6 +118,8 @@ type Person = {
 
 type Dialog =
   | "movement"
+  | "collect"
+  | "pay"
   | "letter"
   | "merge"
   | "remove"
@@ -125,6 +131,9 @@ type Dialog =
 /** The line written by hand: the one a cari's own page takes back. */
 const ENTRY = "bookkeeping.entry";
 const OPENING = "opening";
+/** The lines written by a document and by a till: each opens its own page. */
+const DOCUMENT = "commercialdocument.document";
+const CASH_MOVEMENT = "treasury.movement";
 
 const kindOf = (kind: string): string =>
   ACCOUNT_KINDS.find(({ value }) => value === kind)?.label ?? "";
@@ -370,6 +379,48 @@ const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
   );
 };
 
+/** A cari's own invoices and dispatches, the newest first. */
+const DocumentsCard: FC<{
+  readonly account: string;
+  readonly revision: number;
+}> = ({ account, revision }) => {
+  const { term } = useBooks();
+  const navigation = useNavigation<Route>();
+  const list = useList<DocumentRow>(
+    "billing.document:list",
+    { filters: { account: [account] } },
+    revision
+  );
+  const rows = list.data?.rows ?? [];
+  const title = term("document.plural");
+  return (
+    <TableCard title={title}>
+      {rows.length === 0 && !list.isLoading ? (
+        <EmptyState
+          title="Henüz belge yok."
+          description="Bu cariye kestiğiniz ve ondan aldığınız belgeler burada listelenir."
+        />
+      ) : (
+        <DataTable<DocumentRow>
+          label={title}
+          rows={rows}
+          isLoading={list.isLoading && list.data === null}
+          error={list.error}
+          getRowKey={(row) => row.id}
+          onRowActivate={({ id, state }) =>
+            navigation.navigate({
+              view: state === "draft" ? "document-edit" : "document",
+              id,
+            })
+          }
+          columns={documentColumns(true)}
+        />
+      )}
+      <MoreRows list={list} />
+    </TableCard>
+  );
+};
+
 const DOCUMENT_KINDS = [
   { value: "sozlesme", label: "Sözleşme" },
   { value: "mutabakat", label: "Mutabakat" },
@@ -455,9 +506,16 @@ const AccountPage: FC<AccountPageProps> = ({
   const { balance, currency, exceeded, limit, limits, payable, receivable } =
     state;
   const openLine = (row: StatementLine): void => {
-    if (row.document === ENTRY) setLine(row.id);
-    if (row.document === OPENING) setDialog("opening");
+    const { document: source, documentId } = row;
+    if (source === ENTRY) setLine(row.id);
+    if (source === OPENING) setDialog("opening");
+    if (source === DOCUMENT)
+      navigation.navigate({ view: "document", id: documentId });
+    if (source === CASH_MOVEMENT)
+      navigation.navigate({ view: "cash-movement", id: documentId });
   };
+  // Money is asked of who owes; to who is owed, or only sells to us, it is paid.
+  const isPaid = balance < 0 || (balance === 0 && account.kind === "supplier");
   const address = [account.address, account.district, account.city]
     .filter(Boolean)
     .join(", ");
@@ -476,11 +534,19 @@ const AccountPage: FC<AccountPageProps> = ({
           .filter(Boolean)
           .join(" · ")}
         back={back}
-        nextStep={{
-          label: "Hızlı hareket",
-          onClick: () => setDialog("movement"),
-          isWrite: true,
-        }}
+        nextStep={
+          has("billing")
+            ? {
+                label: isPaid ? "Ödeme yap" : "Tahsil et",
+                onClick: () => setDialog(isPaid ? "pay" : "collect"),
+                isWrite: true,
+              }
+            : {
+                label: "Hızlı hareket",
+                onClick: () => setDialog("movement"),
+                isWrite: true,
+              }
+        }
         secondaryActions={[
           {
             id: "print",
@@ -497,6 +563,39 @@ const AccountPage: FC<AccountPageProps> = ({
           },
         ]}
         actions={[
+          ...(has("billing")
+            ? [
+                {
+                  id: "invoice-new",
+                  label:
+                    account.kind === "supplier"
+                      ? TYPE_ACTIONS.purchase_invoice.create
+                      : TYPE_ACTIONS.sales_invoice.create,
+                  onSelect: () =>
+                    navigation.navigate({
+                      view: "document-edit",
+                      type:
+                        account.kind === "supplier"
+                          ? "purchase_invoice"
+                          : "sales_invoice",
+                      account: id,
+                    }),
+                  isWrite: true,
+                },
+                {
+                  id: "movement",
+                  label: "Hızlı hareket",
+                  onSelect: () => setDialog("movement"),
+                  isWrite: true,
+                },
+                {
+                  id: "other-way",
+                  label: isPaid ? "Tahsil et" : "Ödeme yap",
+                  onSelect: () => setDialog(isPaid ? "collect" : "pay"),
+                  isWrite: true,
+                },
+              ]
+            : []),
           {
             id: "letter",
             label: "Mutabakat mektubu",
@@ -672,6 +771,16 @@ const AccountPage: FC<AccountPageProps> = ({
               />
             ),
           },
+          ...(has("billing")
+            ? [
+                {
+                  id: "documents",
+                  label: "Belgeler",
+                  frame: "cards" as const,
+                  content: <DocumentsCard account={id} revision={revision} />,
+                },
+              ]
+            : []),
           {
             id: "notes",
             label: "Notlar ve söz",
@@ -702,13 +811,13 @@ const AccountPage: FC<AccountPageProps> = ({
             : [
                 {
                   id: "files",
-                  label: "Belgeler",
+                  label: "Dosyalar",
                   content: (
                     <AttachmentPanel
                       api={files}
                       entity={{ type: "party.account", id }}
                       categories={DOCUMENT_KINDS}
-                      title="Belgeler"
+                      title="Dosyalar"
                       hasOpenButton
                       isAddPrimary={false}
                       today={state.today}
@@ -720,6 +829,14 @@ const AccountPage: FC<AccountPageProps> = ({
       />
       {dialog === "movement" ? (
         <MovementDialog account={account} onClose={close} onSaved={reload} />
+      ) : null}
+      {dialog === "collect" || dialog === "pay" ? (
+        <PaymentDialog
+          way={dialog === "collect" ? "in" : "out"}
+          account={{ ...account, balance }}
+          onClose={close}
+          onSaved={reload}
+        />
       ) : null}
       {dialog === "letter" ? (
         <LetterDialog

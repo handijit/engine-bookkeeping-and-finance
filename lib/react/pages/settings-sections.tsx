@@ -14,13 +14,26 @@ import {
 import { ITEM_LABEL_SIZES } from "@handijitcom/domain-stock";
 import {
   CATEGORY_KINDS,
+  DOCUMENT_TYPES,
+  FORM_LAYOUT,
+  FORM_PAPERS,
+  FORM_PARTS,
+  FORM_SHIFT_LIMIT_MM,
+  FORM_TRIAL,
   MOVEMENT_SIDES,
+  OUTPUT,
   QUICK_TEXT_SCOPES,
   SETTING,
   SETTING_DEFAULTS,
   WAREHOUSE_KINDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
+import type {
+  FormPaper,
+  FormShift,
+  InvoiceForm,
+} from "@handijitcom/engine-bookkeeping-and-finance";
 import {
+  Button,
   DateField,
   Field,
   formatDate,
@@ -346,6 +359,183 @@ const AccountGroupSettings: FC = () => (
   />
 );
 
+/** Ayarlar > Belge serileri. */
+const SeriesSettings: FC = () => (
+  <RecordListSettings<Row>
+    record="series"
+    label="Belge serileri"
+    addLabel="Belge serisi ekle"
+    emptyMessage="Henüz belge serisi yok."
+    columns={[
+      {
+        key: "prefix",
+        label: "Seri",
+        isAlwaysVisible: true,
+        render: (row) => row["prefix"] as string,
+      },
+      nameColumn("Ad"),
+      {
+        key: "document_type",
+        label: "Belge türü",
+        render: (row) => labelOf(DOCUMENT_TYPES, row["document_type"]),
+      },
+      {
+        key: "is_default",
+        label: "Kullanımı",
+        render: (row) =>
+          row["is_active"] !== true
+            ? "Kullanımda değil"
+            : row["is_default"] === true
+              ? "Kendiliğinden seçilir"
+              : "–",
+      },
+    ]}
+  />
+);
+
+/** The form's shifts as they are typed ("1,5"), by the part; `page` moves everything. */
+type FormFields = {
+  readonly paper: FormPaper;
+  readonly shifts: Readonly<
+    Record<string, { readonly x: string; readonly y: string }>
+  >;
+};
+const PAGE_PART = "page";
+const MOVED = [{ id: PAGE_PART, label: "Bütün sayfa" }, ...FORM_PARTS] as const;
+/** Millimetres as they are typed; NaN for what is no number. */
+const mmOf = (text: string): number =>
+  text.trim() === "" ? 0 : Number(text.trim().replace(",", "."));
+const mmText = (value: number): string =>
+  value === 0 ? "" : String(value).replace(".", ",");
+
+/** Ayarlar > Belge serileri ve form: the letters of the numbers, and the pre-printed invoice. */
+const useInvoiceFormSettings = (): Saved => {
+  const { print } = useBooks();
+  const { form, setForm, errors, isDirty, isSaving, save } =
+    useSettingsForm<FormFields>({
+      keys: [SETTING.invoiceForm],
+      read: (values) => {
+        const { page, paper, parts } = (values[SETTING.invoiceForm] ??
+          SETTING_DEFAULTS[SETTING.invoiceForm]) as InvoiceForm;
+        return {
+          paper,
+          shifts: Object.fromEntries(
+            MOVED.map(({ id }) => {
+              const shift = id === PAGE_PART ? page : parts[id];
+              return [
+                id,
+                { x: mmText(shift?.xMm ?? 0), y: mmText(shift?.yMm ?? 0) },
+              ];
+            })
+          ),
+        };
+      },
+      write: ({ paper, shifts }) => {
+        const shiftOf = (id: string): FormShift => ({
+          xMm: mmOf(shifts[id]?.x ?? ""),
+          yMm: mmOf(shifts[id]?.y ?? ""),
+        });
+        return {
+          [SETTING.invoiceForm]: {
+            paper,
+            page: shiftOf(PAGE_PART),
+            parts: Object.fromEntries(
+              FORM_PARTS.map(({ id }) => [id, shiftOf(id)])
+            ),
+          },
+        };
+      },
+      check: ({ shifts }) =>
+        Object.fromEntries(
+          Object.entries(shifts).flatMap(([id, shift]) =>
+            (["x", "y"] as const).flatMap((axis) =>
+              Math.abs(mmOf(shift[axis])) <= FORM_SHIFT_LIMIT_MM
+                ? []
+                : [
+                    [
+                      `${id}.${axis}`,
+                      `-${String(FORM_SHIFT_LIMIT_MM)} ile ${String(FORM_SHIFT_LIMIT_MM)} arasında yazın.`,
+                    ],
+                  ]
+            )
+          )
+        ),
+    });
+  const move = (id: string, axis: "x" | "y", text: string): void => {
+    if (form === null) return;
+    const shift = form.shifts[id] ?? { x: "", y: "" };
+    setForm({
+      ...form,
+      shifts: { ...form.shifts, [id]: { ...shift, [axis]: text } },
+    });
+  };
+  return {
+    isDirty,
+    isSaving,
+    onSave: save,
+    content: (
+      <FormGrid>
+        <FormGridItem span={12}>
+          <Field label="Form boyu">
+            {(field) => (
+              <Select
+                {...field}
+                label="Form boyu"
+                value={form?.paper ?? "A4"}
+                onChange={(paper) => {
+                  if (form !== null) setForm({ ...form, paper });
+                }}
+                options={FORM_PAPERS.map(({ label, value }) => ({
+                  value,
+                  label,
+                }))}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {MOVED.flatMap(({ id, label }) =>
+          (["x", "y"] as const).map((axis) => (
+            <FormGridItem key={`${id}.${axis}`} span={6}>
+              <Field
+                label={`${label}: ${axis === "x" ? "sağa" : "aşağı"} (mm)`}
+                {...(errors[`${id}.${axis}`] === undefined
+                  ? {}
+                  : { error: errors[`${id}.${axis}`] })}
+              >
+                {(field) => (
+                  <Input
+                    {...field}
+                    inputMode="decimal"
+                    placeholder="0"
+                    maxLength={6}
+                    value={form?.shifts[id]?.[axis] ?? ""}
+                    onChange={(event) => move(id, axis, event.target.value)}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          ))
+        )}
+        <FormGridItem span={12}>
+          <Button
+            variant={UIVariant.SECONDARY}
+            disabled={isDirty}
+            onClick={() =>
+              void print({
+                output: OUTPUT.invoice,
+                record: FORM_TRIAL,
+                layout: FORM_LAYOUT,
+              })
+            }
+          >
+            Deneme sayfası yazdır
+          </Button>
+        </FormGridItem>
+      </FormGrid>
+    ),
+  };
+};
+
 /** Ayarlar > Gelir ve gider türleri. */
 const CashCategorySettings: FC = () => (
   <RecordListSettings<Row>
@@ -437,6 +627,8 @@ export {
   QuickTextSettings,
   TagSettings,
   useAgingSettings,
+  SeriesSettings,
+  useInvoiceFormSettings,
   useLabelSettings,
   WarehouseSettings,
 };

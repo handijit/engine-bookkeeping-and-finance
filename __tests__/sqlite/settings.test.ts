@@ -95,6 +95,7 @@ describe("the attachments", () => {
           (module) =>
             ![
               "attachments",
+              "billing",
               "party",
               "reminders",
               "catalog",

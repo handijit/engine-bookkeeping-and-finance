@@ -38,7 +38,7 @@ import {
 import { EntryDialog, MoveDialog } from "../parts/MoneyDialogs";
 import type { MoneyAccount } from "../parts/MoneyDialogs";
 import type { Route } from "../routes";
-import { holds, kindOf } from "./TreasuryPage";
+import { kindOf, owes } from "./TreasuryPage";
 
 type Account = MoneyAccount & {
   readonly bank_name: string | null;
@@ -148,7 +148,7 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
           ["Şube", account.branch],
           ["IBAN", account.iban],
           [
-            isCredit ? "Kart ya da sözleşme no" : "Banka hesap no",
+            isCredit ? "Kart ya da sözleşme no" : "Hesap numarası",
             account.account_no,
           ],
         ]),
@@ -180,7 +180,9 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
       <RecordPage
         title={name}
         status={{
-          label: holds(account),
+          label: owes(account)
+            ? `${moneyText(-account.balance, account.currency)} borçlu`
+            : moneyText(account.balance, account.currency),
           tone: account.balance < 0 ? "warning" : "success",
         }}
         meta={[

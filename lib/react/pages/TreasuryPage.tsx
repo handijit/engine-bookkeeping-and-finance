@@ -56,17 +56,12 @@ const MOVEMENT_FILTERS = ["account", "category", "date"] as const;
 const kindOf = (kind: string): string =>
   MONEY_ACCOUNT_KINDS.find(({ value }) => value === kind)?.label ?? "";
 
-/** What an account holds; on a card, a loan or a lease, what is owed on it. */
-const holds = ({
+/** A card, a loan or a lease owes; a till or a bank holds, however low it falls. */
+const owes = ({
   balance,
-  currency,
   kind,
-}: Pick<MoneyAccount, "balance" | "currency" | "kind">): string =>
-  MONEY_KINDS.includes(kind) || balance > 0
-    ? moneyText(balance, currency)
-    : balance === 0
-      ? "Borç yok"
-      : `${moneyText(-balance, currency)} borç`;
+}: Pick<MoneyAccount, "balance" | "kind">): boolean =>
+  !MONEY_KINDS.includes(kind) && balance < 0;
 
 const ACCOUNT_COLUMNS: DataTableColumn<MoneyAccount>[] = [
   {
@@ -90,7 +85,13 @@ const ACCOUNT_COLUMNS: DataTableColumn<MoneyAccount>[] = [
     label: "Bakiye",
     isMoney: true,
     isAlwaysVisible: true,
-    render: holds,
+    render: (row) => moneyText(owes(row) ? null : row.balance, row.currency),
+  },
+  {
+    key: "debt",
+    label: "Borç",
+    isMoney: true,
+    render: (row) => moneyText(owes(row) ? -row.balance : null, row.currency),
   },
   {
     key: "limit",
@@ -345,4 +346,4 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
   );
 };
 
-export { holds, kindOf, TreasuryPage };
+export { kindOf, owes, TreasuryPage };

@@ -15,6 +15,7 @@ import {
   phoneSql,
   SEARCH_FILTER,
 } from "./report-columns";
+import { BILLING_REPORTS, DAILY_REPORT } from "./reports-billing";
 import { TREASURY_REPORTS } from "./reports-treasury";
 
 import {
@@ -26,7 +27,9 @@ import {
 
 /** Raporlar's headings: the modules that have reports, in order. */
 const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
+  { id: "dashboard", label: "Genel" },
   { id: "party", label: "Cari" },
+  { id: "billing", label: "Fatura" },
   { id: "treasury", label: "Para" },
   { id: "catalog", label: "Stok" },
 ]);
@@ -387,11 +390,13 @@ const debtors = (limits: readonly number[]): ReportDefinition => {
  * and Excel of each come from it.
  */
 const reportsOf = (limits: readonly number[]): readonly ReportDefinition[] => [
+  DAILY_REPORT,
   debtors(limits),
   creditorsReport(limits),
   RISK_REPORT,
   BALANCES_REPORT,
   PROMISES_REPORT,
+  ...BILLING_REPORTS,
   ...TREASURY_REPORTS,
   STOCK_REPORT,
   PRICE_REPORT,

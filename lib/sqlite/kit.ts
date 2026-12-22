@@ -2,6 +2,7 @@ import type { FieldIssue, JsonValue } from "@handijitcom/data";
 import type { SqlConnection, SqlValue } from "@handijitcom/data/sqlite";
 import { EngineError } from "@handijitcom/engine-kit";
 import type { SearchHit } from "@handijitcom/engine-kit";
+import { allOf } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 /** The refusals of the engine's own rules (engine document section 5). */
@@ -82,5 +83,24 @@ const hit = (
   subtitle,
 });
 
+/** The engine's own values as a SQL list. */
+const quoted = (values: readonly string[]): string =>
+  values.map((value) => `'${value}'`).join(", ");
+
+/** A date range of a list's filter. */
+const rangeClause = (
+  column: string,
+  value: unknown
+): ReturnType<typeof allOf> => {
+  const { from = null, to = null } = (value ?? {}) as {
+    from?: string | null;
+    to?: string | null;
+  };
+  return allOf([
+    ...(from === null ? [] : [{ sql: `${column} >= ?`, params: [from] }]),
+    ...(to === null ? [] : [{ sql: `${column} <= ?`, params: [to] }]),
+  ]);
+};
+
 export type { BookkeepingRefusal, Reader };
-export { createReader, hit, IN, refuse };
+export { createReader, hit, IN, quoted, rangeClause, refuse };

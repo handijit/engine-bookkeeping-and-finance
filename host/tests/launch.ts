@@ -10,6 +10,32 @@ import type { ElectronApplication, Page } from "@playwright/test";
 
 const HOST = join(import.meta.dirname, "..");
 
+/** Writes the main process's words and how the program ended to the run's output. */
+const logEnd = (app: ElectronApplication, page: Page): void => {
+  const program = app.process();
+  const log = (text: string): void => {
+    process.stdout.write(
+      `[host ${String(program.pid)}] ${new Date().toISOString()} ${text}\n`
+    );
+  };
+  log("started");
+  program.stdout?.on("data", (data: Buffer) => {
+    log(data.toString().trimEnd());
+  });
+  program.stderr?.on("data", (data: Buffer) => {
+    log(data.toString().trimEnd());
+  });
+  page.on("crash", () => {
+    log("the page crashed");
+  });
+  page.on("close", () => {
+    log("the page closed");
+  });
+  program.on("exit", (code, signal) => {
+    log(`exit code ${String(code)}, signal ${String(signal)}`);
+  });
+};
+
 /** Starts it on a new data folder, or again on `folder` with other switches. */
 export const launchHost = async ({
   folder = mkdtempSync(join(tmpdir(), "qa-")),
@@ -34,7 +60,9 @@ export const launchHost = async ({
     // A host that throws at load never opens a window: say so soon.
     timeout: 30_000,
   });
-  return { app, page: await app.firstWindow(), folder };
+  const page = await app.firstWindow();
+  logEnd(app, page);
+  return { app, page, folder };
 };
 
 /**
