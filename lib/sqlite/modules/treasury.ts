@@ -382,14 +382,14 @@ const treasuryModule = (
   const one = (id: string): MovementListRow | undefined =>
     treasury.movements({ ids: [id as MovementId] }).rows[0];
   const cashMovements: RecordService = {
-    list: ({ filters, limit, offset, search }) => {
+    list: ({ countLimit, filters, limit, offset, search }) => {
       const { from = null, to = null } = (filters.date ?? {}) as {
         from?: string | null;
         to?: string | null;
       };
       const [account] = (filters.account ?? []) as TreasuryAccountId[];
       const wanted = (filters.category ?? []) as CategoryId[];
-      const { rows, total } = treasury.movements({
+      const { rows, ...count } = treasury.movements({
         kinds: LISTED_KINDS,
         onlyStanding: true,
         search,
@@ -399,9 +399,10 @@ const treasuryModule = (
         categoryIds: wanted.length === 0 ? null : wanted,
         offset,
         limit,
+        ...(countLimit === undefined ? {} : { countLimit }),
       });
       const paths = pathsOf();
-      return { rows: rows.map((row) => movementRow(row, paths)), total };
+      return { rows: rows.map((row) => movementRow(row, paths)), ...count };
     },
     get: (id) => {
       const found = one(id);

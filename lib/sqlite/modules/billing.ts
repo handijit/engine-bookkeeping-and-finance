@@ -1,4 +1,3 @@
-import { searchText } from "@handijitcom/data";
 import { addDays } from "@handijitcom/date";
 import type { Kurus, Rate6 } from "@handijitcom/decimal";
 import type {
@@ -10,7 +9,10 @@ import {
   COMMERCIAL_DOCUMENT_RECORD_TYPES,
   SALES_INVOICE_TYPES,
 } from "@handijitcom/domain-commercial-document";
-import { seriesRecordService } from "@handijitcom/domain-commercial-document/sqlite";
+import {
+  documentSearchFilter,
+  seriesRecordService,
+} from "@handijitcom/domain-commercial-document/sqlite";
 import type {
   Account,
   AccountId,
@@ -32,6 +34,7 @@ import {
   DOCUMENT_VOID,
   DUE_DAY,
   DUE_LINE_SQL,
+  FALLS_DUE,
   INVOICE_WITHIN,
   MONEY_TEXTS,
   PRODUCT,
@@ -49,7 +52,6 @@ import {
   operation,
   operationTable,
   rangeClause,
-  searchClause,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
@@ -296,7 +298,7 @@ const DOCUMENT_FROM = `commercialdocument_document doc
   LEFT JOIN party_movement m ON m.id = doc.movement_id
   LEFT JOIN party_open_item o ON o.movement_id = doc.movement_id
   LEFT JOIN party_item_due d ON d.movement_id = doc.movement_id AND d.deleted_at IS NULL`;
-const SEARCHED_FROM = DOCUMENT_FROM.replace(
+const LISTED_FROM = DOCUMENT_FROM.replace(
   " doc\n",
   " doc INDEXED BY bookkeeping_document_list_idx\n"
 );
@@ -319,13 +321,9 @@ const isOnly = (states: readonly string[], state: string): boolean =>
   states.every((asked) => asked === state);
 const isUnpaidState = (state: string): boolean =>
   (UNPAID as readonly string[]).includes(state);
-/** A filter nothing is chosen in. */
-const isBlank = (value: unknown): boolean =>
-  value === undefined ||
-  value === null ||
-  value === false ||
-  value === "" ||
-  (Array.isArray(value) && value.length === 0);
+const isEveryUnpaid = (states: readonly string[]): boolean =>
+  states.length === UNPAID.length &&
+  UNPAID.every((state) => states.includes(state));
 const IS_DEBT = `doc.type IN (${quoted(DEBT_TYPES)})`;
 /**
  * The documents in one of the states. The states a list opens with are read from the open debts
@@ -342,9 +340,7 @@ const inStates = (states: readonly string[], today: string): string => {
     return `doc.finalized_at IS NOT NULL AND +${IS_DEBT} AND NOT ${DOCUMENT_VOID}
       AND NOT EXISTS (SELECT 1 FROM party_open_item left_open
         WHERE left_open.movement_id = doc.movement_id)`;
-  const isUnpaid =
-    states.length === UNPAID.length &&
-    UNPAID.every((state) => states.includes(state));
+  const isUnpaid = isEveryUnpaid(states);
   const isLate = isOnly(states, "overdue");
   if (isLate || isUnpaid)
     return `${IS_DEBT} AND doc.movement_id IN (SELECT id FROM (${DUE_LINE_SQL})${
@@ -352,20 +348,19 @@ const inStates = (states: readonly string[], today: string): string => {
     })`;
   return `${stateSql(today)} IN (${quoted(DOCUMENT_STATES.map(({ value }) => value).filter((state) => states.includes(state)))})`;
 };
+/** Past so many open debts the unpaid documents are looked for from the newest day on. */
+const MANY_OPEN = 20_000;
 /**
- * How many documents are paid: the debts written, less the cancelled ones and those still open.
- * Asking each document instead takes seconds in a large book.
+ * The unpaid (or overdue) documents, asked of each document: the first page and a count that stops
+ * are soon found in a book with many open debts, where gathering all of them is the slow part.
  */
-const PAID_COUNT = `SELECT
-  (SELECT COUNT(*) FROM commercialdocument_document doc INDEXED BY bookkeeping_document_list_idx
-    WHERE doc.deleted_at IS NULL AND doc.finalized_at IS NOT NULL AND ${IS_DEBT})
-  - (SELECT COUNT(*) FROM commercialdocument_document doc
-    WHERE doc.deleted_at IS NULL AND doc.finalized_at IS NOT NULL AND ${IS_DEBT}
-      AND doc.id IN (SELECT document_id FROM commercialdocument_event
-        WHERE kind IN ('cancelled', 'rejected')))
-  - (SELECT COUNT(*) FROM party_open_item o CROSS JOIN commercialdocument_document doc
-    WHERE doc.movement_id = o.movement_id AND doc.deleted_at IS NULL
-      AND ${IS_DEBT} AND NOT ${DOCUMENT_VOID}) AS paid`;
+const isOpenDebt = (isLate: boolean, today: string): string => `${IS_DEBT}
+  AND EXISTS (SELECT 1 FROM party_open_item o
+    CROSS JOIN party_movement m ON m.id = o.movement_id
+    LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
+    WHERE o.movement_id = doc.movement_id AND ${FALLS_DUE}${
+      isLate ? ` AND ${DUE_DAY} < '${today}'` : ""
+    })`;
 const SORTS: Readonly<Record<string, string>> = {
   number: "doc.number",
   payable: "doc.payable_amount",
@@ -483,33 +478,49 @@ const billingModule = (
     party.accounts.get(id as AccountId) ??
     refuse("NOT_FOUND", "Cari bulunamadı.", { field: "accountId" });
 
+  /** Whether the open debts (those past their day) are more than are worth gathering. */
+  const hasManyOpen = (isLate: boolean, today: string): boolean =>
+    (
+      read.one(
+        `SELECT COUNT(*) AS open FROM (SELECT 1 FROM party_open_item o
+          ${isLate ? `WHERE o.due_date < '${today}'` : ""} LIMIT ${String(MANY_OPEN + 1)})`
+      ) as { open: number }
+    ).open > MANY_OPEN;
+
   // --- Belge ------------------------------------------------------------------------------
   const service: RecordService = {
-    list: ({ filters, limit, offset, search, sort }) => {
+    list: ({ countLimit, filters, limit, offset, search, sort }) => {
       const today = clock.today();
       const states = (filters["state"] ?? []) as readonly string[];
       const way = sort.direction === "desc" ? "DESC" : "ASC";
       const column = SORTS[sort.field];
       const lacksNumber = filters["no-e-document"] === true;
-      const isPaidTab =
-        states.length > 0 &&
-        isOnly(states, "paid") &&
-        search.trim() === "" &&
-        Object.keys(filters).every(
-          (key) => key === "state" || isBlank(filters[key])
-        );
-      const isNarrow = states.length > 0 && states.every(isUnpaidState);
+      const found = documentSearchFilter(read, search);
+      const isLate = isOnly(states, "overdue");
+      const isUnpaidOnly = states.length > 0 && states.every(isUnpaidState);
+      const isByAccount = filters["account"] !== undefined;
+      const isAskedEach =
+        isUnpaidOnly &&
+        (isLate || isEveryUnpaid(states)) &&
+        found === null &&
+        column === undefined &&
+        !isByAccount &&
+        hasManyOpen(isLate, today);
+      // A list that reads every document reads them in the index that holds what it asks.
+      const isWhole =
+        !isByAccount && (isAskedEach || found?.isNarrow === false);
       return readFound(data.db, {
         select: "doc.id",
-        // A search looks at every document: in the index that holds what it reads.
-        from:
-          search.trim() === "" || filters["account"] !== undefined
-            ? DOCUMENT_FROM
-            : SEARCHED_FROM,
+        from: isWhole ? LISTED_FROM : DOCUMENT_FROM,
         where: allOf([
           { sql: "doc.deleted_at IS NULL", params: [] },
-          { sql: inStates(states, today), params: [] },
-          searchClause("doc.search", search),
+          {
+            sql: isAskedEach
+              ? isOpenDebt(isLate, today)
+              : inStates(states, today),
+            params: [],
+          },
+          found ?? { sql: "", params: [] },
           inClause("doc.type", filters["type"]),
           inClause("doc.account_id", filters["account"]),
           rangeClause("doc.date", filters["date"] ?? {}),
@@ -521,11 +532,8 @@ const billingModule = (
             : `${column} ${way}, doc.date DESC, doc.id`,
         offset,
         limit,
-        total: isPaidTab
-          ? () => (read.one(PAID_COUNT) as { paid: number }).paid
-          : isNarrow
-            ? "once"
-            : undefined,
+        total: isUnpaidOnly && !isAskedEach ? "once" : undefined,
+        ...(countLimit === undefined ? {} : { countLimit }),
         rows: (ids, marks) =>
           read.all(
             `SELECT ${documentSelect(today)} FROM ${DOCUMENT_FROM} WHERE doc.id IN (${marks})`,
@@ -601,19 +609,24 @@ const billingModule = (
   );
   registry.sources.push({
     module: "billing",
-    find: (search, limit) =>
-      read
+    find: (search, limit) => {
+      // A word of a name is the cari's own hit; a number has a digit in it.
+      const found = /\d/u.test(search)
+        ? documentSearchFilter(read, search)
+        : null;
+      if (found === null) return [];
+      return read
         .all<{ id: string; number: string; type: string; party: string }>(
           `SELECT doc.id, ${NUMBER} AS number, doc.type, COALESCE(doc.party_name, '') AS party
-            FROM commercialdocument_document doc INDEXED BY bookkeeping_document_list_idx
-            WHERE doc.deleted_at IS NULL
-              AND (doc.search LIKE ? OR doc.edocument_number LIKE ?) AND doc.finalized_at IS NOT NULL
+            FROM commercialdocument_document doc${
+              found.isNarrow ? "" : " INDEXED BY bookkeeping_document_list_idx"
+            }
+            WHERE doc.deleted_at IS NULL AND doc.finalized_at IS NOT NULL AND ${found.sql}
               AND (doc.number LIKE ? OR doc.external_ref LIKE ? OR doc.edocument_number LIKE ?)
             ORDER BY doc.date DESC LIMIT ?`,
-          `%${searchText(search)}%`,
-          ...Array.from({ length: 4 }, () => `%${search.trim()}%`),
-          // A word of a name is the cari's own hit; a number has a digit in it.
-          /\d/u.test(search) ? limit : 0
+          ...found.params,
+          ...Array.from({ length: 3 }, () => `%${search.trim()}%`),
+          limit
         )
         .map(({ id, number, party: name, type }) =>
           hit(
@@ -622,7 +635,8 @@ const billingModule = (
             number,
             [TYPE_LABELS.get(type), name].filter(Boolean).join(" · ")
           )
-        ),
+        );
+    },
   });
 
   /** The day a document of the account falls due by the account's own rule. */

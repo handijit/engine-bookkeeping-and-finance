@@ -8,6 +8,7 @@ import type {
   RecurringTaskId,
   RecurringTaskInput,
 } from "@handijitcom/domain-billing-schedule";
+import { documentSearchFilter } from "@handijitcom/domain-commercial-document/sqlite";
 import type { AccountId, MovementId } from "@handijitcom/domain-party";
 import { computeDueDate } from "@handijitcom/domain-party";
 import { vatRateOn } from "@handijitcom/domain-tax";
@@ -178,17 +179,29 @@ const schedulesModule = (
         params: [],
       },
     ]);
-  /** A word of the search in a line's own text, in its cari's or in its document's. */
-  const matchesWord = (word: string) => ({
-    sql: `(' ' || own) LIKE ?
+  /**
+   * A word of the search in a line's own text, in its cari's or, when it has a digit in it, in its
+   * document's: a name is the cari's own.
+   */
+  const matchesWord = (word: string) => {
+    const like = `% ${word}%`;
+    const inOwn = `(' ' || own) LIKE ?
       OR account IN (SELECT a.id FROM party_account a JOIN party_contact c ON c.id = a.contact_id
-        WHERE (' ' || c.search) LIKE ?)
-      OR id IN (SELECT o.movement_id FROM party_open_item o
-        CROSS JOIN commercialdocument_document doc
-          INDEXED BY bookkeeping_document_movement_idx ON doc.movement_id = o.movement_id
-        WHERE doc.deleted_at IS NULL AND (' ' || doc.search) LIKE ?)`,
-    params: Array.from({ length: 3 }, () => `% ${word}%`),
-  });
+        WHERE (' ' || c.search) LIKE ?)`;
+    const found = /\d/u.test(word) ? documentSearchFilter(read, word) : null;
+    if (found === null) return { sql: inOwn, params: [like, like] };
+    const documents = found.isNarrow
+      ? `SELECT doc.movement_id FROM commercialdocument_document doc
+          WHERE doc.deleted_at IS NULL AND doc.movement_id IS NOT NULL AND ${found.sql}`
+      : `SELECT o.movement_id FROM party_open_item o
+          CROSS JOIN commercialdocument_document doc
+            INDEXED BY bookkeeping_document_movement_idx ON doc.movement_id = o.movement_id
+          WHERE doc.deleted_at IS NULL AND ${found.sql}`;
+    return {
+      sql: `${inOwn} OR id IN (${documents})`,
+      params: [like, like, ...found.params],
+    };
+  };
   const readOnly = (): never =>
     refuse("WRONG_STATUS", "Vade kaynağından gelir; belgesinden değiştirin.");
   const dues: RecordService = {

@@ -5,6 +5,7 @@
 import { performance } from "node:perf_hooks";
 
 import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
+import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import { expect, it } from "vitest";
 
 import { openBooks } from "../support/books";
@@ -209,24 +210,37 @@ it.runIf(process.env["VOLUME"] === "1")(
     const limits: readonly [string, number, string, object][] = [
       ["general search", 150, "shell.search", { text: "çınar kafe" }],
       ["search by phone", 150, "shell.search", { text: "05330012345" }],
-      ["list", 300, "party.account:list", { limit: 100 }],
+      [
+        "list",
+        300,
+        "party.account:list",
+        { limit: 100, countLimit: LIST_COUNT_LIMIT },
+      ],
       [
         "list, searched",
         300,
         "party.account:list",
-        { search: "bereket", limit: 100 },
+        { search: "bereket", limit: 100, countLimit: LIST_COUNT_LIMIT },
       ],
       [
         "list by balance",
         300,
         "party.account:list",
-        { sort: { field: "balance", direction: "desc" }, limit: 100 },
+        {
+          sort: { field: "balance", direction: "desc" },
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        },
       ],
       [
         "overdue list",
         1_000,
         "party.account:list",
-        { filters: { overdue: true }, limit: 100 },
+        {
+          filters: { overdue: true },
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        },
       ],
       ["card", 300, "party.account.state", { account: busiest }],
       [
@@ -235,12 +249,17 @@ it.runIf(process.env["VOLUME"] === "1")(
         "party.account.statement",
         { account: busiest, from: "2026-01-01", to: "2026-12-31" },
       ],
-      ["dues", 300, "schedules.due:list", { limit: 100 }],
+      [
+        "dues",
+        300,
+        "schedules.due:list",
+        { limit: 100, countLimit: LIST_COUNT_LIMIT },
+      ],
       [
         "dues, searched",
         300,
         "schedules.due:list",
-        { search: "bereket", limit: 100 },
+        { search: "bereket", limit: 100, countLimit: LIST_COUNT_LIMIT },
       ],
       [
         "dues of a month",
@@ -248,36 +267,57 @@ it.runIf(process.env["VOLUME"] === "1")(
         "schedules.due.days",
         { from: "2026-12-01", to: "2026-12-31" },
       ],
-      ["documents", 300, "billing.document:list", { limit: 100 }],
+      [
+        "documents",
+        300,
+        "billing.document:list",
+        { limit: 100, countLimit: LIST_COUNT_LIMIT },
+      ],
       [
         "documents, searched",
         300,
         "billing.document:list",
-        { search: "bereket", limit: 100 },
+        { search: "bereket", limit: 100, countLimit: LIST_COUNT_LIMIT },
       ],
       [
         "unpaid documents",
         300,
         "billing.document:list",
-        { filters: { state: ["open", "partial", "overdue"] }, limit: 100 },
+        {
+          filters: { state: ["open", "partial", "overdue"] },
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        },
       ],
       [
         "paid documents",
         1_000,
         "billing.document:list",
-        { filters: { state: ["paid"] }, limit: 100 },
+        {
+          filters: { state: ["paid"] },
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        },
       ],
       [
         "overdue documents",
         300,
         "billing.document:list",
-        { filters: { state: ["overdue"] }, limit: 100 },
+        {
+          filters: { state: ["overdue"] },
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        },
       ],
       [
         "money",
         300,
         "treasury.movement:list",
-        { filters: { account: [bank.id] }, limit: 100 },
+        {
+          filters: { account: [bank.id] },
+          limit: 100,
+          countLimit: LIST_COUNT_LIMIT,
+        },
       ],
       [
         "VAT report",

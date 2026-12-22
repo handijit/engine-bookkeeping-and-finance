@@ -85,10 +85,10 @@ const hit = (
 
 type Found = Parameters<typeof readPage>[1] & {
   /**
-   * How the rows are counted: by the list's own question (left out), by one that answers sooner,
-   * or `"once"`, together with the page, for a list whose finding is the slow part.
+   * How the rows are counted: by the list's own question, no further than its `countLimit` (left
+   * out), or `"once"`, together with the page, for a list whose finding is the slow part.
    */
-  readonly total?: (() => number) | "once" | undefined;
+  readonly total?: "once" | undefined;
   /** Reads the rows of these ids whole, in any order (`marks`: their question marks). */
   readonly rows: (
     ids: readonly string[],
@@ -99,6 +99,8 @@ type Found = Parameters<typeof readPage>[1] & {
 type Page = {
   readonly rows: readonly { id: string }[];
   readonly total: number;
+  /** The count stopped at the list's `countLimit`: there are more. */
+  readonly isTotalCapped?: true;
 };
 
 const pageOf = (
@@ -108,14 +110,12 @@ const pageOf = (
 ): Page => {
   if (total === undefined) return readPage<{ id: string }>(db, query);
   const { from, limit, offset, orderBy, select, where } = query;
-  const isOnce = total === "once";
   const rows = db
     .prepare(
-      `SELECT ${select}${isOnce ? ", COUNT(*) OVER () AS found" : ""} FROM ${from}
+      `SELECT ${select}, COUNT(*) OVER () AS found FROM ${from}
         WHERE ${where.sql === "" ? "1" : where.sql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
     )
     .all(...where.params, limit, offset) as { id: string; found: number }[];
-  if (!isOnce) return { rows, total: total() };
   const [first] = rows;
   // A page past the end has no row to carry the count.
   return first === undefined && offset > 0
@@ -130,7 +130,7 @@ const pageOf = (
 const readFound = (
   db: SqlConnection,
   { rows, total, ...query }: Found
-): { readonly rows: RecordServiceRow[]; readonly total: number } => {
+): Omit<Page, "rows"> & { readonly rows: RecordServiceRow[] } => {
   const page = pageOf(db, query, total);
   const ids = page.rows.map(({ id: found }) => found);
   const whole = new Map(
@@ -139,6 +139,7 @@ const readFound = (
   return {
     rows: ids.map((found) => whole.get(found) as RecordServiceRow),
     total: page.total,
+    ...(page.isTotalCapped === true ? { isTotalCapped: true } : {}),
   };
 };
 

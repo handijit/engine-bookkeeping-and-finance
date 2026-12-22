@@ -212,18 +212,24 @@ type BookkeepingTableName = "setting" | keyof typeof TABLES;
 
 /**
  * What the engine's own lists read of the packages' tables, each from an index alone: the search
- * and the count of the documents, the documents of the open debts, a till's standing movements and
- * the lines a tax report adds up. A book of 500,000 documents answers by them.
+ * and the count of the documents, the documents of the open debts, what a sales report reads of the
+ * documents and of their lines, a month's cari movements and a till's standing movements. A book of
+ * 500,000 documents answers by them.
  */
 const LIST_INDEXES_SQL = `
 CREATE INDEX bookkeeping_document_list_idx ON commercialdocument_document
-  (date, number, id, type, search, edocument_number, finalized_at, deleted_at) WHERE deleted_at IS NULL;
+  (date, number, id, type, search, edocument_number, external_ref, movement_id, finalized_at, deleted_at)
+  WHERE deleted_at IS NULL;
 CREATE INDEX bookkeeping_document_movement_idx ON commercialdocument_document
-  (movement_id, type, date, number, id, search) WHERE deleted_at IS NULL AND movement_id IS NOT NULL;
+  (movement_id, type, date, number, id, search, edocument_number, external_ref)
+  WHERE deleted_at IS NULL AND movement_id IS NOT NULL;
+CREATE INDEX bookkeeping_document_trade_idx ON commercialdocument_document
+  (type, date, id, rate, finalized_at) WHERE deleted_at IS NULL;
+CREATE INDEX bookkeeping_movement_day_idx ON party_movement (date, source_type, source_id);
 CREATE INDEX bookkeeping_money_list_idx ON treasury_movement
   (account_id, date, created_at, id, kind) WHERE reversed_by IS NULL AND reversal_of IS NULL;
 CREATE INDEX bookkeeping_line_tax_idx ON commercialdocument_line
-  (document_id, vat_rate, withholding_code, base_amount, vat_amount, withholding_amount, id)
+  (document_id, vat_rate, withholding_code, base_amount, vat_amount, withholding_amount, quantity, id)
   WHERE deleted_at IS NULL;`;
 
 /**

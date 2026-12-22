@@ -4,10 +4,12 @@ import {
   DUE_LINE_SQL,
   DUE_SQL,
 } from "@handijitcom/engine-bookkeeping-and-finance";
+import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
 import { expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
 import { openBooks } from "../support/books";
+import { addDocumentCopies, addOldDebts } from "../support/copies";
 
 const STATES = [
   ["draft"],
@@ -23,7 +25,16 @@ const STATES = [
 type Page = { rows: { id: string; state: string }[]; total: number };
 
 const openSample = () => {
-  const books = openBooks({ sector: { sample: SAMPLE } });
+  const worlds: BookkeepingWorld[] = [];
+  const books = openBooks({
+    sector: {
+      sample: SAMPLE,
+      operations: (world) => {
+        worlds.push(world);
+        return {};
+      },
+    },
+  });
   books.call("sample.load");
   const documents = (query: object): Page =>
     books.call<Page>("billing.document:list", { limit: 500, ...query });
@@ -50,7 +61,9 @@ const openSample = () => {
       method: "cash",
       place: till,
     });
-  return { books, documents, third };
+  const [world] = worlds;
+  if (world === undefined) throw new Error("the books did not open");
+  return { books, db: world.data.db, documents, third };
 };
 
 it("finds and counts the documents of a state as each document's own state says", () => {
@@ -76,10 +89,84 @@ it("finds and counts the documents of a state as each document's own state says"
   }
   const paid = rows.filter(({ state }) => state === "paid");
   expect(paid.length).toBeGreaterThan(0);
-  // With another filter beside it the paid ones are asked for one by one.
+});
+
+/** A count that stops says how far it went, on every list that is searched or filtered. */
+it("counts a long list no further than the screen asks", () => {
+  const { books, documents } = openSample();
+  const asked = { filters: { state: ["paid", "overdue"] } };
+  const { rows, total } = documents(asked);
+  expect(total).toBeGreaterThan(2);
+  expect(documents({ ...asked, limit: 1, countLimit: 2 })).toMatchObject({
+    rows: [{ id: rows[0]?.id }],
+    total: 2,
+    isTotalCapped: true,
+  });
+  const [till] = books.list("treasury.account");
   expect(
-    documents({ filters: { state: ["paid"], type: ["sales_invoice"] } }).total
-  ).toBeLessThanOrEqual(paid.length);
+    books.call("treasury.movement:list", {
+      filters: { account: [till?.id] },
+      limit: 1,
+      countLimit: 1,
+    })
+  ).toMatchObject({ total: 1, isTotalCapped: true });
+});
+
+it("finds the unpaid documents of a book with many open debts as of a small one", () => {
+  const { db, documents } = openSample();
+  const states = [["overdue"], ["open", "partial", "overdue"]];
+  const page = (state: string[]) => documents({ filters: { state } });
+  const before = states.map(page);
+  addOldDebts(db);
+  expect(states.map(page)).toEqual(before);
+  expect(before[0]?.total).toBeGreaterThan(0);
+});
+
+it("finds a document by its number, its running number and its cari", () => {
+  const { books, documents } = openSample();
+  const [invoice] = documents({}).rows.filter(
+    (row) =>
+      (row as unknown as { document_type: string }).document_type ===
+        "sales_invoice" && row.state !== "draft"
+  ) as unknown as { id: string; number: string; party_name: string }[];
+  const { id = "", number = "", party_name = "" } = invoice ?? {};
+  const running = number.slice(7).replace(/^0+/u, "");
+  const ids = (page: Page): string[] => page.rows.map((row) => row.id);
+  for (const search of [number, running, party_name])
+    expect(ids(documents({ search }))).toContain(id);
+  const hits = (text: string): string[] =>
+    books
+      .call<{ kind: string; id: string }[]>("shell.search", { text })
+      .filter(({ kind }) => kind === "document")
+      .map((hit) => hit.id);
+  expect(hits(number)).toContain(id);
+  expect(hits(running)).toContain(id);
+  expect(hits(party_name)).toEqual([]);
+});
+
+it("finds what more documents carry than the index is asked for", () => {
+  const { books, db, documents } = openSample();
+  const dues = (search: string): string[] =>
+    books.list("schedules.due", { search }).map((due) => due.id);
+  const number = String(
+    books
+      .list("schedules.due", { limit: 200 })
+      .find(
+        ({ kind, direction }) =>
+          kind === "invoice" && direction === "receivable"
+      )?.["reference"]
+  );
+  const [invoice] = documents({ search: number }).rows;
+  const before = dues(number);
+  expect(before).toHaveLength(1);
+  addDocumentCopies(db, invoice?.id ?? "");
+  expect(documents({ search: number }).total).toBe(5002);
+  expect(dues(number)).toEqual(before);
+  // The search of the whole program names only the document whose own number it is.
+  const hits = books
+    .call<{ kind: string; id: string }[]>("shell.search", { text: number })
+    .filter(({ kind }) => kind === "document");
+  expect(hits.map(({ id }) => id)).toEqual([invoice?.id]);
 });
 
 it("reads the same dues over the few columns as over the whole lines", () => {

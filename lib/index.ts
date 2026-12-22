@@ -21,7 +21,7 @@ export {
 } from "./shared/cheque-form";
 export type { ChequeForm, ChequePart } from "./shared/cheque-form";
 export { DISPATCH_INVOICED, DOCUMENT_VOID } from "./shared/document-sql";
-export { DUE_DAY, DUE_LINE_SQL, DUE_SQL } from "./shared/due-sql";
+export { DUE_DAY, DUE_LINE_SQL, DUE_SQL, FALLS_DUE } from "./shared/due-sql";
 export {
   FIRST_FORM,
   FORM_PAPERS,
