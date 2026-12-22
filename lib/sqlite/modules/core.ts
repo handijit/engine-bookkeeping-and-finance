@@ -4,8 +4,11 @@ import {
   settingsOps,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { ITEM_LABEL_SIZES } from "@handijitcom/domain-stock";
+import { SETTING } from "@handijitcom/engine-bookkeeping-and-finance";
 import { z } from "zod";
 
+import { IN, refuse } from "../kit";
 import type { BookkeepingWorld } from "../world";
 
 /** A message text of Ayarlar › Mesaj metinleri: never empty. */
@@ -15,9 +18,24 @@ const messageText = z
   .min(1, "Mesaj metni boş kalmaz.")
   .max(4000);
 
+const LIMITS_MESSAGE = "Gün sınırları küçükten büyüğe, en çok beş tane.";
+
+const RULES: Readonly<Record<string, z.ZodType>> = {
+  [SETTING.agingLimits]: z
+    .array(z.number().int().min(1).max(3_650))
+    .min(1, LIMITS_MESSAGE)
+    .max(5, LIMITS_MESSAGE)
+    .refine(
+      (limits) =>
+        limits.every((limit, at) => at === 0 || limit > Number(limits[at - 1])),
+      LIMITS_MESSAGE
+    ),
+  [SETTING.labelSize]: z.enum(ITEM_LABEL_SIZES),
+};
+
 /** The rule of a setting's value, by its key; a setting without one keeps any JSON value. */
 const schemaOf = (key: string): z.ZodType | undefined =>
-  key.startsWith("messaging.text.") ? messageText : undefined;
+  key.startsWith("messaging.text.") ? messageText : RULES[key];
 
 const outputItem = z.object({
   output: z.string(),
@@ -32,6 +50,7 @@ const coreModule = ({
   outputs,
   program,
   settings,
+  undo,
 }: BookkeepingWorld): OperationTable => ({
   ...settingsOps(operations, {
     settings,
@@ -39,6 +58,23 @@ const coreModule = ({
     terms: program.terms,
   }),
   ...operationTable(operations, "core", {
+    "core.undo.peek": operation({
+      input: IN.noInput,
+      run: () => {
+        const step = undo.peek();
+        return step === null ? null : { label: step.label };
+      },
+    }),
+    "core.undo": operation({
+      input: IN.noInput,
+      write: true,
+      run: () => {
+        const step = undo.undo();
+        return step === null
+          ? refuse("NOT_FOUND", "Geri alınacak bir işlem yok.")
+          : { label: step.label };
+      },
+    }),
     "outputs.render": operation({ input: outputItem, run: outputs.render }),
     "outputs.merge": operation({
       input: z.object({ items: z.array(outputItem).min(1) }),

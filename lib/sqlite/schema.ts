@@ -25,14 +25,10 @@ const required = (longest = 200): Column => ({
   sql: `TEXT NOT NULL CHECK (length($) BETWEEN 1 AND ${longest})`,
   spec: { type: "text" },
 });
-const optionalText = (check?: string): Column => ({
-  sql: `TEXT${check === undefined ? "" : ` CHECK (${check})`}`,
+const optionalText = (check: string): Column => ({
+  sql: `TEXT CHECK (${check})`,
   spec: { type: "text", nullable: true },
 });
-const optionalInstant: Column = {
-  sql: "TEXT",
-  spec: { type: "instant", nullable: true },
-};
 const day: Column = {
   sql: "TEXT NOT NULL CHECK (length($) = 10)",
   spec: { type: "date" },
@@ -137,7 +133,6 @@ const TABLES = {
         spec: { type: "integer", nullable: true },
       },
       total_base: optionalMoney(),
-      printed_at: optionalInstant,
       response: choice(["pending", "agreed", "disagreed"], "pending"),
       // What the other side says it is: a credit balance is below zero.
       response_amount: {
@@ -146,7 +141,6 @@ const TABLES = {
       },
       response_on: optionalDay,
       response_note: text,
-      attachment_hash: optionalText(),
     },
     index: [["account_id", "as_of"]],
     checks: [

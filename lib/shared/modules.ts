@@ -4,6 +4,11 @@
  */
 const MODULE_LIST = [
   "core",
+  "settings",
+  "reminders",
+  "attachments",
+  "party",
+  "catalog",
   "shell",
   "sample",
   "transfer",
@@ -14,6 +19,11 @@ type BookkeepingModule = (typeof MODULE_LIST)[number];
 
 /** The module a module needs: a program that has the first must have the second. */
 const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
+  settings: "core",
+  reminders: "core",
+  attachments: "core",
+  party: "reminders",
+  catalog: "core",
   dashboard: "core",
 });
 

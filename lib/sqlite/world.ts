@@ -1,11 +1,60 @@
-import type { DataContext } from "@handijitcom/data/sqlite";
+import {
+  createAccessStore,
+  createPeriodLockGuard,
+} from "@handijitcom/access/sqlite";
+import type { AccessStore } from "@handijitcom/access/sqlite";
+import { definePermissions } from "@handijitcom/access";
+import { createSequences, createStore } from "@handijitcom/data/sqlite";
+import type { DataContext, Sequences, Store } from "@handijitcom/data/sqlite";
 import type { Outputs } from "@handijitcom/doc-template/sqlite";
 import {
   createDocTemplateStore,
   createOutputs,
 } from "@handijitcom/doc-template/sqlite";
+import { createAttachmentStore } from "@handijitcom/domain-attachment/sqlite";
+import type { AttachmentStore } from "@handijitcom/domain-attachment/sqlite";
+import type { BillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
+import { createBillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
+import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import { createCommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
+import type { CommercialDocumentService } from "@handijitcom/domain-commercial-document/sqlite";
+import type { StatementSource } from "@handijitcom/domain-party";
+import {
+  contactRecordService,
+  createPartyStore,
+} from "@handijitcom/domain-party/sqlite";
+import type {
+  ContactRecordService,
+  PartyStore,
+} from "@handijitcom/domain-party/sqlite";
+import type { ProductService } from "@handijitcom/domain-product/sqlite";
+import { createProductService } from "@handijitcom/domain-product/sqlite";
+import { createTaskService } from "@handijitcom/domain-reminder";
+import type { TaskService } from "@handijitcom/domain-reminder";
+import {
+  createFollowupService,
+  createSqliteReminderStore,
+} from "@handijitcom/domain-reminder/sqlite";
+import type { WarehouseId } from "@handijitcom/domain-stock";
+import {
+  createStockService,
+  stockItem,
+} from "@handijitcom/domain-stock/sqlite";
+import type { StockItem, StockService } from "@handijitcom/domain-stock/sqlite";
+import { TREASURY_RECORD_TYPES } from "@handijitcom/domain-treasury";
+import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
+import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
+import { createMatchingService } from "@handijitcom/matching/sqlite";
+import type { MatchingService } from "@handijitcom/matching";
+import type { Rate6 } from "@handijitcom/decimal";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
-import { SETTING_DEFAULTS } from "@handijitcom/engine-bookkeeping-and-finance";
+import {
+  ACCOUNT_CURRENCIES,
+  SETTING,
+  SETTING_DEFAULTS,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import { serviceRecordOps } from "@handijitcom/engine-kit";
+import type { RecordDefinition, RecordService } from "@handijitcom/engine-kit";
 import {
   companyLetterhead,
   createCompanyClock,
@@ -14,11 +63,25 @@ import {
 import type {
   CompanyClock,
   EngineWorld,
+  OperationTable,
   OperationWorld,
+  SearchSource,
   SettingStore,
 } from "@handijitcom/engine-kit/sqlite";
 
-import { SETTING_TABLE } from "./schema";
+import { createReader } from "./kit";
+import type { Reader } from "./kit";
+import { BOOKKEEPING_TABLE, SETTING_TABLE } from "./schema";
+import type { BookkeepingTableName } from "./schema";
+
+/** A stored row as a module reads it. */
+type StoredRow = Readonly<Record<string, unknown>> & {
+  readonly id: string;
+  readonly version: number;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly deleted_at: string | null;
+};
 
 /** What a world is made with. */
 type WorldOptions = {
@@ -27,49 +90,267 @@ type WorldOptions = {
   readonly stylesheet: string;
 };
 
+/** What the modules tell each other, by name; a module that is off is simply not there. */
+type Registry = {
+  /** How a movement's source is named in the statement, by its type. */
+  readonly statementSources: Map<string, StatementSource>;
+  /** Told, inside the write's transaction, of an account whose open debts changed. */
+  readonly dueListeners: ((account: string) => void)[];
+  /** What Ctrl+K finds. */
+  readonly sources: SearchSource[];
+  /** The record services other records name (a reference's text in an export). */
+  readonly services: Map<string, RecordService>;
+};
+
 /** One open file's services (`createWorld`). */
 type BookkeepingWorld = EngineWorld & {
   readonly program: BookkeepingProgramDefinition;
+  readonly stylesheet: string;
+  /** The context of every write: a day in a locked period is refused before it is written. */
   readonly data: DataContext;
   readonly operations: OperationWorld;
   readonly clock: CompanyClock;
   readonly settings: SettingStore;
   readonly outputs: Outputs;
+  readonly read: Reader;
+  readonly registry: Registry;
+  readonly sequences: Sequences;
+  readonly periods: AccessStore["periods"];
+  readonly party: PartyStore;
+  readonly contacts: ContactRecordService;
+  readonly product: ProductService;
+  readonly stock: StockService;
+  readonly item: StockItem;
+  readonly documents: CommercialDocumentService;
+  readonly treasury: TreasuryService;
+  readonly matching: MatchingService;
+  readonly billingSchedule: BillingScheduleService;
+  readonly tasks: TaskService;
+  readonly attachments: AttachmentStore;
+  /** The store of one of the engine's own tables. */
+  readonly store: <R extends StoredRow = StoredRow>(
+    table: BookkeepingTableName
+  ) => Store<R>;
+  /** The operations of a record a service keeps. */
+  readonly record: (
+    definition: RecordDefinition<never>,
+    service: RecordService
+  ) => OperationTable;
+  /** The company's main warehouse, made at the first start. */
+  readonly warehouse: () => WarehouseId;
+  /** The aging columns' upper day limits. */
+  readonly agingLimits: () => readonly number[];
 };
+
+/** The one open promise task a cari has. */
+const PROMISE_TASK = "party.promise";
+/** What a task or an attachment of a cari points at. */
+const ACCOUNT_TARGET = "party.account";
+
+/** What is settled against a statement's lines: the live money movements that name one. */
+const SETTLED_LINES = `SELECT statement_line_id AS line_id, amount FROM treasury_movement
+  WHERE statement_line_id IS NOT NULL AND deleted_at IS NULL
+    AND reversed_by IS NULL AND reversal_of IS NULL`;
+
+/** The day columns a locked period closes, by table. */
+const LOCKED_TABLES = {
+  party_movement: "date",
+  stock_movement: "date",
+  treasury_movement: ["date", "value_date"],
+  commercialdocument_document: "date",
+} as const;
+
+const TASK_KINDS = [{ id: PROMISE_TASK, singleOpen: true }];
 
 /**
  * One open file's services, made once and handed to every module: engine-kit's world, the
- * company's clock, the settings and the outputs. A module adds the domain services it owns.
+ * company's clock, the settings, the outputs and the domain services the modules share.
  */
 const createWorld = (
   engine: EngineWorld,
   { program, stylesheet }: WorldOptions
 ): BookkeepingWorld => {
-  const { context, undo } = engine;
-  const { data, transaction } = context;
+  const { context, serviceImports, undo } = engine;
+  const { transaction } = context;
+  const data: DataContext = {
+    ...context.data,
+    beforeWrite: createPeriodLockGuard(context.db, { tables: LOCKED_TABLES }),
+  };
   const operations: OperationWorld = {
     isModuleOn: program.isModuleOn,
     track: undo.track,
     transaction,
   };
+  const clock = createCompanyClock(data);
+  const read = createReader(context.db);
+  const registry: Registry = {
+    statementSources: new Map(),
+    dueListeners: [],
+    sources: [],
+    services: new Map(),
+  };
+  const settings = createSettingStore(data, {
+    table: SETTING_TABLE,
+    defaults: SETTING_DEFAULTS,
+  });
+  const store = <R extends StoredRow = StoredRow>(
+    table: BookkeepingTableName
+  ): Store<R> => createStore<R>(data, BOOKKEEPING_TABLE[table]);
+
+  const followups = createFollowupService({
+    context: data,
+    triggers: [],
+    taskKinds: TASK_KINDS,
+  });
+  const letters = store("reconciliation_letter");
+  const moveLetters = (from: string, to: string): void => {
+    for (const letter of letters.list({
+      where: "account_id = ?",
+      params: [from],
+    }))
+      letters.update(letter.id, letter.version, { account_id: to });
+  };
+  const attachments = createAttachmentStore(data);
+  /** What names a card by its type and id, in every module that keeps such a name. */
+  const moveSubject = (type: string, from: string, to: string): void => {
+    attachments.moveSubject(type, from, to);
+    followups.moveSubject(type, from, to);
+    product.moveSubject(type, from, to);
+    matching.moveSubject(type, from, to);
+  };
+  const moveDue = (column: string, from: string, to: string): void => {
+    context.db
+      .prepare(
+        `UPDATE bookkeeping_due_item SET ${column} = ? WHERE ${column} = ?`
+      )
+      .run(to, from);
+  };
+  // Every bond of a card goes with it when a duplicate is merged. The services below are made
+  // over the party's ledger, so the hooks read them when they run.
+  const party = createPartyStore(data, {
+    onContactMerge: (from, to) => {
+      moveSubject("party.contact", from, to);
+      moveDue("contact_id", from, to);
+    },
+    onAccountMerge: (from, to) => {
+      documents.movePartyAccount(from, to);
+      treasury.movePartyAccount(from as never, to as never);
+      billingSchedule.movePartyAccount(from as never, to as never);
+      moveSubject(ACCOUNT_TARGET, from, to);
+      moveLetters(from, to);
+      moveDue("account_id", from, to);
+    },
+  });
+  // "Devir kuru" of the save that is running: an opening in a foreign currency is valued by it.
+  const opening: { rate: Rate6 | null } = { rate: null };
+  const cards = contactRecordService(party, {
+    context: data,
+    today: clock.today,
+    keyedBy: "account",
+    accounts: "all",
+    currencies: ACCOUNT_CURRENCIES,
+    kinds: {
+      customer: { kind: "customer" },
+      supplier: { kind: "supplier" },
+      both: { kind: "both" },
+      employee: { kind: "employee" },
+    },
+    dueBy: "terms",
+    rateOf: () => opening.rate,
+  });
+  const contacts: ContactRecordService = {
+    ...cards,
+    save: ({ values, ...save }, previous) => {
+      const { opening_rate: rate = null, ...card } = values;
+      opening.rate = rate as Rate6 | null;
+      return cards.save({ ...save, values: card }, previous);
+    },
+  };
+  const matching = createMatchingService(data, {
+    accountType: TREASURY_RECORD_TYPES.account,
+    partyType: ACCOUNT_TARGET,
+    categoryType: TREASURY_RECORD_TYPES.category,
+    settledSql: SETTLED_LINES,
+  });
+  const treasury = createTreasuryService(data, { ledger: party.ledger });
+  const billingSchedule = createBillingScheduleService(data, {
+    ledger: party.ledger as never,
+  });
+  const documents = createCommercialDocumentService(data, {
+    ledger: party.ledger,
+    // A sale's invoice is posted by what issues it, never by the document itself.
+    unpostedTypes: [...SALES_INVOICE_TYPES, "proforma"],
+  });
+
+  const stock = createStockService(data, { negativeStock: () => "allow" });
+  const product = createProductService(data, {
+    onEvent: stock.onProductEvent,
+  });
+  const warehouse = (): WarehouseId =>
+    read.one<{ id: WarehouseId }>(
+      `SELECT id FROM stock_warehouse WHERE kind <> 'virtual' AND deleted_at IS NULL
+        ORDER BY created_at, id LIMIT 1`
+    )?.id ??
+    stock.warehouses.save({
+      id: null,
+      code: "MERKEZ",
+      name: "Merkez depo",
+      kind: "warehouse",
+    });
+
+  const item = stockItem(data, product, stock, { warehouse });
+
   return {
     ...engine,
     program,
+    stylesheet,
     data,
     operations,
-    clock: createCompanyClock(data),
-    settings: createSettingStore(data, {
-      table: SETTING_TABLE,
-      defaults: SETTING_DEFAULTS,
+    clock,
+    read,
+    registry,
+    settings,
+    store,
+    sequences: createSequences(data),
+    periods: createAccessStore(data, {
+      permissions: definePermissions([]),
+    }).periods,
+    party,
+    contacts,
+    product,
+    stock,
+    item,
+    documents,
+    treasury,
+    matching,
+    billingSchedule,
+    tasks: createTaskService({
+      store: createSqliteReminderStore({ context: data }),
+      taskKinds: TASK_KINDS,
+      now: clock.now,
     }),
+    attachments,
     outputs: createOutputs({
       data,
       store: createDocTemplateStore(data),
       company: () => companyLetterhead(data),
       stylesheet,
     }),
+    record: (definition, service) => {
+      registry.services.set(definition.id, service);
+      return serviceRecordOps(definition, service, {
+        track: undo.track,
+        transaction,
+        batches: serviceImports,
+        isModuleOn: program.isModuleOn,
+        text: program.text,
+        refs: (name) => registry.services.get(name),
+      });
+    },
+    warehouse,
+    agingLimits: () => settings.read(SETTING.agingLimits) as readonly number[],
   };
 };
 
-export type { BookkeepingWorld, WorldOptions };
-export { createWorld };
+export type { BookkeepingWorld, Registry, StoredRow, WorldOptions };
+export { ACCOUNT_TARGET, createWorld, PROMISE_TASK };

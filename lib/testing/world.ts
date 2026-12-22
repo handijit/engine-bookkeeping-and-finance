@@ -45,6 +45,8 @@ type TestWorld = {
     sql: string,
     ...params: (string | number | null)[]
   ) => R[];
+  /** The attachment files the database names, as a backup asks for them. */
+  readonly attachments: () => readonly string[];
   /** Closes the data process and opens it again over the same folder. */
   readonly restart: () => void;
   readonly close: () => void;
@@ -131,6 +133,7 @@ const createTestWorld = ({
         reader.close();
       }
     },
+    attachments: () => ask({ type: "attachments" }) as readonly string[],
     restart: (): void => {
       host.close();
       host = open();

@@ -1,4 +1,15 @@
-/** Each output's name, on screen and as a file, by the code a page asks for it with. */
-const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({});
+/** The outputs of the engine by the code a page asks for them with. */
+const OUTPUT = Object.freeze({
+  statement: "account-statement",
+  letter: "reconciliation-letter",
+  accountCard: "account-card",
+} as const);
 
-export { OUTPUT_NAMES };
+/** Each output's name, on screen and as a file. */
+const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  [OUTPUT.statement]: "Hesap dökümü",
+  [OUTPUT.letter]: "Mutabakat mektubu",
+  [OUTPUT.accountCard]: "Cari kartı",
+});
+
+export { OUTPUT, OUTPUT_NAMES };

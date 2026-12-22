@@ -14,8 +14,19 @@ type MessageText = {
  */
 const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([]);
 
+/** The settings of the engine by what they decide. */
+const SETTING = Object.freeze({
+  /** The upper day limits of the aging columns, ascending. */
+  agingLimits: "party.agingLimits",
+  /** The size of a product's barcode label (`ITEM_LABEL_SIZES`). */
+  labelSize: "catalog.labelSize",
+} as const);
+
 /** Every setting's value until the user changes it. */
-const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({});
+const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
+  [SETTING.agingLimits]: [30, 60, 90],
+  [SETTING.labelSize]: "40x30",
+});
 
 export type { MessageText };
-export { MESSAGE_TEXTS, SETTING_DEFAULTS };
+export { MESSAGE_TEXTS, SETTING, SETTING_DEFAULTS };

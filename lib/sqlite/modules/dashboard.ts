@@ -1,8 +1,9 @@
+import { addDays } from "@handijitcom/date";
 import {
   REPORT_GROUPS,
-  REPORTS,
+  reportsOf,
 } from "@handijitcom/engine-bookkeeping-and-finance";
-import { operationTable } from "@handijitcom/engine-kit/sqlite";
+import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { reportOutput } from "@handijitcom/report/print";
 import {
@@ -10,27 +11,55 @@ import {
   registerReportFunctions,
 } from "@handijitcom/report/sqlite";
 
+import { IN } from "../kit";
 import type { BookkeepingWorld } from "../world";
 
 /** `dashboard`: Raporlar, each report as a page, a printout and an Excel file. */
 const dashboardModule = ({
+  agingLimits,
   clock,
   db,
+  item,
   operations,
   outputs,
+  party,
   program,
+  tasks,
 }: BookkeepingWorld): OperationTable => {
   registerReportFunctions(db.raw);
   const reports = createReportOperations({
     db: db.raw,
-    definitions: () => REPORTS,
+    definitions: () => reportsOf(agingLimits()),
     groups: REPORT_GROUPS,
     isModuleOn: program.isModuleOn,
     today: clock.today,
     now: clock.now,
   });
   outputs.register(reportOutput(reports));
-  return operationTable(operations, "dashboard", reports.operations);
+  return operationTable(operations, "dashboard", {
+    ...reports.operations,
+    // Bugün: what waits today, counted; the page opens each list by its own operation.
+    "dashboard.today": operation({
+      input: IN.noInput,
+      run: () => {
+        const today = clock.today();
+        const has = program.isModuleOn;
+        return {
+          today,
+          receivables: has("party")
+            ? party.ledger.receivables({ today, dueBy: "terms" })
+            : null,
+          debtors: has("party")
+            ? party.ledger.debtors({ today, dueBy: "terms", limit: 5 }).rows
+            : [],
+          tasks: has("reminders")
+            ? tasks.listTasks({ dueBefore: addDays(today, 1), limit: 10 })
+            : { items: [], total: 0 },
+          critical: has("catalog") ? item.belowCritical().length : 0,
+        };
+      },
+    }),
+  });
 };
 
 export { dashboardModule };

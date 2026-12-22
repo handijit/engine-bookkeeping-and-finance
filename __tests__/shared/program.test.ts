@@ -7,7 +7,8 @@ import {
   MODULE_LIST,
   OUTPUT_NAMES,
   RECORDS,
-  REPORTS,
+  quickTextOf,
+  reportsOf,
   SERVICE_RECORDS,
   SETTING_DEFAULTS,
   BOOKKEEPING_CHANNELS,
@@ -38,17 +39,43 @@ describe("a program on the engine", () => {
     const program = defineBookkeepingProgram({
       ...SPEC,
       terms: {
-        record: "Dosya",
-        "record.plural": "Dosyalar",
-        "record.acc": "dosyayı",
+        account: "Müşteri",
+        "account.plural": "Müşteriler",
+        "account.acc": "müşteriyi",
       },
     });
-    expect(program.term("record")).toBe("Dosya");
-    expect(program.lookup("record.plural")).toBe("Dosyalar");
+    expect(program.term("account")).toBe("Müşteri");
+    expect(program.lookup("account.plural")).toBe("Müşteriler");
     expect(program.lookup("unknown")).toBeUndefined();
-    expect(program.text({ term: "record" })).toBe("Dosya");
+    expect(program.text({ term: "account" })).toBe("Müşteri");
     expect(program.text("Ad")).toBe("Ad");
-    expect(program.terms["record.acc"]).toBe("dosyayı");
+    expect(program.terms["account.acc"]).toBe("müşteriyi");
+  });
+});
+
+describe("the names of the prices", () => {
+  it("say whether VAT is in them, by the program", () => {
+    const price = (pricesIncludeVat: boolean) =>
+      defineBookkeepingProgram({ ...SPEC, pricesIncludeVat }).term("salePrice");
+    expect(price(false)).toBe("Satış fiyatı (KDV hariç)");
+    expect(price(true)).toBe("Satış fiyatı (KDV dahil)");
+  });
+});
+
+describe("a ready sentence", () => {
+  const texts = [
+    { text: "Ekmek", shortcut: null, side: null, default_amount: null },
+    {
+      text: "Günlük alışveriş",
+      shortcut: "İG",
+      side: "debit",
+      default_amount: 5_000,
+    },
+  ];
+  it("comes by its shortcut in any case, and nothing else does", () => {
+    expect(quickTextOf(texts, " ig ")?.text).toBe("Günlük alışveriş");
+    expect(quickTextOf(texts, "ekmek")).toBeNull();
+    expect(quickTextOf(texts, "  ")).toBeNull();
   });
 });
 
@@ -64,7 +91,8 @@ describe("the engine's lists", () => {
   it("puts every record and report in a module of the engine", () => {
     for (const { module } of [...RECORDS, ...SERVICE_RECORDS])
       expect(MODULE_LIST).toContain(module);
-    for (const { group } of REPORTS) expect(MODULE_LIST).toContain(group);
+    for (const { group } of reportsOf([30, 60]))
+      expect(MODULE_LIST).toContain(group);
   });
 
   it("has a default for every message text, with only the marks the text fills", () => {

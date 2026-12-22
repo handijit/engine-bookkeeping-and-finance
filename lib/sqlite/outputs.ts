@@ -1,0 +1,231 @@
+import {
+  accountStatementData,
+  accountStatementFile,
+  accountStatementTemplate,
+  balanceInWords,
+} from "@handijitcom/domain-party";
+import type { AccountId, ContactId } from "@handijitcom/domain-party";
+import type { TemplateDefinition } from "@handijitcom/doc-template";
+import {
+  ACCOUNT_KINDS,
+  OUTPUT,
+  OUTPUT_NAMES,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+
+import { refuse } from "./kit";
+import type { StatementReader } from "./modules/party";
+import type { BookkeepingWorld } from "./world";
+
+type Params = Readonly<Record<string, unknown>>;
+
+const titled = (output: string, name: string): string =>
+  `${OUTPUT_NAMES[output] as string} · ${name}`;
+
+const field = (label: string, value: string, look = ""): string =>
+  `<div class="hd-field${look}"><div class="hd-field__label">${label}</div><div class="hd-field__value">${value}</div></div>`;
+
+const PARTY_BOXES = `<div class="hd-boxes">
+${field("Cari", "{{party.name}}", " hd-field--2")}
+${field("VKN / TCKN", '{{party.taxNumber | default:"–"}}')}
+${field("Vergi dairesi", '{{party.taxOffice | default:"–"}}')}
+</div>`;
+
+/** Mutabakat mektubu: the balance asked about, and the place the other side answers in. */
+const LETTER_TEMPLATE: TemplateDefinition = {
+  key: "bookkeeping.reconciliation-letter",
+  name: "Mutabakat mektubu",
+  kind: "letter",
+  paper: "A4",
+  source: `{{> letterhead}}
+<div class="hd-section">01 · SAYIN</div>
+${PARTY_BOXES}
+<div class="hd-section">02 · BAKİYE</div>
+<p>Kayıtlarımıza göre {{asOf | day}} tarihi sonunda {{side}}. Bu bakiyede mutabık olup olmadığınızı aşağıdaki bölümü doldurup imzalayarak bildirmenizi rica ederiz.</p>
+<div class="hd-boxes">
+${field("Mutabakat tarihi", "{{asOf | day}}")}
+${field("Bakiye", "{{amount}}", " hd-field--key hd-field--2")}
+</div>
+<div class="hd-section">03 · YANITINIZ</div>
+<p>☐ Mutabıkız.</p>
+<p>☐ Mutabık değiliz. Kayıtlarımızdaki bakiye: ______________________</p>
+<p>Açıklama: ____________________________________________________________</p>
+<div class="hd-boxes">
+${field("Tarih", "&nbsp;")}
+${field("Ad soyad, kaşe ve imza", "&nbsp;", " hd-field--2")}
+</div>
+{{> footer}}`,
+};
+
+const CARD_TEMPLATE: TemplateDefinition = {
+  key: "bookkeeping.account-card",
+  name: "Cari kartı",
+  kind: "report",
+  paper: "A4",
+  source: `{{> letterhead}}
+<div class="hd-section">01 · KİMLİK</div>
+${PARTY_BOXES}
+<div class="hd-section">02 · İLETİŞİM</div>
+<div class="hd-boxes">
+${field("Telefon", '{{party.phone | phone | default:"–"}}')}
+${field("E-posta", '{{party.email | default:"–"}}', " hd-field--2")}
+${field("Adres", '{{party.address | default:"–"}}', " hd-field--2")}
+</div>
+<div class="hd-section">03 · HESAP</div>
+<div class="hd-boxes">
+${field("Tür", "{{kind}}")}
+${field("Güncel bakiye", "{{balance}}", " hd-field--key")}
+${field("Risk limiti", '{{limit | default:"–"}}')}
+</div>
+{{#if persons}}
+<div class="hd-section">04 · YETKİLİLER</div>
+<table class="hd-table">
+<thead><tr><th>Ad soyad</th><th>Görevi</th><th>Telefon</th><th>E-posta</th></tr></thead>
+<tbody>
+{{#each persons as person}}
+<tr><td>{{person.name}}</td><td>{{person.title}}</td><td>{{person.phone | phone}}</td><td>{{person.email}}</td></tr>
+{{/each}}
+</tbody>
+</table>
+{{/if}}
+{{> footer}}`,
+};
+
+/** The printed outputs of the modules: the statement, the letter and the cari's card. */
+const registerOutputs = (
+  { clock, outputs, party, read }: BookkeepingWorld,
+  statementOf: StatementReader
+): void => {
+  const accountOf = (id: string) => {
+    const account =
+      party.accounts.get(id as AccountId) ??
+      refuse("NOT_FOUND", "Cari bulunamadı.");
+    const card = party.contacts.get(account.contactId as ContactId);
+    return { account, card: card as NonNullable<typeof card> };
+  };
+  const partyOf = (id: string) => {
+    const { card } = accountOf(id);
+    return {
+      name: card.name,
+      taxNumber: card.taxNumber,
+      taxOffice: card.taxOffice,
+      phone: card.phone,
+      email: card.email,
+      address: [card.address, card.district, card.city]
+        .filter((part) => part !== "")
+        .join(", "),
+    };
+  };
+  const heading = (output: string, subtitle: string) => ({
+    title: (OUTPUT_NAMES[output] as string).toLocaleUpperCase("tr-TR"),
+    subtitle,
+  });
+  const rangeOf = ({ from, to }: Params) => ({
+    ...(typeof from === "string" ? { from } : {}),
+    ...(typeof to === "string" ? { to } : {}),
+  });
+
+  outputs.register({
+    code: OUTPUT.statement,
+    layouts: {
+      A4: accountStatementTemplate({
+        key: "bookkeeping.account-statement",
+        partyLabel: "Cari",
+      }),
+    },
+    title: (record) => titled(OUTPUT.statement, accountOf(record).card.name),
+    data: (record, company, params) => {
+      const { name, phone } = accountOf(record).card;
+      return {
+        company,
+        document: heading(OUTPUT.statement, ""),
+        ...accountStatementData({
+          statement: statementOf(record, rangeOf(params)),
+          customer: { name, phone },
+          today: clock.today(),
+        }),
+      };
+    },
+    excel: (record, params) => {
+      const { fileName, tables } = accountStatementFile({
+        statement: statementOf(record, rangeOf(params)),
+        today: clock.today(),
+      });
+      return { fileName, tables };
+    },
+  });
+
+  type Letter = {
+    readonly account_id: string;
+    readonly as_of: string;
+    readonly balance: number;
+    readonly currency: string;
+  };
+  const letterOf = (id: string): Letter =>
+    read.one<Letter>(
+      `SELECT account_id, as_of, balance, currency FROM bookkeeping_reconciliation_letter
+        WHERE id = ? AND deleted_at IS NULL`,
+      id
+    ) ?? refuse("NOT_FOUND", "Mektup bulunamadı.");
+  outputs.register({
+    code: OUTPUT.letter,
+    layouts: { A4: LETTER_TEMPLATE },
+    title: (_record, _params, printed) =>
+      titled(OUTPUT.letter, (printed["party"] as { name: string }).name),
+    // The letter given is the letter kept: written once, in the operation that makes it.
+    frozen: () => true,
+    data: (record, company) => {
+      const letter = letterOf(record);
+      const amount = balanceInWords(
+        Math.abs(letter.balance) as never,
+        letter.currency
+      ).replace(/ borçlu$/u, "");
+      return {
+        company,
+        document: heading(OUTPUT.letter, ""),
+        party: partyOf(letter.account_id),
+        asOf: letter.as_of,
+        amount: letter.balance === 0 ? "0,00" : amount,
+        side:
+          letter.balance === 0
+            ? "hesabınızda borç ya da alacak bakiyesi yoktur"
+            : letter.balance > 0
+              ? `bize ${amount} borcunuz vardır`
+              : `bizden ${amount} alacağınız vardır`,
+      };
+    },
+  });
+
+  outputs.register({
+    code: OUTPUT.accountCard,
+    layouts: { A4: CARD_TEMPLATE },
+    title: (record) => titled(OUTPUT.accountCard, accountOf(record).card.name),
+    data: (record, company) => {
+      const { account, card } = accountOf(record);
+      return {
+        company,
+        document: heading(OUTPUT.accountCard, card.code),
+        party: partyOf(record),
+        kind: ACCOUNT_KINDS.find(({ value }) => value === card.kind)?.label,
+        balance: balanceInWords(
+          party.ledger.balance(account.id).balance,
+          account.currency
+        ),
+        limit:
+          account.creditLimit === null
+            ? null
+            : balanceInWords(account.creditLimit, account.currency).replace(
+                / borçlu$/u,
+                ""
+              ),
+        persons: party.persons.list(card.id).map((person) => ({
+          name: person.name,
+          title: person.title,
+          phone: person.phone,
+          email: person.email,
+        })),
+      };
+    },
+  });
+};
+
+export { registerOutputs };

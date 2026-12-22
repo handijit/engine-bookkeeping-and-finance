@@ -1,6 +1,7 @@
 import type { DataHost } from "@handijitcom/data/node";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import { RECORDS } from "@handijitcom/engine-bookkeeping-and-finance";
+import { attachmentFileNames } from "@handijitcom/domain-attachment/sqlite";
 import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
@@ -9,11 +10,23 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import { BOOKKEEPING_MIGRATION_CHAIN } from "./chain";
+import { attachmentsModule } from "./modules/attachments";
+import { catalogModule, createCatalogFaces } from "./modules/catalog";
+import type { CatalogFaces } from "./modules/catalog";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import {
+  createPartyFaces,
+  createStatementReader,
+  partyModule,
+} from "./modules/party";
+import type { PartyFaces } from "./modules/party";
+import { remindersModule } from "./modules/reminders";
 import { sampleModule } from "./modules/sample";
+import { settingsModule } from "./modules/settings";
 import { shellModule } from "./modules/shell";
 import { transferModule } from "./modules/transfer";
+import { registerOutputs } from "./outputs";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { BookkeepingWorld } from "./world";
@@ -22,10 +35,16 @@ type BookkeepingDataHostOptions = {
   readonly program: BookkeepingProgramDefinition;
   /** The documents' stylesheet (`readDocumentCss()` of `@handijitcom/print/node`). */
   readonly stylesheet: string;
-  /** The sector's data part: its `paket_` tables, its operations and its sample. */
+  /**
+   * The sector's data part: its `paket_` tables, its operations (with the faces it calls inside
+   * its own transaction) and its sample.
+   */
   readonly sector?: {
     readonly modules?: readonly EngineModule[];
-    readonly operations?: (world: BookkeepingWorld) => OperationTable;
+    readonly operations?: (
+      world: BookkeepingWorld,
+      within: PartyFaces & CatalogFaces
+    ) => OperationTable;
     readonly sample?: SampleScript;
   };
   /** The clock in milliseconds; default `Date.now()`. */
@@ -48,21 +67,41 @@ const createBookkeepingDataHost = ({
     records: RECORDS,
     isModuleOn: program.isModuleOn,
     text: program.text,
+    attachments: (db) => attachmentFileNames(db.raw),
     ...(now === undefined ? {} : { now }),
     ...(sector.modules === undefined
       ? {}
       : { sector: { modules: sector.modules } }),
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
+      const faces = {
+        ...createPartyFaces(world),
+        ...createCatalogFaces(world),
+      };
+      const statementOf = createStatementReader(world);
+      registerOutputs(world, statementOf);
       const operations = {
         ...coreModule(world),
-        ...shellModule(world, { sources: [], hasRecords: () => false }),
+        ...settingsModule(world),
+        ...remindersModule(world),
+        ...attachmentsModule(world),
+        ...partyModule(world, { ...faces, statementOf }),
+        ...catalogModule(world, faces),
+        ...shellModule(world, {
+          sources: world.registry.sources,
+          hasRecords: () =>
+            world.read.one(
+              `SELECT 1 FROM party_contact WHERE deleted_at IS NULL
+                UNION ALL SELECT 1 FROM product_product WHERE deleted_at IS NULL LIMIT 1`
+            ) !== undefined,
+        }),
         ...dashboardModule(world),
         ...transferModule(world),
         ...sampleModule(world, sector.sample ?? NO_SAMPLE),
-        ...sector.operations?.(world),
+        ...sector.operations?.(world, faces),
       };
       world.outputs.install();
+      if (program.isModuleOn("catalog")) world.warehouse();
       return operations;
     },
   });

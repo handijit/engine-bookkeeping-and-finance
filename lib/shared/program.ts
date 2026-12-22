@@ -5,7 +5,12 @@ import { MODULE_LIST, MODULE_NEEDS } from "./modules";
 import { ENGINE_TERMS } from "./terms";
 
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
-const MENU_ITEMS = Object.freeze(["today", "reports"] as const);
+const MENU_ITEMS = Object.freeze([
+  "today",
+  "accounts",
+  "products",
+  "reports",
+] as const);
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
 
@@ -23,6 +28,14 @@ type BookkeepingProgramSpec = {
   readonly modules?: readonly string[];
   /** The sector's words over the engine's. */
   readonly terms?: TermWords;
+  /** Whether a card's prices are the consumer's, VAT in them (an instalment shop). Default false. */
+  readonly pricesIncludeVat?: boolean;
+};
+
+/** The prices' names of a program whose prices have VAT in them. */
+const INCLUSIVE_PRICES: TermWords = {
+  salePrice: "Satış fiyatı (KDV dahil)",
+  purchasePrice: "Alış fiyatı (KDV dahil)",
 };
 
 /** A program on the engine: the one object its three processes read. */
@@ -45,7 +58,8 @@ const defineBookkeepingProgram = ({
   glyph,
   menu = MENU_ITEMS,
   modules = MODULE_LIST,
-  terms = {},
+  terms: words = {},
+  pricesIncludeVat = false,
 }: BookkeepingProgramSpec): BookkeepingProgramDefinition => {
   checkProfile(
     { menu, modules },
@@ -56,6 +70,7 @@ const defineBookkeepingProgram = ({
       moduleNeeds: MODULE_NEEDS,
     }
   );
+  const terms = pricesIncludeVat ? { ...INCLUSIVE_PRICES, ...words } : words;
   const term = ENGINE_TERMS.of(terms);
   return Object.freeze({
     id,
@@ -63,6 +78,7 @@ const defineBookkeepingProgram = ({
     glyph,
     menu,
     modules,
+    pricesIncludeVat,
     terms: ENGINE_TERMS.all(terms),
     isModuleOn: (module: string) => modules.includes(module),
     term,

@@ -1,0 +1,850 @@
+import type { Rate6 } from "@handijitcom/decimal";
+import type { Kurus } from "@handijitcom/decimal";
+import type {
+  AccountId,
+  ContactId,
+  CustomerStatement,
+  Movement,
+  MovementId,
+} from "@handijitcom/domain-party";
+import { dueDaySql } from "@handijitcom/domain-party";
+import {
+  contactPersonRecordService,
+  customerStatement,
+  tagRecordService,
+} from "@handijitcom/domain-party/sqlite";
+import {
+  ACCOUNT,
+  ACCOUNT_KINDS,
+  CONTACT_GROUP,
+  LETTER,
+  MOVEMENT,
+  OUTPUT,
+  PERSON,
+  PROMISE,
+  PROMISE_PAYING_KINDS,
+  QUICK_TEXT,
+  TAG,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  allOf,
+  fieldOf,
+  inClause,
+  operation,
+  operationTable,
+  readPage,
+  searchClause,
+  textOf,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { newId, uniqueKey } from "@handijitcom/data";
+import { z } from "zod";
+
+import { hit, IN, refuse } from "../kit";
+import { ACCOUNT_TARGET, PROMISE_TASK } from "../world";
+import type { BookkeepingWorld, StoredRow } from "../world";
+
+/** The source of a line written by hand: its description names it in the statement. */
+const ENTRY_SOURCE = "bookkeeping.entry";
+/** What the reason for going over the limit is written after, in the line's description. */
+const OVER_LIMIT = "Limit aşımı: ";
+const BASE_CURRENCY = "TRY";
+
+const PROMISE_LABEL = "Ödeme sözü";
+
+const KIND_LABELS: ReadonlyMap<string, string> = new Map(
+  ACCOUNT_KINDS.map(({ label, value }) => [value, label])
+);
+
+/** A line of an account written inside the caller's transaction (`party.movementWithin`). */
+type EntryInput = {
+  readonly account: string;
+  readonly date: string;
+  readonly side: "debit" | "credit";
+  readonly amount: number;
+  readonly description: string;
+  readonly dueDate?: string | null;
+  readonly rate?: number | null;
+};
+
+/** What the other modules and a sector call inside their own transaction. */
+type PartyFaces = {
+  readonly movementWithin: (entry: EntryInput) => Movement;
+};
+
+type LetterRow = StoredRow & {
+  readonly account_id: string;
+  readonly as_of: string;
+  readonly balance: number;
+  readonly currency: string;
+  readonly response: string;
+};
+
+type QuickTextRow = StoredRow & { readonly scope: string };
+
+/** A date range of a list's filter. */
+const rangeClause = (column: string, value: unknown) => {
+  const { from = null, to = null } = (value ?? {}) as {
+    from?: string | null;
+    to?: string | null;
+  };
+  return allOf([
+    ...(from === null ? [] : [{ sql: `${column} >= ?`, params: [from] }]),
+    ...(to === null ? [] : [{ sql: `${column} <= ?`, params: [to] }]),
+  ]);
+};
+
+/** The hand-made faces of the ledger the engine's modules share. */
+const createPartyFaces = ({
+  party,
+  registry,
+}: BookkeepingWorld): PartyFaces => ({
+  movementWithin: ({
+    account,
+    amount,
+    date,
+    description,
+    dueDate = null,
+    rate = null,
+    side,
+  }) => {
+    const owner =
+      party.accounts.get(account as AccountId) ??
+      refuse("NOT_FOUND", "Cari bulunamadı.", { field: "account" });
+    if (owner.currency !== BASE_CURRENCY && rate === null)
+      refuse(
+        "INVALID",
+        `${owner.currency} carisinde kur gerekir: 1 ${owner.currency} kaç lira?`,
+        { field: "rate" }
+      );
+    if (dueDate !== null && dueDate < date)
+      refuse("INVALID", "Vade hareketin gününden önce olamaz.", {
+        field: "due_date",
+      });
+    const movement = party.ledger.post({
+      accountId: owner.id,
+      date,
+      ...(dueDate === null ? {} : { dueDate }),
+      kind: side === "debit" ? "charge" : "adjustment",
+      side,
+      amount: amount as Kurus,
+      ...(owner.currency === BASE_CURRENCY || rate === null
+        ? {}
+        : { rate: rate as Rate6, rateDate: date }),
+      sourceType: ENTRY_SOURCE,
+      sourceId: newId(),
+      description,
+    });
+    party.ledger.settle(owner.id);
+    for (const told of registry.dueListeners) told(owner.id);
+    return movement;
+  },
+});
+
+/** An account's statement between two days, both included. */
+type StatementReader = (
+  account: string,
+  range: { readonly from?: string; readonly to?: string }
+) => CustomerStatement;
+
+/** The statement every page and printout reads: a line written by hand goes by its own words. */
+const createStatementReader = ({
+  party,
+  read,
+  registry,
+}: BookkeepingWorld): StatementReader => {
+  registry.statementSources.set(ENTRY_SOURCE, (documentId, { id }) => {
+    const { description } = read.one<{ description: string }>(
+      "SELECT description FROM party_movement WHERE id = ?",
+      id
+    ) as { description: string };
+    return description === ""
+      ? null
+      : {
+          document: ENTRY_SOURCE,
+          documentId,
+          number: description,
+          label: description,
+        };
+  });
+  return (account, range) =>
+    customerStatement(
+      { ledger: party.ledger, sources: registry.statementSources },
+      (
+        party.accounts.get(account as AccountId) ??
+        refuse("NOT_FOUND", "Cari bulunamadı.", { field: "account" })
+      ).id,
+      range
+    );
+};
+
+/** `party`: the cariler with their ledger, promises, letters and duplicates. */
+const partyModule = (
+  world: BookkeepingWorld,
+  {
+    movementWithin,
+    statementOf,
+  }: PartyFaces & { readonly statementOf: StatementReader }
+): OperationTable => {
+  const {
+    agingLimits,
+    clock,
+    contacts,
+    data,
+    operations,
+    outputs,
+    party,
+    read,
+    record,
+    registry,
+    tasks,
+  } = world;
+  const { ledger } = party;
+
+  const accountOf = (id: string) =>
+    party.accounts.get(id as AccountId) ??
+    refuse("NOT_FOUND", "Cari bulunamadı.", { field: "account" });
+
+  // --- Cari hareketi ----------------------------------------------------------------------
+  const LIVE = "m.reversed_by IS NULL AND m.reversal_of IS NULL";
+  const MOVEMENT_FROM = `party_movement m JOIN party_account a ON a.id = m.account_id
+    JOIN party_contact c ON c.id = a.contact_id LEFT JOIN party_open_item o ON o.movement_id = m.id`;
+  const MOVEMENT_SELECT = `m.id, m.version, m.created_at, m.updated_at, m.deleted_at,
+    m.account_id AS account, m.date, m.side, m.amount, NULLIF(m.description, '') AS description,
+    m.due_date, m.rate, c.name AS account_name, m.currency,
+    CASE m.side WHEN 'debit' THEN m.amount END AS debit,
+    CASE m.side WHEN 'credit' THEN m.amount END AS credit,
+    COALESCE(o.open_amount, 0) AS open_amount, m.source_type`;
+  const reverseEntry = (id: string): void => {
+    const movement = ledger.get(id as MovementId);
+    if (movement?.sourceType !== ENTRY_SOURCE)
+      refuse(
+        "WRONG_STATUS",
+        "Bu satır başka bir kayıttan gelir; onu yazıldığı yerden düzeltin."
+      );
+    else {
+      ledger.reverse(movement.id, { reason: "Hareket silindi" });
+      ledger.settle(movement.accountId);
+      for (const told of registry.dueListeners) told(movement.accountId);
+    }
+  };
+  const movements: RecordService = {
+    list: ({ filters, limit, offset, search, sort }) =>
+      readPage(data.db, {
+        select: MOVEMENT_SELECT,
+        from: MOVEMENT_FROM,
+        where: allOf([
+          { sql: LIVE, params: [] },
+          searchClause("c.search", search),
+          inClause("m.account_id", filters.account),
+          inClause("m.side", filters.side),
+          rangeClause("m.date", filters.date),
+        ]),
+        orderBy:
+          sort.direction === "desc" ? "m.date DESC, m.id DESC" : "m.date, m.id",
+        offset,
+        limit,
+      }),
+    get: (id) =>
+      read.one(
+        `SELECT ${MOVEMENT_SELECT} FROM ${MOVEMENT_FROM} WHERE m.id = ? AND ${LIVE}`,
+        id
+      ) ?? null,
+    save: ({ id, values }, previous) => {
+      if (id !== null)
+        refuse(
+          "WRONG_STATUS",
+          "Yazılmış hareket değişmez; silip yeniden yazın."
+        );
+      const value = fieldOf(values, previous);
+      return movementWithin({
+        account: value("account") as string,
+        date: value("date") as string,
+        side: value("side") as "debit" | "credit",
+        amount: value("amount") as number,
+        description: textOf(value("description")).trim(),
+        dueDate: (value("due_date") ?? null) as string | null,
+        rate: (value("rate") ?? null) as number | null,
+      }).id;
+    },
+    remove: ({ id }) => {
+      reverseEntry(id);
+    },
+    undoInsert: ({ id }) => {
+      reverseEntry(id);
+    },
+  };
+
+  // --- Ödeme sözü -------------------------------------------------------------------------
+  type Promised = ReturnType<typeof party.notes.promises>[number];
+  /** The card's account in the promise's currency, the oldest when it has several. */
+  const accountOfNote = (contact: string, currency: string): string | null =>
+    read.one<{ id: string }>(
+      `SELECT id FROM party_account WHERE contact_id = ? AND deleted_at IS NULL
+        ORDER BY currency = ? DESC, created_at, id LIMIT 1`,
+      contact,
+      currency
+    )?.id ?? null;
+  const promiseRow = (note: Promised) => ({
+    id: note.id as string,
+    version: note.version,
+    created_at: note.createdAt,
+    updated_at: note.updatedAt,
+    deleted_at: null,
+    account: accountOfNote(note.contactId, note.currency),
+    promised_on: note.promiseDate,
+    amount: note.promiseAmount,
+    note: note.text === PROMISE_LABEL ? null : note.text,
+    account_name: note.contactName,
+    currency: note.currency,
+    paid: note.paid,
+    status: note.status,
+  });
+  const promisesOf = (query: Parameters<typeof party.notes.promises>[0]) =>
+    party.notes.promises({
+      asOf: clock.today(),
+      kinds: PROMISE_PAYING_KINDS,
+      ...query,
+    });
+  const promises: RecordService = {
+    list: ({ filters, limit, offset, search, sort }) => {
+      const wanted = uniqueKey(search);
+      const accounts = (filters.account ?? []) as readonly string[];
+      const statuses = (filters.status ?? []) as readonly string[];
+      const { from, to } = (filters["promised-on"] ?? {}) as {
+        from?: string | null;
+        to?: string | null;
+      };
+      const rows = promisesOf({
+        ...(accounts[0] === undefined
+          ? {}
+          : { contactId: accountOf(accounts[0]).contactId }),
+        ...(from == null ? {} : { from }),
+        ...(to == null ? {} : { to }),
+      }).filter(
+        ({ contactName, status }) =>
+          uniqueKey(contactName).includes(wanted) &&
+          (statuses.length === 0 || statuses.includes(status))
+      );
+      if (sort.direction === "desc") rows.reverse();
+      return {
+        rows: rows.slice(offset, offset + limit).map(promiseRow),
+        total: rows.length,
+      };
+    },
+    get: (id) => {
+      const owner = read.one<{ contact: ContactId }>(
+        "SELECT contact_id AS contact FROM party_note WHERE id = ? AND deleted_at IS NULL",
+        id
+      );
+      const found =
+        owner === undefined
+          ? undefined
+          : promisesOf({ contactId: owner.contact }).find(
+              (note) => note.id === id
+            );
+      return found === undefined ? null : promiseRow(found);
+    },
+    save: ({ id, values }) => {
+      if (id !== null)
+        refuse("WRONG_STATUS", "Yazılmış söz değişmez; silip yeniden yazın.");
+      const value = fieldOf(values, null);
+      const account = accountOf(value("account") as string);
+      const promisedOn = value("promised_on") as string;
+      if (promisedOn < clock.today())
+        refuse("INVALID", "Söz tarihi geçmiş bir gün olamaz.", {
+          field: "promised_on",
+        });
+      return party.notes.add({
+        contactId: account.contactId,
+        text: textOf(value("note")).trim() || PROMISE_LABEL,
+        promiseDate: promisedOn,
+        promiseAmount: (value("amount") ?? null) as Kurus | null,
+        currency: account.currency,
+      }).id;
+    },
+    remove: ({ id, version }) => {
+      party.notes.remove(id as never, version);
+    },
+  };
+
+  /** One open task per cari whose promised day came and was not kept; closed once it is. */
+  const scanPromises = (): {
+    readonly opened: number;
+    readonly closed: number;
+  } => {
+    const today = clock.today();
+    const due = new Map<string, Promised>();
+    for (const note of promisesOf({ to: today })) {
+      const account = accountOfNote(note.contactId, note.currency);
+      if (note.status !== "kept" && account !== null) due.set(account, note);
+    }
+    let closed = 0;
+    for (const { target_id: account, id, version } of read.all<{
+      id: string;
+      version: number;
+      target_id: string;
+    }>(
+      `SELECT id, version, target_id FROM reminder_task
+        WHERE kind = ? AND status = 'open' AND deleted_at IS NULL`,
+      PROMISE_TASK
+    ))
+      if (!due.has(account)) {
+        tasks.completeTask(id as never, version, "Söz yerine geldi.");
+        closed += 1;
+      }
+    let opened = 0;
+    for (const [account, note] of due) {
+      const day = note.promiseDate as string;
+      const handled = read.one(
+        `SELECT 1 FROM reminder_task WHERE kind = ? AND target_id = ? AND deleted_at IS NULL
+          AND (status = 'open' OR due_date >= ?)`,
+        PROMISE_TASK,
+        account,
+        day
+      );
+      if (handled !== undefined) continue;
+      tasks.addTask({
+        title: `Ödeme sözü: ${note.contactName}`,
+        kind: PROMISE_TASK,
+        target: { type: ACCOUNT_TARGET, id: account },
+        dueDate: day,
+      });
+      opened += 1;
+    }
+    return { opened, closed };
+  };
+
+  // --- Mutabakat mektubu ------------------------------------------------------------------
+  const letterStore = world.store<LetterRow>("reconciliation_letter");
+  const LETTER_FROM = `bookkeeping_reconciliation_letter l JOIN party_account a ON a.id = l.account_id
+    JOIN party_contact c ON c.id = a.contact_id`;
+  const LETTER_SELECT = `l.id, l.version, l.created_at, l.updated_at, l.deleted_at,
+    l.account_id AS account, l.as_of, c.name AS account_name, l.balance, l.currency, l.response,
+    l.response_amount, l.response_on, NULLIF(l.response_note, '') AS response_note`;
+  const letters: RecordService = {
+    list: ({ filters, limit, offset, search, sort }) =>
+      readPage(data.db, {
+        select: LETTER_SELECT,
+        from: LETTER_FROM,
+        where: allOf([
+          { sql: "l.deleted_at IS NULL", params: [] },
+          searchClause("c.search", search),
+          inClause("l.account_id", filters.account),
+          inClause("l.response", filters.response),
+        ]),
+        orderBy:
+          sort.direction === "desc"
+            ? "l.as_of DESC, l.id DESC"
+            : "l.as_of, l.id",
+        offset,
+        limit,
+      }),
+    get: (id) =>
+      read.one(
+        `SELECT ${LETTER_SELECT} FROM ${LETTER_FROM} WHERE l.id = ? AND l.deleted_at IS NULL`,
+        id
+      ) ?? null,
+    save: ({ id, values }) => {
+      if (id !== null)
+        refuse(
+          "WRONG_STATUS",
+          "Yazılmış mektup değişmez; silip yenisini yazın."
+        );
+      const value = fieldOf(values, null);
+      const account = accountOf(value("account") as string);
+      const asOf = value("as_of") as string;
+      if (asOf > clock.today())
+        refuse("INVALID", "Mutabakat tarihi ileri bir gün olamaz.", {
+          field: "as_of",
+        });
+      const { id: written } = letterStore.insert({
+        account_id: account.id,
+        kind: "balance",
+        as_of: asOf,
+        balance: statementOf(account.id, { to: asOf }).closing,
+        currency: account.currency,
+      });
+      // Kept as it reads now: a later change of the card does not change the letter given.
+      outputs.render({ output: OUTPUT.letter, record: written });
+      return written;
+    },
+    remove: ({ id, version }, previous) => {
+      if (previous.response !== "pending")
+        refuse("WRONG_STATUS", "Yanıtı yazılmış mektup silinemez.");
+      letterStore.remove(id, version);
+    },
+  };
+
+  // --- Hazır açıklama ---------------------------------------------------------------------
+  const quickStore = world.store<QuickTextRow>("quick_text");
+  const QUICK_SELECT = `id, version, created_at, updated_at, deleted_at, text,
+    NULLIF(shortcut, '') AS shortcut, scope, side, default_amount, sort_order`;
+  const quickTexts: RecordService = {
+    list: ({ filters, limit, offset, search }) =>
+      readPage(data.db, {
+        select: QUICK_SELECT,
+        from: "bookkeeping_quick_text",
+        where: allOf([
+          { sql: "deleted_at IS NULL", params: [] },
+          searchClause("search", search),
+          inClause("scope", filters.scope),
+        ]),
+        orderBy: "sort_order, created_at, id",
+        offset,
+        limit,
+      }),
+    get: (id) =>
+      read.one(
+        `SELECT ${QUICK_SELECT} FROM bookkeeping_quick_text WHERE id = ? AND deleted_at IS NULL`,
+        id
+      ) ?? null,
+    save: ({ id, values, version }, previous) => {
+      const value = fieldOf(values, previous);
+      const amount = (value("default_amount") ?? null) as number | null;
+      const scope = value("scope") as string;
+      const shortcut = textOf(value("shortcut")).trim();
+      const taken = quickStore
+        .list({ where: "scope = ?", params: [scope] })
+        .some(
+          (row) =>
+            row.id !== id &&
+            shortcut !== "" &&
+            uniqueKey(row.shortcut as string) === uniqueKey(shortcut)
+        );
+      if (taken)
+        refuse("CONFLICT", "Bu kısayol başka bir açıklamada kullanılıyor.", {
+          field: "shortcut",
+        });
+      const row = {
+        scope,
+        text: (value("text") as string).trim(),
+        shortcut,
+        side: value("side") ?? null,
+        default_amount: amount,
+        currency: amount === null ? null : BASE_CURRENCY,
+        sort_order: value("sort_order"),
+      };
+      return id === null
+        ? quickStore.insert(row).id
+        : quickStore.update(id, version as number, row).id;
+    },
+    remove: ({ id, version }) => {
+      quickStore.remove(id, version);
+    },
+  };
+
+  // --- Cari grubu -------------------------------------------------------------------------
+  const groupRows = () =>
+    party.groups.list().map((group) => ({
+      id: group.id as string,
+      version: group.version,
+      created_at: group.createdAt,
+      updated_at: group.updatedAt,
+      deleted_at: null,
+      name: group.name,
+    }));
+  const groups: RecordService = {
+    list: ({ limit, offset, search }) => {
+      const wanted = uniqueKey(search);
+      const rows = groupRows().filter(({ name }) =>
+        uniqueKey(name).includes(wanted)
+      );
+      return { rows: rows.slice(offset, offset + limit), total: rows.length };
+    },
+    get: (id) => groupRows().find((row) => row.id === id) ?? null,
+    save: ({ id, values, version }, previous) =>
+      party.groups.save({
+        id: id as never,
+        ...(version === null ? {} : { version }),
+        name: fieldOf(values, previous)("name") as string,
+      }).id,
+    remove: ({ id, version }) => {
+      party.groups.remove(id as never, version);
+    },
+  };
+
+  // --- Search -----------------------------------------------------------------------------
+  registry.sources.push({
+    module: "party",
+    find: (search, limit) =>
+      contacts
+        .list({
+          search,
+          filters: {},
+          sort: { field: "name", direction: "asc" },
+          offset: 0,
+          limit,
+        })
+        .rows.map((row) =>
+          hit(
+            "account",
+            row.id,
+            row.name as string,
+            KIND_LABELS.get(row.kind as string) as string
+          )
+        ),
+  });
+
+  // --- Operations -------------------------------------------------------------------------
+  const riskOf = (account: string, amount: number) =>
+    ledger.checkRisk(accountOf(account).id, { amount: amount as Kurus });
+  const side = z.enum(["debit", "credit"]);
+  const accountInput = z.object({ account: IN.id });
+  const contactOf = (account: string): ContactId =>
+    accountOf(account).contactId;
+
+  return {
+    ...record(CONTACT_GROUP as never, groups),
+    ...record(TAG as never, tagRecordService(party, { context: data })),
+    ...record(ACCOUNT as never, contacts),
+    ...record(
+      PERSON as never,
+      contactPersonRecordService(party, { context: data, contacts })
+    ),
+    ...record(MOVEMENT as never, movements),
+    ...record(PROMISE as never, promises),
+    ...record(LETTER as never, letters),
+    ...record(QUICK_TEXT as never, quickTexts),
+    ...operationTable(operations, "party", {
+      "party.quickMovement": operation({
+        input: z.object({
+          account: IN.id,
+          amount: IN.amount,
+          side: side.default("debit"),
+          description: IN.note,
+          date: IN.day.optional(),
+          due_date: IN.day.nullable().default(null),
+          rate: z.number().int().positive().nullable().default(null),
+          reason: IN.note,
+        }),
+        // The ledger takes a line back by reversing it (`party.movement:remove`), not by undo.
+        write: true,
+        run: ({
+          account,
+          amount,
+          date = clock.today(),
+          description,
+          due_date: dueDate,
+          rate,
+          reason,
+          side: way,
+        }) => {
+          const risk = riskOf(account, way === "debit" ? amount : 0);
+          const isOver = way === "debit" && risk.exceeded;
+          if (isOver && reason === "")
+            refuse(
+              "INVALID",
+              "Bu hareket risk limitini aşar; neden yazıldığını belirtin.",
+              {
+                field: "reason",
+                details: { limit: risk.limit, risk: risk.risk },
+              }
+            );
+          const { id } = movementWithin({
+            account,
+            date,
+            side: way,
+            amount,
+            description: isOver
+              ? [description, `${OVER_LIMIT}${reason}`]
+                  .filter((part) => part !== "")
+                  .join(" · ")
+              : description,
+            dueDate,
+            rate,
+          });
+          return { id };
+        },
+      }),
+      "party.account.state": operation({
+        input: accountInput,
+        run: ({ account }) => {
+          const { contactId, creditLimit, currency, id } = accountOf(account);
+          const today = clock.today();
+          const due = read.one<{ due: string | null }>(
+            `SELECT MIN(${dueDaySql("terms")}) AS due FROM party_open_item o
+              JOIN party_movement m ON m.id = o.movement_id AND m.side = 'debit'
+              LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
+              WHERE o.account_id = ?`,
+            id
+          )?.due;
+          const aging = (way: "debit" | "credit") =>
+            ledger.aging({
+              asOf: today,
+              side: way,
+              limits: agingLimits(),
+              accountIds: [id],
+            })[0] ?? null;
+          return {
+            account: id,
+            contact: contactId,
+            today,
+            limits: agingLimits(),
+            limit: creditLimit,
+            exceeded: riskOf(account, 0).exceeded,
+            currency,
+            balance: ledger.balance(id).balance,
+            dueDate: due ?? null,
+            receivable: aging("debit"),
+            payable: aging("credit"),
+          };
+        },
+      }),
+      "party.account.statement": operation({
+        input: accountInput.extend({
+          from: IN.day.optional(),
+          to: IN.day.optional(),
+        }),
+        run: ({ account, from, to }) =>
+          statementOf(account, {
+            ...(from === undefined ? {} : { from }),
+            ...(to === undefined ? {} : { to }),
+          }),
+      }),
+      "party.account.debtors": operation({
+        input: z.object({
+          search: z.string().max(200).default(""),
+          overdueOnly: z.boolean().default(false),
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(200).default(50),
+        }),
+        run: (query) =>
+          ledger.debtors({ ...query, today: clock.today(), dueBy: "terms" }),
+      }),
+      "party.account.notes": operation({
+        input: accountInput,
+        run: ({ account }) =>
+          party.notes
+            .list(contactOf(account))
+            .filter(({ promiseDate }) => promiseDate === null),
+      }),
+      "party.note.add": operation({
+        input: accountInput.extend({
+          text: z.string().trim().min(1, "Notu yazın.").max(2_000),
+        }),
+        undo: "Yeni not",
+        run: ({ account, text }) =>
+          party.notes.add({ contactId: contactOf(account), text }),
+      }),
+      "party.note.remove": operation({
+        input: z.object({ id: IN.id, version: IN.version }),
+        undo: "Not silindi",
+        run: ({ id, version }) => {
+          party.notes.remove(id as never, version);
+          return {};
+        },
+      }),
+      "party.aging": operation({
+        input: z.object({
+          side: side.default("debit"),
+          as_of: IN.day.optional(),
+          currency: z.string().length(3).optional(),
+        }),
+        run: ({ as_of: asOf = clock.today(), currency, side: way }) => ({
+          limits: agingLimits(),
+          rows: ledger.aging({
+            asOf,
+            side: way,
+            limits: agingLimits(),
+            ...(currency === undefined ? {} : { currency }),
+          }),
+        }),
+      }),
+      "party.risk.check": operation({
+        input: accountInput.extend({
+          amount: z.number().int().min(0).max(1e13).default(0),
+        }),
+        run: ({ account, amount }) => riskOf(account, amount),
+      }),
+      "party.letter.respond": operation({
+        input: z
+          .object({
+            id: IN.id,
+            version: IN.version,
+            response: z.enum(["agreed", "disagreed"]),
+            amount: z.number().int().nullable().default(null),
+            on: IN.day.optional(),
+            note: IN.note,
+          })
+          .refine(
+            ({ amount, response }) => response === "agreed" || amount !== null,
+            {
+              path: ["amount"],
+              message: "Karşı tarafın bildirdiği bakiyeyi yazın.",
+            }
+          ),
+        undo: "Mutabakat yanıtı",
+        run: ({ amount, id, note, on = clock.today(), response, version }) => {
+          letterStore.update(id, version, {
+            response,
+            response_amount: response === "agreed" ? null : amount,
+            response_on: on,
+            response_note: note,
+          });
+          return letters.get(id);
+        },
+      }),
+      "party.promise.scan": operation({
+        input: IN.noInput,
+        write: true,
+        run: scanPromises,
+      }),
+      "party.duplicates.find": operation({
+        input: z.object({
+          name: z.string().max(200).default(""),
+          phone: z.string().max(40).default(""),
+          tax_number: z.string().max(20).default(""),
+          exclude: IN.id.nullable().default(null),
+        }),
+        run: ({ exclude, name, phone, tax_number: taxNumber }) =>
+          party.contacts
+            .suggestDuplicates({
+              name,
+              phone,
+              taxNumber,
+              excludeId: exclude === null ? null : contactOf(exclude),
+            })
+            .flatMap(({ contact, reasons }) => {
+              const id = contacts.idOf(contact.id);
+              return id === null
+                ? []
+                : [
+                    {
+                      id,
+                      code: contact.code,
+                      name: contact.name,
+                      phone: contact.phone,
+                      reasons,
+                    },
+                  ];
+            }),
+      }),
+      "party.duplicates.merge": operation({
+        input: z.object({ keep: IN.id, merge: IN.id, reason: IN.note }),
+        write: true,
+        run: ({ keep, merge, reason }) => {
+          const [kept, gone] = [accountOf(keep), accountOf(merge)];
+          if (kept.contactId === gone.contactId)
+            refuse("INVALID", "Birleştirilecek iki ayrı cari seçin.", {
+              field: "merge",
+            });
+          const card = party.contacts.get(gone.contactId);
+          party.contacts.merge({
+            keepId: kept.contactId,
+            mergeId: gone.contactId,
+            mergeVersion: (card as { version: number }).version,
+            reason,
+          });
+          ledger.settle(kept.id);
+          for (const told of registry.dueListeners) told(kept.id);
+          return { account: kept.id, name: contacts.get(kept.id)?.["name"] };
+        },
+      }),
+    }),
+  };
+};
+
+export type { EntryInput, PartyFaces, StatementReader };
+export { createPartyFaces, createStatementReader, ENTRY_SOURCE, partyModule };

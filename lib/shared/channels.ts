@@ -17,19 +17,61 @@ const BOOKKEEPING_OUTPUT_CHANNELS = Object.freeze([
 /** The hand-written operations (engine document section 5.2), each with its access. */
 const BOOKKEEPING_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
   Object.freeze({
+    "core.undo": "write",
+    "core.undo.peek": "read",
+    "settings.period.list": "read",
+    "settings.period.lock": "write",
+    "settings.period.unlock": "write",
+    "reminders.task.list": "read",
+    "reminders.task.add": "write",
+    "reminders.task.complete": "write",
+    "reminders.task.cancel": "write",
+    "reminders.task.reopen": "write",
+    "party.quickMovement": "write",
+    "party.account.state": "read",
+    "party.account.statement": "read",
+    "party.account.debtors": "read",
+    "party.account.notes": "read",
+    "party.note.add": "write",
+    "party.note.remove": "write",
+    "party.aging": "read",
+    "party.risk.check": "read",
+    "party.letter.respond": "write",
+    "party.promise.scan": "write",
+    "party.duplicates.find": "read",
+    "party.duplicates.merge": "write",
+    "catalog.stock.view": "read",
+    "catalog.stock.movements": "read",
+    "catalog.stock.enter": "write",
+    "catalog.stock.out": "write",
+    "catalog.stock.transfer": "write",
+    "catalog.stock.settings": "write",
+    "catalog.stock.reverse": "write",
+    "catalog.stock.label": "read",
+    "catalog.count.sheet": "read",
+    "catalog.count.apply": "write",
+    "dashboard.today": "read",
     "dashboard.report.list": "read",
     "dashboard.report.get": "read",
     "dashboard.report.page": "read",
   });
 
+/** The data channel main's attachment service keeps its records over, never a page. */
+const ATTACHMENT_RECORDS_CHANNEL = "attachment-records";
+
 /** The engine's channels: the records', the shared operations and its own. */
 const BOOKKEEPING_CHANNELS = engineChannels({
   records: [...RECORDS, ...SERVICE_RECORDS],
   operations: { ...ENGINE_KIT_OPERATIONS, ...BOOKKEEPING_OPERATIONS },
-  internal: [...ENGINE_KIT_INTERNAL_CHANNELS, ...BOOKKEEPING_OUTPUT_CHANNELS],
+  internal: [
+    ...ENGINE_KIT_INTERNAL_CHANNELS,
+    ...BOOKKEEPING_OUTPUT_CHANNELS,
+    ATTACHMENT_RECORDS_CHANNEL,
+  ],
 });
 
 export {
+  ATTACHMENT_RECORDS_CHANNEL,
   BOOKKEEPING_CHANNELS,
   BOOKKEEPING_OPERATIONS,
   BOOKKEEPING_OUTPUT_CHANNELS,
