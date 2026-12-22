@@ -186,7 +186,7 @@ test("every kind of list comes from a CSV and an Excel file", async () => {
       ]);
       await answerDialogs(app, { open: path, save: path });
       await menu(page, "Kasa ve banka");
-      await row(page, /Ticari hesap/)
+      await row(page, /Vadesiz TL/)
         .first()
         .click();
       await tab(page, "Ekstre eşleştirme");

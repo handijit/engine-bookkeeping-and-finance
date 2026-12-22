@@ -149,7 +149,7 @@ test("the program is read-only while its license is not valid", async () => {
   ).toBeVisible();
   await greyed("Gün sonu yap");
   await menu(page, "Kasa ve banka");
-  await page.getByRole("row", { name: /Ticari hesap/ }).click();
+  await page.getByRole("row", { name: /Vadesiz TL/ }).click();
   for (const name of ["Gider yaz", "Virman"]) await greyed(name);
   await page.getByRole("button", { name: "Diğer işlemler" }).click();
   for (const name of ["Gelir yaz", "Bilgileri düzenle", "Kullanımdan kaldır"])
@@ -195,7 +195,7 @@ test("the program is read-only while its license is not valid", async () => {
   await tab("Evrak görseli");
   await greyed("Dosya ekle");
   await menu(page, "Kasa ve banka");
-  await page.getByRole("row", { name: /Ticari hesap/ }).click();
+  await page.getByRole("row", { name: /Vadesiz TL/ }).click();
   await tab("Ekstre eşleştirme");
   for (const name of [
     "Kesin önerileri onayla",
