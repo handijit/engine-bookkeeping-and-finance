@@ -454,7 +454,6 @@ const partyModule = (
         });
       const { id: written } = letterStore.insert({
         account_id: account.id,
-        kind: "balance",
         as_of: asOf,
         balance: statementOf(account.id, { to: asOf }).closing,
         currency: account.currency,

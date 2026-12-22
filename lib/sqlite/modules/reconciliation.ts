@@ -200,14 +200,14 @@ const reconciliationModule = (
     created_at: rule.createdAt,
     updated_at: rule.updatedAt,
     deleted_at: null,
-    pattern: rule.pattern ?? "",
+    pattern: rule.pattern as string,
     account: rule.account ?? null,
     party: rule.party ?? null,
     category: rule.category ?? null,
     note: rule.note,
     target_name: rule.party
       ? (nameOfAccount(rule.party)?.name ?? "")
-      : (pathsOf().get(rule.category ?? "") ?? ""),
+      : (pathsOf().get(rule.category as string) as string),
     account_name:
       rule.account === null || rule.account === undefined
         ? ""
@@ -219,7 +219,7 @@ const reconciliationModule = (
       const rows = matching.rules
         .list()
         .filter(({ note, pattern }) =>
-          uniqueKey(`${pattern ?? ""} ${note}`).includes(wanted)
+          uniqueKey(`${pattern as string} ${note}`).includes(wanted)
         );
       return {
         rows: rows.slice(offset, offset + limit).map(ruleRow),
@@ -343,13 +343,11 @@ const reconciliationModule = (
         currency,
         date: debt.due_date,
         name: debt.name,
-        keys:
-          debt.tax_number === null
-            ? {}
-            : {
-                [debt.tax_number.length === 11 ? "tckn" : "vkn"]:
-                  debt.tax_number,
-              },
+        keys: !debt.tax_number
+          ? {}
+          : {
+              [debt.tax_number.length === 11 ? "tckn" : "vkn"]: debt.tax_number,
+            },
         references: [debt.reference, debt.e_number].filter(
           (each): each is string => each !== null && each !== ""
         ),

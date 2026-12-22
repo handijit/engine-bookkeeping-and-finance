@@ -405,6 +405,9 @@ describe("the matching desk", () => {
       refused("reconciliation.line:save", { id, version: 3, note: "x" })
     ).not.toBeNull();
     expect(
+      refused("reconciliation.line:remove", { id, version: 3 })
+    ).toMatchObject({ code: "WRONG_STATUS" });
+    expect(
       books.list("reconciliation.line", {
         filters: { date: { from: "2026-12-13", to: null } },
       })
@@ -478,6 +481,8 @@ describe("the matching desk", () => {
       expect.objectContaining({ label: "Ova", line: lineOf("OVA").id })
     );
     match(lineOf("DUKKAN"), { kind: "movement", movement });
+    match(lineOf("OVA"), { kind: "account", account: ova.id });
+    expect(books.balanceOf(ova)).toBe(7_000);
     expect(
       refused("reconciliation.rule:save", {
         pattern: "x",
@@ -508,5 +513,60 @@ describe("the matching desk", () => {
     });
     expect(list("reconciliation.rule")).toHaveLength(1);
     expect(refused("reconciliation.rule:get", newId())?.code).toBe("NOT_FOUND");
+  });
+
+  test("a rule outlives its cari; a person is known by the TCKN; money the program has asks no rate", () => {
+    const books = openDesk({ currency: "EUR" });
+    const { bank, call, category, lineOf, load, match, offers, save } = books;
+    const { refused } = books;
+    const gone = books.account("Giden", { currency: "EUR" });
+    const rule = save("reconciliation.rule", {
+      pattern: "giden",
+      party: gone.id,
+    });
+    call("party.account:remove", { id: gone.id, version: gone.version });
+    expect(books.get("reconciliation.rule", rule.id)).toMatchObject({
+      target_name: "",
+    });
+    expect(
+      refused("reconciliation.rule:save", { pattern: null, party: gone.id })
+    ).not.toBeNull();
+    const person = books.account("Ayşe", {
+      currency: "EUR",
+      tax_number: "10000000146",
+    });
+    const nameless = books.account("Kimliksiz", { currency: "EUR" });
+    for (const each of [person, nameless])
+      books.entry(each, 10_000, { rate: 50_000_000 });
+    const interest = category("Faiz", "income");
+    const { id: movement } = call<Id>("treasury.quickExpense", {
+      account: bank.id,
+      category: interest.id,
+      kind: "income",
+      amount: 500,
+      rate: 50_000_000,
+      date: "2026-12-12",
+    });
+    load(
+      ["12.12.2026", "TCKN 10000000146", "100,00", "", null],
+      ["12.12.2026", "FAIZ", "5,00", "", null],
+      ["12.12.2026", "FAIZ 2", "7,00", "", null]
+    );
+    expect(offers()).toContainEqual(
+      expect.objectContaining({
+        line: lineOf("TCKN").id,
+        label: person["name"],
+      })
+    );
+    const [interestLine] = books
+      .lines()
+      .filter(({ description }) => description === "FAIZ");
+    match(interestLine as Id, { kind: "movement", movement });
+    match(
+      lineOf("FAIZ 2"),
+      { kind: "category", category: interest.id },
+      { rate: 50_000_000 }
+    );
+    expect(books.moneyIn(bank)).toBe(1_200);
   });
 });

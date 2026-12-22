@@ -115,7 +115,7 @@ const registerChequeOutputs = ({
   outputs.register({
     code: OUTPUT.cheque,
     layouts: { leaf: LEAF_TEMPLATE },
-    data: () => ({}),
+    data: chequeOf,
   });
 
   outputs.register({
@@ -136,15 +136,14 @@ const registerChequeOutputs = ({
           "BLOCKED",
           "Yalnız lira senet basılır; tutar yazıyla da yazılır."
         );
-      const place = note.issuePlace ?? cityOf();
+      const place = cityOf();
       if (place === "")
         refuse(
           "BLOCKED",
           "Senette düzenlenme yeri zorunludur; Ayarlar › Firma'da ili yazın."
         );
       const account = party.accounts.get(note.partyAccountId as AccountId);
-      const card =
-        account === null ? null : party.contacts.get(account.contactId);
+      const card = account && party.contacts.get(account.contactId);
       const other = {
         name: note.partyName,
         address: [card?.address, card?.district, card?.city]

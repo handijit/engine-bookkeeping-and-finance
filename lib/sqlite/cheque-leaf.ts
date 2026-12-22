@@ -96,7 +96,7 @@ const drawLeaf = (
         // The day on the leaf is the day it is paid on.
         date: dueDate,
         place: issuePlace ?? place,
-        payee: partyName ?? "",
+        payee: partyName as string,
       },
       { amountToWords: (value) => liraInWords(value) }
     ),

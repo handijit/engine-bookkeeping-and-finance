@@ -10,6 +10,7 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import { BOOKKEEPING_MIGRATION_CHAIN } from "./chain";
+import { accountingExportModule } from "./modules/accounting-export";
 import { attachmentsModule } from "./modules/attachments";
 import {
   billingModule,
@@ -116,6 +117,7 @@ const createBookkeepingDataHost = ({
         ...schedulesModule(world, faces),
         ...chequesModule(world, faces),
         ...reconciliationModule(world, faces),
+        ...accountingExportModule(world),
         ...shellModule(world, {
           sources: world.registry.sources,
           hasRecords: () =>

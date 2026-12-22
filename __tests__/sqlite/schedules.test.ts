@@ -520,6 +520,22 @@ describe("the rule of late and early payment", () => {
     ).toMatchObject({ state: "cancelled" });
   });
 
+  test("the rule keeps its rates when only the discount changes, and is not written over", () => {
+    const { call, refused, rule } = openSchedules();
+    rule({ latePct: 200 });
+    rule({ latePct: 200, earlyPct: 1_000 });
+    expect(call("schedules.rule.get", {})).toMatchObject({ earlyPct: 1_000 });
+    expect(
+      refused("schedules.rule.save", {
+        version: null,
+        earlyPct: 0,
+        earlyMinDays: 0,
+        latePct: 0,
+        graceDays: 0,
+      })
+    ).toMatchObject({ code: "CONFLICT" });
+  });
+
   test("a discounted document is cancelled with its discount", () => {
     const books = openSchedules();
     const { call, invoice, rule, till } = books;

@@ -101,6 +101,7 @@ describe("the attachments", () => {
               "catalog",
               "cheques",
               "reconciliation",
+              "accounting-export",
               "schedules",
               "treasury",
             ].includes(module)

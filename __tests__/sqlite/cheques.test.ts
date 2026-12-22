@@ -1,4 +1,5 @@
 import { newId } from "@handijitcom/data";
+import type { TestWorldOptions } from "@handijitcom/engine-bookkeeping-and-finance/testing";
 import { describe, expect, test } from "vitest";
 
 import { openBooks } from "../support/books";
@@ -14,8 +15,8 @@ type View = {
   readonly events: Record<string, unknown>[];
 };
 
-const openPortfolio = () => {
-  const books = openBooks();
+const openPortfolio = (options: TestWorldOptions = {}) => {
+  const books = openBooks(options);
   const { call, save } = books;
   const bank = save("treasury.account", { name: "Halkbank", kind: "bank" });
   const till = save("treasury.account", {
@@ -262,6 +263,16 @@ describe("the portfolio", () => {
     ).toBe("NOT_FOUND");
   });
 
+  test("the bank's share is not suggested for a day before the known limit", () => {
+    const books = openPortfolio({
+      now: () => Date.parse("2022-12-01T09:00:00Z"),
+    });
+    const [id = ""] = books.take(books.account("Ada"), {
+      due_date: "2022-12-12",
+    }).ids;
+    expect(books.view(id)).toMatchObject({ bankLiability: null });
+  });
+
   test("several at once, but a dishonoured cheque alone", () => {
     const books = openPortfolio();
     const { bank, call, refused, take } = books;
@@ -416,7 +427,11 @@ describe("the printed forms", () => {
     expect(consumer).toContain("Emre yazılı değildir.");
     expect(consumer).toContain("Ayşe Kaya");
     expect(print("promissory-note", theirs).html).toContain("veya emrine");
-    const [ours = ""] = give(firm, { ...note, number: "S3" }).ids;
+    const [ours = ""] = give(firm, {
+      ...note,
+      number: "S3",
+      issue_date: null,
+    }).ids;
     expect(print("promissory-note", ours).html).toMatch(
       /tarihinde Ada Ltd\. veya emrine/u
     );

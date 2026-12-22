@@ -26,7 +26,7 @@ import {
   searchClause,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
-import { STATUTORY_LIMITS } from "@handijitcom/tr-codes";
+import { isInForce, STATUTORY_LIMITS } from "@handijitcom/tr-codes";
 import { z } from "zod";
 
 import { hit, IN, rangeClause, refuse } from "../kit";
@@ -40,12 +40,8 @@ const limitOn = (
   wanted: (row: (typeof STATUTORY_LIMITS)[number]) => boolean,
   day: string
 ): number | null =>
-  STATUTORY_LIMITS.find(
-    (row) =>
-      wanted(row) &&
-      (row.validFrom === null || row.validFrom <= day) &&
-      (row.validTo === null || row.validTo >= day)
-  )?.value ?? null;
+  STATUTORY_LIMITS.find((row) => wanted(row) && isInForce(row, day))?.value ??
+  null;
 
 /**
  * What the bank of a cheque answers for when nothing stands behind it (Law 5941 article 3): the
@@ -159,7 +155,7 @@ const chequesModule = (
             "cheque",
             id,
             `${MONEY_TEXTS.chequeKinds[kind]} ${serialNo}`,
-            partyName ?? ""
+            partyName as string
           )
         ),
   });

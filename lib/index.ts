@@ -6,6 +6,15 @@ export {
   BOOKKEEPING_OUTPUT_CHANNELS,
 } from "./shared/channels";
 export {
+  BOOKED_TYPES,
+  CODE_GROUPS,
+  CODED_KINDS,
+  CODED_TYPES,
+  OTHER_SOURCES,
+  SUGGESTED_CODES,
+} from "./shared/accounting";
+export type { CodeSide, CodeSource, CodeSourceType } from "./shared/accounting";
+export {
   CHEQUE_PARTS,
   CHEQUE_SIZE_MM,
   FIRST_CHEQUE_FORM,

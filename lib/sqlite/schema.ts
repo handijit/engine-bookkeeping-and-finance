@@ -55,7 +55,7 @@ const signedMoney: Column = {
   sql: "INTEGER NOT NULL",
   spec: { type: "integer", scale: "kurus" },
 };
-const optionalMoney = (check = "$ >= 0"): Column => ({
+const optionalMoney = (check: string): Column => ({
   sql: `INTEGER CHECK (${check})`,
   spec: { type: "integer", scale: "kurus", nullable: true },
 });
@@ -120,16 +120,9 @@ const TABLES = {
     class: "main",
     columns: {
       account_id: ref("party_account"),
-      kind: choice(["balance", "ba", "bs"]),
       as_of: day,
-      period: optionalText("length($) = 7"),
       balance: signedMoney,
       currency,
-      document_count: {
-        sql: "INTEGER CHECK ($ >= 0)",
-        spec: { type: "integer", nullable: true },
-      },
-      total_base: optionalMoney(),
       response: choice(["pending", "agreed", "disagreed"], "pending"),
       // What the other side says it is: a credit balance is below zero.
       response_amount: {
@@ -140,10 +133,7 @@ const TABLES = {
       response_note: text,
     },
     index: [["account_id", "as_of"]],
-    checks: [
-      "kind = 'balance' OR period IS NOT NULL",
-      "response <> 'disagreed' OR response_amount IS NOT NULL",
-    ],
+    checks: ["response <> 'disagreed' OR response_amount IS NOT NULL"],
   },
   // accounting-export
   account_map: {
@@ -156,6 +146,7 @@ const TABLES = {
         "vat_rate",
         "withholding",
         "document_type",
+        "other",
       ]),
       source_code: required(),
       side: choice(["debit", "credit", "both"]),

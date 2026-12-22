@@ -605,6 +605,11 @@ const schedulesModule = (
         run: ({ earlyMinDays, earlyPct, graceDays, latePct, version }) => {
           const today = clock.today();
           const rule = generalRule();
+          if (rule !== null && version === null)
+            refuse(
+              "CONFLICT",
+              "Vade kuralı bu arada yazıldı; sayfayı yeniden açıp deneyin."
+            );
           billingSchedule.saveLateRule({
             name: GENERAL_RULE,
             isGeneral: true,
@@ -616,7 +621,7 @@ const schedulesModule = (
               ? { ratePct: latePct as Pct2 }
               : {
                   id: rule.id,
-                  version: version ?? 0,
+                  version: version as number,
                   ratePct: rule.ratePct,
                   startsOn: rule.startsOn,
                   // A new rate counts from tomorrow: the days behind it keep theirs.

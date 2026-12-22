@@ -12,6 +12,7 @@ const OUTPUT = Object.freeze({
   cheque: "cheque-print",
   note: "promissory-note",
   bordro: "bordro",
+  accounting: "accounting-export",
 } as const);
 
 /** Each output's name, on screen and as a file. */
@@ -28,6 +29,7 @@ const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   [OUTPUT.cheque]: "Çek yaprağı",
   [OUTPUT.note]: "Senet",
   [OUTPUT.bordro]: "Çek ve senet bordrosu",
+  [OUTPUT.accounting]: "Muhasebe aktarımı",
 });
 
 /** The invoice's layout that prints only its values, on the company's own form. */
