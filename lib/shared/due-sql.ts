@@ -27,43 +27,89 @@ const RUN_UNPAID = `COALESCE((SELECT SUM(t.amount) FROM treasury_movement t
     WHERE t.source_type = '${RUN}' AND t.source_id = run.id AND t.deleted_at IS NULL
       AND t.reversed_by IS NULL AND t.reversal_of IS NULL), 0) = 0`;
 
+/** The days open debts were postponed to, by movement: a few rows, read once for every debt. */
+const POSTPONED = `(SELECT m.id AS movement_id, p.effective_date
+    FROM billingschedule_due_override p
+    JOIN party_movement m ON m.source_type = p.source_type AND m.source_id = p.source_id
+    WHERE p.deleted_at IS NULL
+  UNION ALL
+  SELECT p.source_id, p.effective_date FROM billingschedule_due_override p
+    WHERE p.deleted_at IS NULL AND p.source_type = 'party.movement')`;
+
+/**
+ * The open debts (`o`) that fall due on a day, with it. Money not matched yet, a return and a
+ * discount written for a customer fall due on no day and are left out.
+ */
+const OPEN_FROM = `party_open_item o
+  LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
+  LEFT JOIN ${POSTPONED} late ON late.movement_id = o.movement_id`;
+const OPEN_DAY = "COALESCE(d.due_on, late.effective_date, o.due_date)";
+const FALLS_DUE = `o.kind NOT IN (${quoted([...SETTLING_KINDS, "cheque", "note", "return"])})
+    AND NOT (o.kind = 'adjustment' AND o.side = 'credit' AND EXISTS (SELECT 1 FROM party_account w
+      JOIN party_contact wc ON wc.id = w.contact_id
+      WHERE w.id = o.account_id AND wc.kind = 'customer'))`;
+const WAITING = `q.deleted_at IS NULL
+    AND q.status IN (${quoted([...WAITING_CHEQUES.received, ...WAITING_CHEQUES.issued])})`;
+const RUN_DAY = `COALESCE(${postponedTo(`'${RUN}:' || run.id`)}, run.date)`;
+const RUN_FROM = `billingschedule_recurring_run run
+  JOIN billingschedule_recurring_task task ON task.id = run.task_id AND task.kind = 'payment'
+  WHERE run.deleted_at IS NULL AND ${RUN_UNPAID}`;
+
+/**
+ * The lines of `DUE_SQL` by what a count, a total and an order read: which side, whose, when and
+ * how much in lira. It reads the open debts alone, so that a large book answers at once; `own` is
+ * the search text of a line that is no debt of a cari's account.
+ */
+const DUE_LINE_SQL = `SELECT o.movement_id AS id,
+    CASE o.side WHEN 'debit' THEN 'receivable' ELSE 'payable' END AS direction,
+    o.account_id AS account, NULL AS own, NULL AS own_name, ${OPEN_DAY} AS due_date,
+    o.open_amount, CASE o.currency WHEN 'TRY' THEN o.open_amount ELSE (SELECT
+      CAST(ROUND(o.open_amount * m.rate / 1000000.0) AS INTEGER) FROM party_movement m
+      WHERE m.id = o.movement_id) END AS open_base
+  FROM ${OPEN_FROM}
+  WHERE ${FALLS_DUE}
+  UNION ALL
+  SELECT run.id, 'payable', NULL, task.search, task.name_sort, ${RUN_DAY}, run.amount,
+    run.amount
+  FROM ${RUN_FROM}
+  UNION ALL
+  SELECT q.id, CASE q.direction WHEN 'received' THEN 'receivable' ELSE 'payable' END,
+    q.party_account_id, q.search, COALESCE(q.party_name, q.drawer_name, ''), q.due_date,
+    q.amount, q.amount_base
+  FROM treasury_cheque q
+  WHERE ${WAITING}`;
+
 /**
  * Everything the company is still to be paid or to pay, read from the open debts themselves, so
  * that nothing kept beside them can fall behind: the open invoices and hand-written debts, the
  * planned payments nobody has paid, and the cheques and notes that wait for their day (they have
- * closed the debt they were given for). Money not matched yet, a return and a discount written
- * for a customer fall due on no day and are left out.
+ * closed the debt they were given for).
  */
 const DUE_SQL = `SELECT o.movement_id AS id, m.version, m.created_at, m.updated_at,
     COALESCE(m.source_type, 'party.movement') AS source_type, COALESCE(m.source_id, m.id) AS source_id,
-    CASE m.side WHEN 'debit' THEN 'receivable' ELSE 'payable' END AS direction,
-    CASE WHEN doc.id IS NOT NULL THEN 'invoice' WHEN m.kind = 'opening' THEN 'opening'
+    CASE o.side WHEN 'debit' THEN 'receivable' ELSE 'payable' END AS direction,
+    CASE WHEN doc.id IS NOT NULL THEN 'invoice' WHEN o.kind = 'opening' THEN 'opening'
       ELSE 'movement' END AS kind,
     o.account_id AS account, c.name, c.name_sort,
     c.search || ' ' || COALESCE(doc.search, '') AS search,
     COALESCE(CASE WHEN doc.type IN (${quoted(SUPPLIER_TYPES)}) THEN doc.external_ref END,
       doc.number, m.reference) AS reference,
-    m.description, m.date, m.due_date AS original_date, ${DUE_DAY} AS due_date,
+    m.description, m.date, m.due_date AS original_date, ${OPEN_DAY} AS due_date,
     m.amount, o.open_amount, o.currency,
     CAST(ROUND(o.open_amount * m.rate / 1000000.0) AS INTEGER) AS open_base
-  FROM party_open_item o
+  FROM ${OPEN_FROM}
   JOIN party_movement m ON m.id = o.movement_id
-  JOIN party_account a ON a.id = o.account_id AND a.deleted_at IS NULL
-  JOIN party_contact c ON c.id = a.contact_id AND c.deleted_at IS NULL
-  LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
+  JOIN party_account a ON a.id = o.account_id
+  JOIN party_contact c ON c.id = a.contact_id
   LEFT JOIN commercialdocument_document doc ON m.source_type = 'commercialdocument.document'
     AND doc.id = m.source_id
-  WHERE m.reversal_of IS NULL AND m.reversed_by IS NULL
-    AND m.kind NOT IN (${quoted([...SETTLING_KINDS, "cheque", "note", "return"])})
-    AND NOT (m.kind = 'adjustment' AND m.side = 'credit' AND c.kind = 'customer')
+  WHERE ${FALLS_DUE}
   UNION ALL
   SELECT run.id, run.version, run.created_at, run.updated_at, '${RUN}', run.id, 'payable', 'planned',
     NULL, task.name, task.name_sort, task.search, '', COALESCE(task.note, ''), run.date, run.date,
-    COALESCE(${postponedTo(`'${RUN}:' || run.id`)}, run.date), run.amount, run.amount,
+    ${RUN_DAY}, run.amount, run.amount,
     task.currency, run.amount
-  FROM billingschedule_recurring_run run
-  JOIN billingschedule_recurring_task task ON task.id = run.task_id AND task.kind = 'payment'
-  WHERE run.deleted_at IS NULL AND ${RUN_UNPAID}
+  FROM ${RUN_FROM}
   UNION ALL
   SELECT q.id, q.version, q.created_at, q.updated_at, '${CHEQUE_TARGET}', q.id,
     CASE q.direction WHEN 'received' THEN 'receivable' ELSE 'payable' END, q.kind,
@@ -74,7 +120,6 @@ const DUE_SQL = `SELECT o.movement_id AS id, m.version, m.created_at, m.updated_
   FROM treasury_cheque q
   LEFT JOIN party_account qa ON qa.id = q.party_account_id
   LEFT JOIN party_contact qc ON qc.id = qa.contact_id
-  WHERE q.deleted_at IS NULL
-    AND q.status IN (${quoted([...WAITING_CHEQUES.received, ...WAITING_CHEQUES.issued])})`;
+  WHERE ${WAITING}`;
 
-export { DUE_DAY, DUE_SQL };
+export { DUE_DAY, DUE_LINE_SQL, DUE_SQL, OPEN_DAY, OPEN_FROM };

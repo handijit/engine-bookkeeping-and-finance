@@ -1,3 +1,4 @@
+import { searchText } from "@handijitcom/data";
 import { addDays } from "@handijitcom/date";
 import type { Kurus, Rate6 } from "@handijitcom/decimal";
 import type {
@@ -26,9 +27,11 @@ import {
   DISPATCH_INVOICED,
   DISPATCH_TYPES,
   DOCUMENT,
+  DOCUMENT_STATES,
   DOCUMENT_TYPES,
   DOCUMENT_VOID,
   DUE_DAY,
+  DUE_LINE_SQL,
   INVOICE_WITHIN,
   MONEY_TEXTS,
   PRODUCT,
@@ -45,14 +48,14 @@ import {
   inClause,
   operation,
   operationTable,
-  readPage,
+  rangeClause,
   searchClause,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { DOCUMENT_ITEM, goodsOfProduct } from "../goods";
-import { hit, IN, quoted, rangeClause, refuse } from "../kit";
+import { hit, IN, quoted, readFound, refuse } from "../kit";
 import { UNBILLED_TASK } from "../world";
 import type { BookkeepingWorld } from "../world";
 import type { TreasuryFaces } from "./treasury";
@@ -293,6 +296,10 @@ const DOCUMENT_FROM = `commercialdocument_document doc
   LEFT JOIN party_movement m ON m.id = doc.movement_id
   LEFT JOIN party_open_item o ON o.movement_id = doc.movement_id
   LEFT JOIN party_item_due d ON d.movement_id = doc.movement_id AND d.deleted_at IS NULL`;
+const SEARCHED_FROM = DOCUMENT_FROM.replace(
+  " doc\n",
+  " doc INDEXED BY bookkeeping_document_list_idx\n"
+);
 /** A sales invoice whose e-Fatura or e-Arşiv number is not written yet. */
 const LACKS_E_DOCUMENT = `(doc.type IN (${quoted(SALES_INVOICE_TYPES)})
   AND doc.finalized_at IS NOT NULL AND doc.edocument_number IS NULL AND NOT ${DOCUMENT_VOID})`;
@@ -308,20 +315,57 @@ const documentSelect = (today: string): string => `doc.id, doc.version,
   doc.external_ref`;
 
 const UNPAID: readonly DocumentState[] = ["open", "partial", "overdue"];
-/** The few documents a state is among, found by an index: the state itself is worked out. */
-const amongSql = (states: readonly string[]): string =>
-  states.length === 0
-    ? ""
-    : states.every((state) => isOneOf(UNPAID, state))
-      ? `doc.id IN (SELECT m2.source_id FROM party_open_item o2
-          JOIN party_movement m2 ON m2.id = o2.movement_id
-          WHERE m2.source_type = '${DOCUMENT_SOURCE}')`
-      : states.every((state) => state === "draft")
-        ? "doc.finalized_at IS NULL"
-        : states.every((state) => state === "cancelled")
-          ? `doc.id IN (SELECT e2.document_id FROM commercialdocument_event e2
-              WHERE e2.kind IN ('cancelled', 'rejected'))`
-          : "";
+const isOnly = (states: readonly string[], state: string): boolean =>
+  states.every((asked) => asked === state);
+const isUnpaidState = (state: string): boolean =>
+  (UNPAID as readonly string[]).includes(state);
+/** A filter nothing is chosen in. */
+const isBlank = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  value === false ||
+  value === "" ||
+  (Array.isArray(value) && value.length === 0);
+const IS_DEBT = `doc.type IN (${quoted(DEBT_TYPES)})`;
+/**
+ * The documents in one of the states. The states a list opens with are read from the open debts
+ * and the events; the others are worked out for each document.
+ */
+const inStates = (states: readonly string[], today: string): string => {
+  if (states.length === 0) return "";
+  if (isOnly(states, "draft")) return "doc.finalized_at IS NULL";
+  if (isOnly(states, "cancelled"))
+    return `doc.finalized_at IS NOT NULL AND doc.id IN (SELECT e2.document_id
+      FROM commercialdocument_event e2 WHERE e2.kind IN ('cancelled', 'rejected'))`;
+  if (isOnly(states, "paid"))
+    // `+`: read from the newest, not by type, so that the first page is found at once.
+    return `doc.finalized_at IS NOT NULL AND +${IS_DEBT} AND NOT ${DOCUMENT_VOID}
+      AND NOT EXISTS (SELECT 1 FROM party_open_item left_open
+        WHERE left_open.movement_id = doc.movement_id)`;
+  const isUnpaid =
+    states.length === UNPAID.length &&
+    UNPAID.every((state) => states.includes(state));
+  const isLate = isOnly(states, "overdue");
+  if (isLate || isUnpaid)
+    return `${IS_DEBT} AND doc.movement_id IN (SELECT id FROM (${DUE_LINE_SQL})${
+      isLate ? ` WHERE due_date < '${today}'` : ""
+    })`;
+  return `${stateSql(today)} IN (${quoted(DOCUMENT_STATES.map(({ value }) => value).filter((state) => states.includes(state)))})`;
+};
+/**
+ * How many documents are paid: the debts written, less the cancelled ones and those still open.
+ * Asking each document instead takes seconds in a large book.
+ */
+const PAID_COUNT = `SELECT
+  (SELECT COUNT(*) FROM commercialdocument_document doc INDEXED BY bookkeeping_document_list_idx
+    WHERE doc.deleted_at IS NULL AND doc.finalized_at IS NOT NULL AND ${IS_DEBT})
+  - (SELECT COUNT(*) FROM commercialdocument_document doc
+    WHERE doc.deleted_at IS NULL AND doc.finalized_at IS NOT NULL AND ${IS_DEBT}
+      AND doc.id IN (SELECT document_id FROM commercialdocument_event
+        WHERE kind IN ('cancelled', 'rejected')))
+  - (SELECT COUNT(*) FROM party_open_item o CROSS JOIN commercialdocument_document doc
+    WHERE doc.movement_id = o.movement_id AND doc.deleted_at IS NULL
+      AND ${IS_DEBT} AND NOT ${DOCUMENT_VOID}) AS paid`;
 const SORTS: Readonly<Record<string, string>> = {
   number: "doc.number",
   payable: "doc.payable_amount",
@@ -447,17 +491,28 @@ const billingModule = (
       const way = sort.direction === "desc" ? "DESC" : "ASC";
       const column = SORTS[sort.field];
       const lacksNumber = filters["no-e-document"] === true;
-      return readPage(data.db, {
-        select: documentSelect(today),
-        from: DOCUMENT_FROM,
+      const isPaidTab =
+        states.length > 0 &&
+        isOnly(states, "paid") &&
+        search.trim() === "" &&
+        Object.keys(filters).every(
+          (key) => key === "state" || isBlank(filters[key])
+        );
+      const isNarrow = states.length > 0 && states.every(isUnpaidState);
+      return readFound(data.db, {
+        select: "doc.id",
+        // A search looks at every document: in the index that holds what it reads.
+        from:
+          search.trim() === "" || filters["account"] !== undefined
+            ? DOCUMENT_FROM
+            : SEARCHED_FROM,
         where: allOf([
           { sql: "doc.deleted_at IS NULL", params: [] },
-          { sql: amongSql(states), params: [] },
+          { sql: inStates(states, today), params: [] },
           searchClause("doc.search", search),
           inClause("doc.type", filters["type"]),
           inClause("doc.account_id", filters["account"]),
-          rangeClause("doc.date", filters["date"]),
-          inClause(stateSql(today), states),
+          rangeClause("doc.date", filters["date"] ?? {}),
           { sql: lacksNumber ? LACKS_E_DOCUMENT : "", params: [] },
         ]),
         orderBy:
@@ -466,6 +521,16 @@ const billingModule = (
             : `${column} ${way}, doc.date DESC, doc.id`,
         offset,
         limit,
+        total: isPaidTab
+          ? () => (read.one(PAID_COUNT) as { paid: number }).paid
+          : isNarrow
+            ? "once"
+            : undefined,
+        rows: (ids, marks) =>
+          read.all(
+            `SELECT ${documentSelect(today)} FROM ${DOCUMENT_FROM} WHERE doc.id IN (${marks})`,
+            ...ids
+          ),
       });
     },
     get: (id) =>
@@ -540,11 +605,13 @@ const billingModule = (
       read
         .all<{ id: string; number: string; type: string; party: string }>(
           `SELECT doc.id, ${NUMBER} AS number, doc.type, COALESCE(doc.party_name, '') AS party
-            FROM commercialdocument_document doc
-            WHERE doc.deleted_at IS NULL AND doc.finalized_at IS NOT NULL
+            FROM commercialdocument_document doc INDEXED BY bookkeeping_document_list_idx
+            WHERE doc.deleted_at IS NULL
+              AND (doc.search LIKE ? OR doc.edocument_number LIKE ?) AND doc.finalized_at IS NOT NULL
               AND (doc.number LIKE ? OR doc.external_ref LIKE ? OR doc.edocument_number LIKE ?)
             ORDER BY doc.date DESC LIMIT ?`,
-          ...Array.from({ length: 3 }, () => `%${search.trim()}%`),
+          `%${searchText(search)}%`,
+          ...Array.from({ length: 4 }, () => `%${search.trim()}%`),
           // A word of a name is the cari's own hit; a number has a digit in it.
           /\d/u.test(search) ? limit : 0
         )

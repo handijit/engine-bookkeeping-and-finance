@@ -6,7 +6,7 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // above the measured size: enough to catch another entry bundled in by a relative import or a
 // peer copied into the build.
 const BUDGETS = {
-  "build/index.mjs": 30_000,
+  "build/index.mjs": 32_000,
   "build/sqlite.mjs": 70_000,
   "build/react.mjs": 85_000,
   "build/testing.mjs": 3_000,

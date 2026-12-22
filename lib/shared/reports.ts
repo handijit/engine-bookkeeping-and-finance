@@ -5,7 +5,7 @@ import type {
   ReportGroup,
 } from "@handijitcom/report";
 
-import { DUE_DAY } from "./due-sql";
+import { OPEN_DAY, OPEN_FROM } from "./due-sql";
 import {
   AS_OF_FILTER,
   CURRENCY,
@@ -70,10 +70,9 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
     keywords: "tedarikçi borç ödenecek vade yaşlandırma",
     source: (values) => ({
       sql: `WITH open_credit AS (
-          SELECT o.account_id, o.open_amount, m.side, m.date, ${DUE_DAY} AS due,
-            CAST(julianday(?) - julianday(${DUE_DAY}) AS INTEGER) AS late
-          FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
-          LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL),
+          SELECT o.account_id, o.open_amount, o.side, o.date, ${OPEN_DAY} AS due,
+            CAST(julianday(?) - julianday(${OPEN_DAY}) AS INTEGER) AS late
+          FROM ${OPEN_FROM}),
         aged AS (
           SELECT account_id, MIN(CASE WHEN side = 'credit' THEN date END) AS oldest,
             MIN(CASE WHEN side = 'credit' THEN due END) AS due,

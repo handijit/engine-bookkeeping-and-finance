@@ -14,6 +14,7 @@ import { vatRateOn } from "@handijitcom/domain-tax";
 import {
   CHEQUE_TARGET,
   DUE,
+  DUE_LINE_SQL,
   DUE_SQL,
   RECURRING,
 } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -30,14 +31,13 @@ import {
   inClause,
   operation,
   operationTable,
-  readPage,
-  searchClause,
+  rangeClause,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
-import { uniqueKey } from "@handijitcom/data";
+import { searchWords, uniqueKey } from "@handijitcom/data";
 import { z } from "zod";
 
-import { IN, rangeClause, refuse } from "../kit";
+import { IN, readFound, refuse } from "../kit";
 import type { Reader } from "../kit";
 import type { BookkeepingWorld } from "../world";
 import { DOCUMENT_SOURCE } from "./billing";
@@ -97,7 +97,7 @@ const dueTotals = (
     `SELECT direction, SUM(CASE WHEN due_date < ? THEN open_base ELSE 0 END) AS overdue,
         SUM(CASE WHEN due_date = ? THEN open_base ELSE 0 END) AS today,
         SUM(CASE WHEN due_date > ? THEN open_base ELSE 0 END) AS week
-      FROM (${DUE_SQL}) WHERE due_date <= ? GROUP BY direction`,
+      FROM (${DUE_LINE_SQL}) WHERE due_date <= ? GROUP BY direction`,
     today,
     today,
     today,
@@ -112,6 +112,12 @@ const dueTotals = (
     };
   };
   return { receivable: of("receivable"), payable: of("payable") };
+};
+
+/** What Vadeler is ordered by, over `DUE_LINE_SQL`. */
+const LINE_SORTS: Readonly<Record<string, string>> = {
+  name: `COALESCE((SELECT c.name_sort FROM party_account a
+    JOIN party_contact c ON c.id = a.contact_id WHERE a.id = account), own_name)`,
 };
 
 /** How often a record repeats, as the calendar rule says it and back. */
@@ -172,27 +178,51 @@ const schedulesModule = (
         params: [],
       },
     ]);
+  /** A word of the search in a line's own text, in its cari's or in its document's. */
+  const matchesWord = (word: string) => ({
+    sql: `(' ' || own) LIKE ?
+      OR account IN (SELECT a.id FROM party_account a JOIN party_contact c ON c.id = a.contact_id
+        WHERE (' ' || c.search) LIKE ?)
+      OR id IN (SELECT o.movement_id FROM party_open_item o
+        CROSS JOIN commercialdocument_document doc
+          INDEXED BY bookkeeping_document_movement_idx ON doc.movement_id = o.movement_id
+        WHERE doc.deleted_at IS NULL AND (' ' || doc.search) LIKE ?)`,
+    params: Array.from({ length: 3 }, () => `% ${word}%`),
+  });
   const readOnly = (): never =>
     refuse("WRONG_STATUS", "Vade kaynağından gelir; belgesinden değiştirin.");
   const dues: RecordService = {
     list: ({ filters, limit, offset, search, sort }) => {
       const today = clock.today();
       const way = sort.direction === "desc" ? "DESC" : "ASC";
-      const column = sort.field === "name" ? "name_sort" : sort.field;
-      return readPage(data.db, {
-        select: dueSelect(today),
-        from: `(${DUE_SQL})`,
+      const column = LINE_SORTS[sort.field] ?? sort.field;
+      const kinds = inClause("kind", filters["kind"]);
+      // The page's lines are found among the few columns that choose them, then read whole.
+      return readFound(data.db, {
+        select: "id",
+        from: `(${DUE_LINE_SQL})`,
         where: allOf([
-          searchClause("search", search),
+          ...searchWords(search).map(matchesWord),
           inClause("direction", filters["direction"]),
-          inClause("kind", filters["kind"]),
+          kinds.sql === ""
+            ? kinds
+            : {
+                sql: `id IN (SELECT id FROM (${DUE_SQL}) WHERE ${kinds.sql})`,
+                params: kinds.params,
+              },
           inClause("account", filters["account"]),
-          rangeClause("due_date", filters["date"]),
+          rangeClause("due_date", filters["date"] ?? {}),
           stateClause((filters["state"] ?? []) as readonly DueState[], today),
         ]),
         orderBy: `${column} ${way}, due_date, id`,
         offset,
         limit,
+        total: "once",
+        rows: (ids, marks) =>
+          read.all(
+            `SELECT ${dueSelect(today)} FROM (${DUE_SQL}) WHERE id IN (${marks})`,
+            ...ids
+          ),
       });
     },
     get: (id) =>
@@ -487,7 +517,7 @@ const schedulesModule = (
             `SELECT due_date AS day, COUNT(*) AS count,
                 SUM(CASE direction WHEN 'receivable' THEN open_base ELSE 0 END) AS receivable,
                 SUM(CASE direction WHEN 'payable' THEN open_base ELSE 0 END) AS payable
-              FROM (${DUE_SQL}) WHERE due_date BETWEEN ? AND ? GROUP BY due_date ORDER BY due_date`,
+              FROM (${DUE_LINE_SQL}) WHERE due_date BETWEEN ? AND ? GROUP BY due_date ORDER BY due_date`,
             from,
             to
           ),

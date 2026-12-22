@@ -211,12 +211,29 @@ const declared = (short: string, table: Table): TableDefinition =>
 type BookkeepingTableName = "setting" | keyof typeof TABLES;
 
 /**
+ * What the engine's own lists read of the packages' tables, each from an index alone: the search
+ * and the count of the documents, the documents of the open debts, a till's standing movements and
+ * the lines a tax report adds up. A book of 500,000 documents answers by them.
+ */
+const LIST_INDEXES_SQL = `
+CREATE INDEX bookkeeping_document_list_idx ON commercialdocument_document
+  (date, number, id, type, search, edocument_number, finalized_at, deleted_at) WHERE deleted_at IS NULL;
+CREATE INDEX bookkeeping_document_movement_idx ON commercialdocument_document
+  (movement_id, type, date, number, id, search) WHERE deleted_at IS NULL AND movement_id IS NOT NULL;
+CREATE INDEX bookkeeping_money_list_idx ON treasury_movement
+  (account_id, date, created_at, id, kind) WHERE reversed_by IS NULL AND reversal_of IS NULL;
+CREATE INDEX bookkeeping_line_tax_idx ON commercialdocument_line
+  (document_id, vat_rate, withholding_code, base_amount, vat_amount, withholding_amount, id)
+  WHERE deleted_at IS NULL;`;
+
+/**
  * The engine's tables (engine document section 3.1) as one migration step. Until the engine is
  * published this step may change; once a program has shipped, every change is a new step.
  */
 const BOOKKEEPING_SCHEMA_V1_SQL = [
   SETTING.step,
   ...Object.entries(TABLES).map(([short, table]) => sqlOf(short, table)),
+  LIST_INDEXES_SQL,
 ].join("\n\n");
 
 /** The declarations of the tables by their short name, for the store. */

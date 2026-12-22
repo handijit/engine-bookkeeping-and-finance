@@ -1,8 +1,8 @@
 import type { FieldIssue, JsonValue } from "@handijitcom/data";
 import type { SqlConnection, SqlValue } from "@handijitcom/data/sqlite";
 import { EngineError } from "@handijitcom/engine-kit";
-import type { SearchHit } from "@handijitcom/engine-kit";
-import { allOf } from "@handijitcom/engine-kit/sqlite";
+import type { RecordServiceRow, SearchHit } from "@handijitcom/engine-kit";
+import { readPage } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 /** The refusals of the engine's own rules (engine document section 5). */
@@ -83,24 +83,68 @@ const hit = (
   subtitle,
 });
 
+type Found = Parameters<typeof readPage>[1] & {
+  /**
+   * How the rows are counted: by the list's own question (left out), by one that answers sooner,
+   * or `"once"`, together with the page, for a list whose finding is the slow part.
+   */
+  readonly total?: (() => number) | "once" | undefined;
+  /** Reads the rows of these ids whole, in any order (`marks`: their question marks). */
+  readonly rows: (
+    ids: readonly string[],
+    marks: string
+  ) => readonly (RecordServiceRow & { readonly id: string })[];
+};
+
+type Page = {
+  readonly rows: readonly { id: string }[];
+  readonly total: number;
+};
+
+const pageOf = (
+  db: SqlConnection,
+  query: Parameters<typeof readPage>[1],
+  total: Found["total"]
+): Page => {
+  if (total === undefined) return readPage<{ id: string }>(db, query);
+  const { from, limit, offset, orderBy, select, where } = query;
+  const isOnce = total === "once";
+  const rows = db
+    .prepare(
+      `SELECT ${select}${isOnce ? ", COUNT(*) OVER () AS found" : ""} FROM ${from}
+        WHERE ${where.sql === "" ? "1" : where.sql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
+    )
+    .all(...where.params, limit, offset) as { id: string; found: number }[];
+  if (!isOnce) return { rows, total: total() };
+  const [first] = rows;
+  // A page past the end has no row to carry the count.
+  return first === undefined && offset > 0
+    ? readPage<{ id: string }>(db, query)
+    : { rows, total: first?.found ?? 0 };
+};
+
+/**
+ * A page of a list too long to read whole: its ids are found, counted and ordered over the few
+ * columns that choose them (`select` names the id), and only the page's own rows are read.
+ */
+const readFound = (
+  db: SqlConnection,
+  { rows, total, ...query }: Found
+): { readonly rows: RecordServiceRow[]; readonly total: number } => {
+  const page = pageOf(db, query, total);
+  const ids = page.rows.map(({ id: found }) => found);
+  const whole = new Map(
+    rows(ids, ids.map(() => "?").join(", ")).map((row) => [row.id, row])
+  );
+  return {
+    rows: ids.map((found) => whole.get(found) as RecordServiceRow),
+    total: page.total,
+  };
+};
+
 /** The engine's own values as a SQL list. */
 const quoted = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
 
-/** A date range of a list's filter. */
-const rangeClause = (
-  column: string,
-  value: unknown
-): ReturnType<typeof allOf> => {
-  const { from = null, to = null } = (value ?? {}) as {
-    from?: string | null;
-    to?: string | null;
-  };
-  return allOf([
-    ...(from === null ? [] : [{ sql: `${column} >= ?`, params: [from] }]),
-    ...(to === null ? [] : [{ sql: `${column} <= ?`, params: [to] }]),
-  ]);
-};
-
 export type { BookkeepingRefusal, Reader };
-export { createReader, hit, IN, quoted, rangeClause, refuse };
+export { createReader, hit, IN, quoted, readFound, refuse };

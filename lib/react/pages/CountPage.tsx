@@ -2,9 +2,9 @@ import { formatQuantity, parseQuantity } from "@handijitcom/app-kit";
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   EditableGrid,
+  LeaveQuestion,
   ListPage,
   useNavigation,
-  useUnsavedWork,
 } from "@handijitcom/app-kit/react";
 import {
   ConfirmDialog,
@@ -45,7 +45,6 @@ const CountPage: FC = () => {
   const [revision, reload] = useRevision();
   const [dialog, setDialog] = useState<"scope" | "apply" | null>(null);
   const isCounting = Object.keys(counted).length > 0;
-  useUnsavedWork(isCounting);
   const places = useLoad(async () => {
     const [warehouses, groups] = await Promise.all([
       call<Page<Named>>("catalog.warehouse:list", { limit: 200 }),
@@ -240,6 +239,7 @@ const CountPage: FC = () => {
           ]}
         />
       </ListPage>
+      <LeaveQuestion isDirty={isCounting} />
       {dialog === "scope" ? (
         <ScopeDialog
           warehouses={places.data?.warehouses ?? []}

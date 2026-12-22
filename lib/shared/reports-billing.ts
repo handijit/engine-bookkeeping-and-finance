@@ -208,7 +208,8 @@ const VAT: ReportDefinition = {
     })),
   ],
   fields: ["month_sort", "search"],
-  filters: [{ ...PERIOD, default: "year" }, SEARCH],
+  // VAT is declared month by month.
+  filters: [{ ...PERIOD, default: "month" }, SEARCH],
   groupings: [
     {
       key: "month",

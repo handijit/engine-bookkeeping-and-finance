@@ -35,6 +35,7 @@ import {
   inClause,
   operation,
   operationTable,
+  rangeClause,
   readPage,
   searchClause,
   textOf,
@@ -43,7 +44,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { newId, uniqueKey } from "@handijitcom/data";
 import { z } from "zod";
 
-import { hit, IN, rangeClause, refuse } from "../kit";
+import { hit, IN, refuse } from "../kit";
 import { lateDuesOf } from "./schedules";
 import { ACCOUNT_TARGET, PROMISE_TASK } from "../world";
 import type { BookkeepingWorld, StoredRow } from "../world";
@@ -231,7 +232,7 @@ const partyModule = (
           searchClause("c.search", search),
           inClause("m.account_id", filters.account),
           inClause("m.side", filters.side),
-          rangeClause("m.date", filters.date),
+          rangeClause("m.date", filters.date ?? {}),
         ]),
         orderBy:
           sort.direction === "desc" ? "m.date DESC, m.id DESC" : "m.date, m.id",

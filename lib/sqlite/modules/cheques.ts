@@ -23,6 +23,7 @@ import {
   inClause,
   operation,
   operationTable,
+  rangeClause,
   readPage,
   searchClause,
 } from "@handijitcom/engine-kit/sqlite";
@@ -30,7 +31,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { isInForce, STATUTORY_LIMITS } from "@handijitcom/tr-codes";
 import { z } from "zod";
 
-import { hit, IN, rangeClause, refuse } from "../kit";
+import { hit, IN, refuse } from "../kit";
 import type { BookkeepingWorld } from "../world";
 import type { TreasuryFaces } from "./treasury";
 
@@ -131,7 +132,7 @@ const chequesModule = (
           inClause("q.direction", filters["direction"]),
           inClause("q.kind", filters["kind"]),
           inClause("q.party_account_id", filters["account"]),
-          rangeClause("q.due_date", filters["date"]),
+          rangeClause("q.due_date", filters["date"] ?? {}),
         ]),
         orderBy: `${SORTS[sort.field] ?? "q.due_date"} ${way}, q.due_date, q.id`,
         offset,

@@ -12,6 +12,9 @@ import { openBooks } from "../support/books";
 const COMPANY = Number(process.env["VOLUME_COMPANY"] ?? 200);
 const COPIES = Number(process.env["VOLUME_COPIES"] ?? 100);
 const DOCUMENTS = 25;
+/** What the two reports of the invoices open with. */
+const MONTH = { from: "2026-11-01", to: "2026-11-30" };
+const YEAR = { from: "2026-01-01", to: "2026-12-31" };
 const ENTRIES = 65;
 const PAYMENTS = 10;
 const NAMES = ["Aydın", "Bereket", "Çınar", "Demir", "Güneş", "İpek", "Şahin"];
@@ -253,6 +256,18 @@ it.runIf(process.env["VOLUME"] === "1")(
         { search: "bereket", limit: 100 },
       ],
       [
+        "unpaid documents",
+        300,
+        "billing.document:list",
+        { filters: { state: ["open", "partial", "overdue"] }, limit: 100 },
+      ],
+      [
+        "paid documents",
+        1_000,
+        "billing.document:list",
+        { filters: { state: ["paid"] }, limit: 100 },
+      ],
+      [
         "overdue documents",
         300,
         "billing.document:list",
@@ -268,7 +283,13 @@ it.runIf(process.env["VOLUME"] === "1")(
         "VAT report",
         2_000,
         "dashboard.report.page",
-        { id: "billing.vat", request: {} },
+        { id: "billing.vat", request: { filters: { period: MONTH } } },
+      ],
+      [
+        "sales of a year",
+        5_000,
+        "dashboard.report.page",
+        { id: "billing.trade", request: { filters: { period: YEAR } } },
       ],
       [
         "a month's books",
