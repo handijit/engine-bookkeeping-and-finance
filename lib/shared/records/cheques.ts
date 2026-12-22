@@ -5,6 +5,7 @@ import type {
 } from "@handijitcom/domain-treasury";
 import { defineRecord } from "@handijitcom/engine-kit";
 
+import { CURRENCY_FIELD } from "../currency";
 import { MONEY_TEXTS } from "../treasury-texts";
 
 const optionsOf = <T extends string>(
@@ -22,6 +23,14 @@ const CHEQUE_DIRECTIONS = optionsOf<ChequeDirection>(
   MONEY_TEXTS.chequeDirections
 );
 const CHEQUE_STATES = optionsOf<ChequeStatus>(MONEY_TEXTS.chequeStatuses);
+
+/**
+ * Whose paper it is, in SQL (`paper` its table): the name written on it, else the cari that gave
+ * it (the field is left empty for the cari's own). A paper the company gave has none to name.
+ */
+const drawerSql = (paper: string): string =>
+  `COALESCE(NULLIF(${paper}.drawer_name, ''),
+    CASE WHEN ${paper}.direction = 'received' THEN ${paper}.party_name END)`;
 
 /** What a file kept beside a cheque (its picture) points at. */
 const CHEQUE_TARGET = "treasury.cheque";
@@ -84,7 +93,7 @@ const CHEQUE = defineRecord({
     branch: text("Şube"),
     due_date: day("Vade"),
     amount: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
-    currency: text("Para birimi"),
+    currency: CURRENCY_FIELD,
     place: text("Yer"),
     status: {
       kind: "choice",
@@ -145,5 +154,6 @@ export {
   CHEQUE_STATES,
   CHEQUE_TARGET,
   DISHONOURED,
+  drawerSql,
   WAITING_CHEQUES,
 };

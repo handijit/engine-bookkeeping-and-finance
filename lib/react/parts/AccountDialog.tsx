@@ -4,7 +4,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramRecordDialogProps } from "@handijitcom/app-kit/program-react";
 import { DuplicateNotice, useNavigation } from "@handijitcom/app-kit/react";
-import { ACCOUNT_CURRENCIES } from "@handijitcom/engine-bookkeeping-and-finance";
+import { CURRENCY_OPTIONS } from "@handijitcom/engine-bookkeeping-and-finance";
 import { Input, Select } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
@@ -141,10 +141,7 @@ const NewAccountDialog: FC<NewAccountDialogProps> = ({
                 setCurrency(next);
                 onChange(next);
               }}
-              options={ACCOUNT_CURRENCIES.map((code) => ({
-                value: code,
-                label: code === "TRY" ? "Türk lirası" : code,
-              }))}
+              options={[...CURRENCY_OPTIONS]}
             />
           ),
         }}

@@ -415,7 +415,7 @@ test("QA gates", async () => {
       },
       {
         name: "Banka",
-        open: moneyAccount("Ziraat Bankası"),
+        open: moneyAccount("Ticari hesap"),
         tabs: ["Bilgiler"],
         dialogs: ["Bilgileri düzenle"].map(menuDialog),
       },
@@ -428,7 +428,7 @@ test("QA gates", async () => {
       {
         name: "Gider",
         open: async (page) => {
-          await moneyAccount("Ziraat Bankası")(page);
+          await moneyAccount("Ticari hesap")(page);
           await asPage(page)
             .getByRole("row", { name: /Elektrik faturası/ })
             .click();
@@ -527,7 +527,7 @@ test("QA gates", async () => {
       {
         name: "Ekstre eşleştirme",
         open: async (page) => {
-          await moneyAccount("Ziraat Bankası")(page);
+          await moneyAccount("Ticari hesap")(page);
           await tab(page, "Ekstre eşleştirme");
         },
         dialogs: ["Eşleştir", "Değiştir", "Yok say"]
@@ -546,22 +546,22 @@ test("QA gates", async () => {
       {
         name: "Ekstre yükleme",
         open: async (page) => {
-          await moneyAccount("Ziraat Bankası")(page);
+          await moneyAccount("Ticari hesap")(page);
           await tab(page, "Ekstre eşleştirme");
           await button("Ekstre yükle")(page);
         },
       },
-      listTab("Cariler", "Gruplar", ["Cari grubu ekle"]),
-      listTab("Cariler", "Etiketler", ["Etiket ekle"]),
+      listTab("Cariler", "Gruplar", ["Yeni cari grubu"]),
+      listTab("Cariler", "Etiketler", ["Yeni etiket"]),
       listTab("Cariler", "Kurallar"),
-      listTab("Ürünler", "Gruplar", ["Ürün grubu ekle"]),
-      listTab("Ürünler", "Depolar", ["Depo ekle"]),
+      listTab("Ürünler", "Gruplar", ["Yeni ürün grubu"]),
+      listTab("Ürünler", "Depolar", ["Yeni depo"]),
       listTab("Kasa ve banka", "Gelir ve gider türleri", [
-        "Gelir gider türü ekle",
+        "Yeni gelir gider türü",
       ]),
-      listTab("Kasa ve banka", "Hazır açıklamalar", ["Hazır açıklama ekle"]),
+      listTab("Kasa ve banka", "Hazır açıklamalar", ["Yeni hazır açıklama"]),
       listTab("Kasa ve banka", "Eşleştirme kuralları", [
-        "Eşleştirme kuralı ekle",
+        "Yeni eşleştirme kuralı",
       ]),
       { name: "Raporlar", open: { menu: "Raporlar" } },
       {
@@ -602,10 +602,15 @@ test("QA gates", async () => {
         },
       },
       section("Firma"),
-      section("Belge serileri", ["Belge serisi ekle"]),
+      section("Belge serileri", ["Yeni belge serisi"]),
       section("Cihazlar"),
       ...["Örnek veri", "Yedekleme", "Lisans"].map((name) => section(name)),
     ],
+    // Every tour Yardım lists is walked to its end: a step without its target is a finding.
+    tours: {
+      open: (page) =>
+        asPage(page).getByText("Yardım", { exact: true }).first().click(),
+    },
     tasks: [
       {
         name: "G1 Yeni müşteriye 3 satırlı fatura kes, yazdır",
@@ -728,7 +733,7 @@ test("QA gates", async () => {
         },
         run: async (page) => {
           const p = asPage(page);
-          await moneyAccount("Ziraat Bankası")(page);
+          await moneyAccount("Ticari hesap")(page);
           await tab(page, "Ekstre eşleştirme");
           await button("Ekstre yükle")(page);
           await button("Dosya seç")(page);

@@ -5,6 +5,7 @@ import {
   CHEQUE_KINDS,
   CHEQUE_STATES,
   DISHONOURED,
+  drawerSql,
   WAITING_CHEQUES,
 } from "./records/cheques";
 import { caseOf, CURRENCY, CURRENCY_FILTER, money } from "./report-columns";
@@ -21,8 +22,15 @@ const CHEQUE_SQL = `c.id, c.serial_no AS number, c.search, c.kind, c.direction, 
   ${caseOf("c.kind", wordsOf(CHEQUE_KINDS))} AS kind_name,
   ${caseOf("c.direction", wordsOf(CHEQUE_DIRECTIONS))} AS direction_name,
   ${caseOf("c.status", wordsOf(CHEQUE_STATES))} AS status_name,
-  c.party_name, c.drawer_name AS drawer, c.bank_name AS bank, c.due_date,
-  c.amount, c.currency`;
+  c.party_name, ${drawerSql("c")} AS drawer, c.bank_name AS bank, c.due_date,
+  CASE c.direction WHEN 'received' THEN c.amount END AS to_collect,
+  CASE c.direction WHEN 'issued' THEN c.amount END AS to_pay, c.currency`;
+
+/** What comes in and what goes out never add up to one total. */
+const AMOUNTS = [
+  money("to_collect", "Tahsil edilecek"),
+  money("to_pay", "Ödenecek"),
+];
 
 const NUMBER = {
   key: "number",
@@ -96,7 +104,7 @@ const PORTFOLIO: ReportDefinition = {
     BANK,
     STATUS,
     CURRENCY,
-    money("amount", "Tutar"),
+    ...AMOUNTS,
   ],
   fields: ["month_sort", "search", "kind", "direction"],
   filters: [
@@ -132,7 +140,7 @@ const PORTFOLIO: ReportDefinition = {
     {
       key: "status",
       label: "Duruma göre",
-      columns: ["status_name", "currency"],
+      columns: ["status_name", "direction_name", "currency"],
     },
   ],
   sort: { key: "due_date", direction: "asc" },
@@ -171,7 +179,7 @@ const DISHONOURS: ReportDefinition = {
     { key: "bank_note", label: "Banka şerhi", kind: "text", width: 28 },
     CURRENCY,
     money("bank_liability", "Bankanın ödeyeceği"),
-    money("amount", "Tutar"),
+    ...AMOUNTS,
   ],
   fields: ["search", "direction"],
   filters: [

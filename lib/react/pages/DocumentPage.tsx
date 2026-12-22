@@ -461,7 +461,11 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
                 ...amount("KDV", totals.vatTotal),
                 ...amount("KDV tevkifatı", totals.withholdingTotal),
                 ...amount("Stopaj", totals.stopajTotal),
-                ...amount("Ödenecek", totals.payable, true),
+                ...amount(
+                  isDebt(type) ? "Ödenecek" : "Toplam",
+                  totals.payable,
+                  true
+                ),
                 ...(isDebt(type) && isLive
                   ? amount("Kalan", openAmount, true)
                   : []),

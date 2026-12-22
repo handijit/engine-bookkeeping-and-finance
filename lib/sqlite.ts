@@ -1,3 +1,5 @@
+export { booksSample } from "./sqlite/books-sample";
+export type { BooksSample } from "./sqlite/books-sample";
 export {
   BOOKKEEPING_MIGRATION_CHAIN,
   BOOKKEEPING_MODULE,

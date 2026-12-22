@@ -9,6 +9,7 @@ import {
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
+import { currencyLabelOf } from "@handijitcom/tr-codes";
 import {
   ConfirmDialog,
   DataTable,
@@ -148,9 +149,7 @@ const RespondDialog: FC<RespondDialogProps> = ({
                   <MoneyInput
                     {...field}
                     minorDigits={2}
-                    currency={
-                      letter.currency === "TRY" ? "TL" : letter.currency
-                    }
+                    currency={currencyLabelOf(letter.currency)}
                     value={amount}
                     onChange={setAmount}
                   />

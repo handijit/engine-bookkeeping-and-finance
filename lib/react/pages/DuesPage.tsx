@@ -452,7 +452,10 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day }) => {
   const letters = [
     ...new Set(
       (dues.data?.rows ?? [])
-        .filter(({ id }) => ticked.includes(id))
+        .filter(
+          ({ days_late: late, direction, id }) =>
+            ticked.includes(id) && direction === "receivable" && late > 0
+        )
         .flatMap(({ account: owner }) => owner ?? [])
     ),
   ];

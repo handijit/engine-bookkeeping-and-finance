@@ -16,7 +16,7 @@ import type { Pct2 } from "@handijitcom/decimal";
 import { CommercialDocumentEditor } from "@handijitcom/domain-commercial-document/react";
 import { vatRateOn } from "@handijitcom/domain-tax";
 import {
-  ACCOUNT_CURRENCIES,
+  CURRENCY_OPTIONS,
   SUPPLIER_TYPES,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { DocumentType } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -573,10 +573,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
                           ...(currency === "TRY" ? { rate: null } : {}),
                         })
                       }
-                      options={ACCOUNT_CURRENCIES.map((code) => ({
-                        value: code,
-                        label: code === "TRY" ? "Türk lirası" : code,
-                      }))}
+                      options={[...CURRENCY_OPTIONS]}
                     />
                   )}
                 </Field>

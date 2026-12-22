@@ -93,6 +93,7 @@ const createCatalogFaces = (world: BookkeepingWorld): CatalogFaces => ({
             quantity: quantity as Qty4,
             kind,
             isManual: true,
+            occurredAt: world.clock.now(),
             note,
             ...(unitCost === null ? {} : { unitCost: unitCost as Price4 }),
           },

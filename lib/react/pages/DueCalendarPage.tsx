@@ -54,6 +54,7 @@ const DueCalendarPage: FC = () => {
         tone: day < today ? ("danger" as const) : tone,
         start: `${day}T00:00`,
         end: `${day}T23:59`,
+        isAllDay: true,
       }))
   );
   const title = `${term("due")} takvimi`;

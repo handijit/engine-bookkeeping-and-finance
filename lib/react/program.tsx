@@ -56,6 +56,7 @@ import { TasksPage } from "./pages/TasksPage";
 import { TodayPage } from "./pages/TodayPage";
 import { TreasuryPage } from "./pages/TreasuryPage";
 import type { Route } from "./routes";
+import { TOURS } from "./tours";
 
 type BookkeepingProgramProps = {
   readonly program: BookkeepingProgramDefinition;
@@ -239,6 +240,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       }
       help={HELP}
       helpScreenOf={helpScreenOf}
+      tours={TOURS}
       firstRun={(done) => (
         <FirstStart
           name={program.name}

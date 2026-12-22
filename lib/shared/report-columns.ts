@@ -1,6 +1,9 @@
-import type { ReportColumn } from "@handijitcom/report";
+import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
-import { ACCOUNT_CURRENCIES } from "./records/party";
+import { CURRENCY_OPTIONS } from "./currency";
+
+/** The column a report shows a currency in. */
+const CURRENCY_LABEL = "currency_label";
 
 /** A stored value said in words, inside SQL. */
 const caseOf = (
@@ -44,8 +47,46 @@ const CURRENCY_FILTER = {
   label: "Para birimi",
   type: "choice",
   column: "currency",
-  options: ACCOUNT_CURRENCIES.map((value) => ({ value, label: value })),
+  options: CURRENCY_OPTIONS,
 } as const;
+/**
+ * A report whose "Para birimi" column says the currency as people read it ("TL"): the code stays
+ * beside it for the amounts, which are formatted and added up by it.
+ */
+const withCurrencyLabel = (report: ReportDefinition): ReportDefinition => {
+  if (!report.columns.some(({ key }) => key === "currency")) return report;
+  const { groupings, source } = report;
+  const relabel = (key: string): string =>
+    key === "currency" ? CURRENCY_LABEL : key;
+  const labelled = (sql: string): string =>
+    `SELECT held.*, ${caseOf(
+      "held.currency",
+      CURRENCY_OPTIONS.map(({ label, value }) => [value, label])
+    )} AS ${CURRENCY_LABEL} FROM (${sql}) held`;
+  return {
+    ...report,
+    source:
+      typeof source === "string"
+        ? labelled(source)
+        : (values) => {
+            const { sql, ...rest } = source(values);
+            return { ...rest, sql: labelled(sql) };
+          },
+    columns: report.columns.map((column) => ({
+      ...column,
+      key: relabel(column.key),
+    })),
+    fields: [...(report.fields ?? []), "currency"],
+    ...(groupings === undefined
+      ? {}
+      : {
+          groupings: groupings.map((grouping) => ({
+            ...grouping,
+            columns: grouping.columns.map(relabel),
+          })),
+        }),
+  };
+};
 const SEARCH_FILTER = {
   key: "search",
   label: "Cari ara",
@@ -76,4 +117,5 @@ export {
   PHONE,
   phoneSql,
   SEARCH_FILTER,
+  withCurrencyLabel,
 };

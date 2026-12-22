@@ -1,6 +1,8 @@
 import { seriesFields } from "@handijitcom/domain-commercial-document";
 import { defineRecord } from "@handijitcom/engine-kit";
 
+import { CURRENCY_FIELD } from "../currency";
+
 /** The documents of Faturalar, by what they are. */
 const DOCUMENT_TYPES = Object.freeze([
   { value: "sales_invoice", label: "Satış faturası" },
@@ -81,7 +83,7 @@ const DOCUMENT = defineRecord({
     },
     party_name: { kind: "text", label: "Cari adı", readOnly: true },
     note: { kind: "text", label: "Not", maxLength: 500 },
-    currency: { kind: "text", label: "Para birimi", readOnly: true },
+    currency: CURRENCY_FIELD,
     subtotal: {
       kind: "number",
       label: "KDV hariç",

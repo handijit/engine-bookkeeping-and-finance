@@ -15,6 +15,7 @@ import {
   PHONE,
   phoneSql,
   SEARCH_FILTER,
+  withCurrencyLabel,
 } from "./report-columns";
 import { BILLING_REPORTS, DAILY_REPORT } from "./reports-billing";
 import { CHEQUE_REPORTS } from "./reports-cheques";
@@ -22,8 +23,9 @@ import { UNMATCHED } from "./reports-reconciliation";
 import { SCHEDULE_REPORTS } from "./reports-schedules";
 import { TREASURY_REPORTS } from "./reports-treasury";
 
+import { ACCOUNT_CURRENCIES } from "./currency";
+import { RISK_SQL } from "./risk-sql";
 import {
-  ACCOUNT_CURRENCIES,
   ACCOUNT_KINDS,
   PROMISE_PAYING_KINDS,
   PROMISE_STATUSES,
@@ -123,20 +125,19 @@ const RISK_REPORT: ReportDefinition = {
   id: "party.risk",
   group: "party",
   title: "Risk aşımı",
-  description: "Risk limitini aşan cariler ve limit aşılırken yazılan gerekçe.",
+  description:
+    "Borcu ile tahsil edilmemiş çek ve senetlerinin toplamı risk limitini aşan cariler; limit aşılırken yazılan gerekçe.",
   keywords: "limit kredi risk aşan",
-  source: `SELECT a.id AS account_id, c.name, c.name_sort, c.search,
-      ${phoneSql("c.phone_e164")} AS phone, a.currency, a.credit_limit AS credit_limit,
-      b.debit - b.credit AS balance, b.debit - b.credit - a.credit_limit AS excess,
+  source: `SELECT a.account_id, c.name, c.name_sort, c.search,
+      ${phoneSql("c.phone_e164")} AS phone, a.currency, a.credit_limit, a.balance, a.papers,
+      a.risk - a.credit_limit AS excess,
       (SELECT substr(m.description, instr(m.description, 'Limit aşımı: ') + 13)
-        FROM party_movement m WHERE m.account_id = a.id AND m.reversed_by IS NULL
+        FROM party_movement m WHERE m.account_id = a.account_id AND m.reversed_by IS NULL
           AND m.reversal_of IS NULL AND instr(m.description, 'Limit aşımı: ') > 0
         ORDER BY m.date DESC, m.id DESC LIMIT 1) AS reason
-    FROM party_account a
+    FROM (${RISK_SQL}) a
     JOIN party_contact c ON c.id = a.contact_id AND c.deleted_at IS NULL
-    JOIN party_balance b ON b.account_id = a.id
-    WHERE a.deleted_at IS NULL AND a.credit_limit IS NOT NULL
-      AND b.debit - b.credit > a.credit_limit`,
+    WHERE a.risk > a.credit_limit`,
   rowKey: "account_id",
   columns: [
     NAME,
@@ -144,6 +145,7 @@ const RISK_REPORT: ReportDefinition = {
     CURRENCY,
     money("credit_limit", "Risk limiti"),
     money("balance", "Güncel borç"),
+    money("papers", "Tahsil edilmemiş evrak"),
     money("excess", "Aşan tutar"),
     { key: "reason", label: "Gerekçe", kind: "text", width: 32 },
   ],
@@ -350,7 +352,7 @@ const PRICE_REPORT: ReportDefinition = {
   id: "catalog.prices",
   group: "catalog",
   title: "Fiyat listesi",
-  description: "Etkin ürün ve hizmetlerin satış fiyatı ve KDV oranı.",
+  description: "Kullanımdaki ürün ve hizmetlerin satış fiyatı ve KDV oranı.",
   keywords: "satış fiyat liste",
   source: `SELECT p.id AS product_id, p.code, p.name, p.name_sort, p.search, g.name AS group_name,
       u.symbol AS unit, v.sale_price AS sale_price, p.vat_rate AS vat_rate, p.currency AS currency
@@ -396,20 +398,21 @@ const debtors = (limits: readonly number[]): ReportDefinition => {
  * The engine's reports (Raporlar) with the aging columns of the settings: the screen, printout
  * and Excel of each come from it.
  */
-const reportsOf = (limits: readonly number[]): readonly ReportDefinition[] => [
-  DAILY_REPORT,
-  debtors(limits),
-  creditorsReport(limits),
-  RISK_REPORT,
-  BALANCES_REPORT,
-  PROMISES_REPORT,
-  ...BILLING_REPORTS,
-  ...SCHEDULE_REPORTS,
-  ...CHEQUE_REPORTS,
-  ...TREASURY_REPORTS,
-  UNMATCHED,
-  STOCK_REPORT,
-  PRICE_REPORT,
-];
+const reportsOf = (limits: readonly number[]): readonly ReportDefinition[] =>
+  [
+    DAILY_REPORT,
+    debtors(limits),
+    creditorsReport(limits),
+    RISK_REPORT,
+    BALANCES_REPORT,
+    PROMISES_REPORT,
+    ...BILLING_REPORTS,
+    ...SCHEDULE_REPORTS,
+    ...CHEQUE_REPORTS,
+    ...TREASURY_REPORTS,
+    UNMATCHED,
+    STOCK_REPORT,
+    PRICE_REPORT,
+  ].map(withCurrencyLabel);
 
 export { REPORT_GROUPS, reportsOf };

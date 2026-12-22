@@ -14,6 +14,7 @@ import {
   MONEY_KINDS,
   MONEY_TEXTS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
+import { currencyLabelOf } from "@handijitcom/tr-codes";
 import {
   ConfirmDialog,
   DataTable,
@@ -141,7 +142,7 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
   };
   const facts = [
     ["Tür", kindOf(kind)],
-    ["Para birimi", currency],
+    ["Para birimi", currencyLabelOf(currency)],
     ...(kind === "cash"
       ? []
       : [

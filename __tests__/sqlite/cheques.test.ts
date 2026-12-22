@@ -69,6 +69,34 @@ const openPortfolio = (options: TestWorldOptions = {}) => {
 };
 
 describe("the portfolio", () => {
+  test("a paper without a name on it is the cari's own on every list and print", () => {
+    const books = openPortfolio();
+    const { bordro } = books.take(books.account("Ada"), { drawer: "" });
+    expect(books.list("cheques.cheque")).toMatchObject([{ drawer: "Ada" }]);
+    expect(
+      books.call("dashboard.report.page", {
+        id: "cheques.portfolio",
+        request: { filters: {} },
+      })
+    ).toMatchObject({ rows: [{ values: { drawer: "Ada" } }] });
+    // Once as the cari of the bordro, once as whose cheque it is.
+    expect(
+      books.print("bordro", bordro).html?.match(/>Ada</gu)?.length
+    ).toBeGreaterThan(1);
+  });
+
+  test("a report never adds what comes in to what goes out", () => {
+    const books = openPortfolio();
+    books.take(books.account("Ada"));
+    const { rows } = books.call("dashboard.report.page", {
+      id: "cheques.portfolio",
+      request: { filters: {} },
+    }) as { rows: { values: Record<string, unknown> }[] };
+    expect(rows).toMatchObject([
+      { values: { to_collect: 5_000_000, to_pay: null } },
+    ]);
+  });
+
   // S07 of the engine document.
   test("taken, sent to the bank, dishonoured, followed up and collected after all", () => {
     const books = openPortfolio();
@@ -316,7 +344,7 @@ describe("the portfolio", () => {
       }).rows;
     expect(page(null)).toHaveLength(2);
     expect(page("month")).toMatchObject([
-      { values: { month: "01.2027", amount: 10_000_000 } },
+      { values: { month: "01.2027", to_collect: 10_000_000 } },
     ]);
   });
 

@@ -30,7 +30,7 @@ const AccountGroupList: FC = () => (
   <RecordListSettings<Row>
     record="party.group"
     label="Cari grupları"
-    addLabel="Cari grubu ekle"
+    addLabel="Yeni cari grubu"
     emptyMessage="Henüz cari grubu yok."
     columns={[nameColumn("Grup adı")]}
   />
@@ -40,7 +40,7 @@ const TagList: FC = () => (
   <RecordListSettings<Row>
     record="party.tag"
     label="Etiketler"
-    addLabel="Etiket ekle"
+    addLabel="Yeni etiket"
     emptyMessage="Henüz etiket yok."
     columns={[nameColumn("Etiket")]}
   />
@@ -50,7 +50,7 @@ const CashCategoryList: FC = () => (
   <RecordListSettings<Row>
     record="cash_category"
     label="Gelir ve gider türleri"
-    addLabel="Gelir gider türü ekle"
+    addLabel="Yeni gelir gider türü"
     emptyMessage="Henüz gelir gider türü yok."
     fields={["name", "kind", "parent", "accounting_code"]}
     columns={[
@@ -79,7 +79,7 @@ const QuickTextList: FC = () => (
   <RecordListSettings<Row>
     record="quick_text"
     label="Hazır açıklamalar"
-    addLabel="Hazır açıklama ekle"
+    addLabel="Yeni hazır açıklama"
     emptyMessage="Henüz hazır açıklama yok."
     fields={[
       "text",
@@ -126,7 +126,7 @@ const MatchRuleList: FC = () => (
   <RecordListSettings<Row>
     record="match_rule"
     label="Eşleştirme kuralları"
-    addLabel="Eşleştirme kuralı ekle"
+    addLabel="Yeni eşleştirme kuralı"
     emptyMessage="Henüz eşleştirme kuralı yok. Ekstre satırını bir gelir gider türüyle eşleştirirken de kural yazabilirsiniz."
     fields={["pattern", "account", "party", "category", "note"]}
     columns={[
@@ -160,7 +160,7 @@ const ProductGroupList: FC = () => (
   <RecordListSettings<Row>
     record="catalog.group"
     label="Ürün grupları"
-    addLabel="Ürün grubu ekle"
+    addLabel="Yeni ürün grubu"
     emptyMessage="Henüz ürün grubu yok."
     fields={["name", "parent"]}
     columns={[
@@ -179,7 +179,7 @@ const WarehouseList: FC = () => (
   <RecordListSettings<Row>
     record="catalog.warehouse"
     label="Depolar"
-    addLabel="Depo ekle"
+    addLabel="Yeni depo"
     emptyMessage="Henüz depo yok."
     fields={["code", "name", "kind"]}
     columns={[
@@ -205,7 +205,7 @@ const SeriesList: FC = () => (
   <RecordListSettings<Row>
     record="series"
     label="Belge serileri"
-    addLabel="Belge serisi ekle"
+    addLabel="Yeni belge serisi"
     emptyMessage="Henüz belge serisi yok."
     columns={[
       {

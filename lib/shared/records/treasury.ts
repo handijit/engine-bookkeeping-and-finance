@@ -1,7 +1,7 @@
 import { ACCOUNT_FIELDS } from "@handijitcom/domain-treasury";
 import { defineRecord } from "@handijitcom/engine-kit";
 
-import { ACCOUNT_CURRENCIES } from "./party";
+import { CURRENCY_FIELD, CURRENCY_OPTIONS } from "../currency";
 
 /** Where the company's money stands, or what it is borrowed on. */
 const MONEY_ACCOUNT_KINDS = Object.freeze([
@@ -42,7 +42,7 @@ const MONEY_ACCOUNT = defineRecord({
     kind: { ...ACCOUNT_FIELDS.kind, options: MONEY_ACCOUNT_KINDS },
     currency: {
       ...ACCOUNT_FIELDS.currency,
-      options: ACCOUNT_CURRENCIES.map((value) => ({ value, label: value })),
+      options: CURRENCY_OPTIONS,
     },
     opening_balance: {
       ...ACCOUNT_FIELDS.opening_balance,
@@ -96,7 +96,7 @@ const MONEY_ACCOUNT = defineRecord({
       { id: "kind", label: "Tür", field: "kind", kind: "choice" },
       {
         id: "active",
-        label: "Kullanımda",
+        label: "Yalnız kullanımdakiler",
         field: "is_active",
         kind: "boolean",
       },
@@ -230,7 +230,7 @@ const CASH_MOVEMENT = defineRecord({
     account_name: { kind: "text", label: "Kasa ya da banka", readOnly: true },
     category_name: { kind: "text", label: "Gelir gider türü", readOnly: true },
     kind_name: { kind: "text", label: "Hareket", readOnly: true },
-    currency: { kind: "text", label: "Para birimi", readOnly: true },
+    currency: CURRENCY_FIELD,
     money_in: {
       kind: "number",
       label: "Giren",

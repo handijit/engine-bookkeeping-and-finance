@@ -32,6 +32,7 @@ import type {
   Account,
   AccountId,
   Contact,
+  RiskCheck,
   StatementSource,
 } from "@handijitcom/domain-party";
 import {
@@ -61,15 +62,17 @@ import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import { createMatchingService } from "@handijitcom/matching/sqlite";
 import type { MatchingService } from "@handijitcom/matching";
-import type { Rate6 } from "@handijitcom/decimal";
+import type { Kurus, Rate6 } from "@handijitcom/decimal";
 import type {
   BookkeepingProgramDefinition,
   StockLineSource,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   ACCOUNT_CURRENCIES,
+  overLimit,
   SETTING,
   SETTING_DEFAULTS,
+  unpaidPapers,
   TREASURY_WORDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import { serviceRecordOps } from "@handijitcom/engine-kit";
@@ -78,6 +81,7 @@ import {
   companyLetterhead,
   createCompanyClock,
   createSettingStore,
+  flagClause,
 } from "@handijitcom/engine-kit/sqlite";
 import type {
   CompanyClock,
@@ -161,6 +165,11 @@ type BookkeepingWorld = EngineWorld & {
     definition: RecordDefinition<never>,
     service: RecordService
   ) => OperationTable;
+  /**
+   * A cari against its risk limit, with `amount` more owed: the one calculation every screen,
+   * report and warning goes by (`risk-sql.ts`).
+   */
+  readonly riskOf: (account: string, amount?: number) => RiskCheck;
   /** Matches an account's open money with its open debts. */
   readonly settle: (account: string) => void;
   /** The company's main warehouse, made at the first start. */
@@ -294,8 +303,26 @@ const createWorld = (
       employee: { kind: "employee" },
     },
     dueBy: "terms",
+    extension: {
+      from: "",
+      select: `${overLimit("a.id")} AS is_over_risk`,
+      read: (row) => ({ is_over_limit: row["is_over_risk"] === 1 }),
+      filters: {
+        "over-limit": (value) => flagClause(overLimit("a.id"), value),
+      },
+    },
     rateOf: () => opening.rate,
   });
+  const riskOf = (account: string, amount = 0): RiskCheck => {
+    const [{ papers } = { papers: 0 }] = read.all<{ papers: Kurus }>(
+      `SELECT ${unpaidPapers("a.id", "a.currency")} AS papers FROM party_account a WHERE a.id = ?`,
+      account
+    );
+    return party.ledger.checkRisk(account as AccountId, {
+      amount: amount as Kurus,
+      chequeRisk: papers as Kurus,
+    });
+  };
   const contacts: ContactRecordService = {
     ...cards,
     save: ({ values, ...save }, previous) => {
@@ -429,6 +456,7 @@ const createWorld = (
         refs: (name) => registry.services.get(name),
       });
     },
+    riskOf,
     settle: (account) => {
       party.ledger.settle(account as AccountId);
     },

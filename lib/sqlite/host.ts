@@ -6,6 +6,7 @@ import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
   OperationTable,
+  SampleCall,
   SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
@@ -67,12 +68,45 @@ type BookkeepingDataHostOptions = {
       within: PartyFaces & CatalogFaces & TreasuryFaces & BillingFaces
     ) => OperationTable;
     readonly sample?: SampleScript;
+    /**
+     * What a new file of the program begins with (its income and expense categories), written once
+     * through the engine's operations before the first screen. What the user then changes or
+     * deletes stays so: the file itself keeps that it was done.
+     */
+    readonly setup?: (call: SampleCall) => void;
   };
   /** The clock in milliseconds; default `Date.now()`. */
   readonly now?: () => number;
 };
 
+/** The setting that says the file has the program's first lists. */
+const SETUP_MARK = "shell.setup";
+
 const NO_SAMPLE: SampleScript = () => undefined;
+
+/** Writes the program's first lists into a file that never had them, whole or not at all. */
+const installLists = (
+  { context, settings, undo }: BookkeepingWorld,
+  operations: OperationTable,
+  setup: (call: SampleCall) => void
+): void => {
+  if (settings.entry(SETUP_MARK).version !== null) return;
+  context.transaction(() => {
+    setup(<T>(channel: string, input?: unknown): T => {
+      const answer = operations[channel]?.(input) as {
+        readonly ok?: boolean;
+        readonly message?: string;
+        readonly value?: unknown;
+      };
+      if (answer.ok === false)
+        throw new Error(`${channel}: ${String(answer.message)}`);
+      return ("value" in answer ? answer.value : answer) as T;
+    });
+    settings.save(SETUP_MARK, true);
+  });
+  // Nobody did these: "Geri al" never offers them.
+  undo.clear();
+};
 
 /** The data process's host of a program on the engine, over `data.sqlite`. */
 const createBookkeepingDataHost = ({
@@ -134,6 +168,8 @@ const createBookkeepingDataHost = ({
       world.outputs.install();
       if (program.isModuleOn("catalog")) world.warehouse();
       if (program.isModuleOn("billing")) ensureSeries(world);
+      if (sector.setup !== undefined)
+        installLists(world, operations, sector.setup);
       return operations;
     },
   });

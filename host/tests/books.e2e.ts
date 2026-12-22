@@ -212,7 +212,7 @@ test("a small company's books, from the first card to the count", async () => {
   await test.step("an expense is paid from the till, and the till is counted and closed", async () => {
     for (const [name, kind, holds] of [
       ["Merkez kasa", "Kasa", "1.000"],
-      ["Ziraat", "Banka", "0"],
+      ["Örnek Banka", "Banka", "0"],
     ] as const) {
       await menu(page, "Kasa ve banka");
       await more(page, "Yeni kasa ya da banka");
@@ -227,7 +227,7 @@ test("a small company's books, from the first card to the count", async () => {
     }
     await menu(page, "Kasa ve banka");
     await tab(page, "Gelir ve gider türleri");
-    await page.getByRole("button", { name: "Gelir gider türü ekle" }).click();
+    await page.getByRole("button", { name: "Yeni gelir gider türü" }).click();
     await dialog(page).getByRole("textbox", { name: "Ad" }).fill("Yakıt");
     await save(page);
     await menu(page, "Kasa ve banka");

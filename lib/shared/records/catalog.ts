@@ -105,7 +105,12 @@ const PRODUCT = defineRecord({
         field: "is_critical",
         kind: "boolean",
       },
-      { id: "active", label: "Etkin", field: "active", kind: "boolean" },
+      {
+        id: "active",
+        label: "Yalnız kullanımdakiler",
+        field: "active",
+        kind: "boolean",
+      },
     ],
   },
   import: {

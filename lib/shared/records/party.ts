@@ -2,6 +2,8 @@ import { contactFields, contactFilters } from "@handijitcom/domain-party";
 import { defineRecord } from "@handijitcom/engine-kit";
 import type { FieldMap } from "@handijitcom/engine-kit";
 
+import { ACCOUNT_CURRENCIES, CURRENCY_FIELD } from "../currency";
+
 /** What a cari is to the company. */
 const ACCOUNT_KINDS = Object.freeze([
   { value: "customer", label: "Müşteri" },
@@ -11,7 +13,6 @@ const ACCOUNT_KINDS = Object.freeze([
 ] as const);
 
 /** The currencies a cari is kept in; an account holds one. */
-const ACCOUNT_CURRENCIES = Object.freeze(["TRY", "USD", "EUR", "GBP"] as const);
 
 /** Which way a movement writes the account. */
 const MOVEMENT_SIDES = Object.freeze([
@@ -186,7 +187,7 @@ const MOVEMENT = defineRecord({
       help: "Yalnız döviz carisinde.",
     },
     account_name: { kind: "text", label: "Cari adı", readOnly: true },
-    currency: { kind: "text", label: "Para birimi", readOnly: true },
+    currency: CURRENCY_FIELD,
     debit: { kind: "number", label: "Borç", scale: "kurus", readOnly: true },
     credit: {
       kind: "number",
@@ -260,7 +261,7 @@ const PROMISE = defineRecord({
     amount: { kind: "number", label: "Tutar", scale: "kurus", min: 1 },
     note: { kind: "text", label: "Not", maxLength: 300 },
     account_name: { kind: "text", label: "Cari adı", readOnly: true },
-    currency: { kind: "text", label: "Para birimi", readOnly: true },
+    currency: CURRENCY_FIELD,
     paid: { kind: "number", label: "Ödenen", scale: "kurus", readOnly: true },
     status: {
       kind: "choice",
@@ -324,7 +325,7 @@ const LETTER = defineRecord({
       scale: "kurus",
       readOnly: true,
     },
-    currency: { kind: "text", label: "Para birimi", readOnly: true },
+    currency: CURRENCY_FIELD,
     response: {
       kind: "choice",
       label: "Yanıt",

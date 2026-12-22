@@ -37,6 +37,7 @@ export type {
 export { MESSAGE_TEXTS, SETTING, SETTING_DEFAULTS } from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { BookkeepingModule } from "./shared/modules";
+export { ACCOUNT_CURRENCIES, CURRENCY_OPTIONS } from "./shared/currency";
 export {
   FORM_LAYOUT,
   FORM_TRIAL,
@@ -59,6 +60,7 @@ export {
   SERVICE_RECORDS,
 } from "./shared/records";
 export { REPORT_GROUPS, reportsOf } from "./shared/reports";
+export { overLimit, unpaidPapers } from "./shared/risk-sql";
 export { ENGINE_TERMS } from "./shared/terms";
 export { MONEY_TEXTS, TREASURY_WORDS } from "./shared/treasury-texts";
 export * from "./shared/records/index";

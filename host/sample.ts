@@ -1,35 +1,9 @@
-// The host's sample: a small wholesaler's notebook, written through the engine's operations as a
-// user would: who owes since when, what was promised, what is on the shelf.
-import type { SampleScript } from "@handijitcom/engine-kit/sqlite";
+// The host's sample: a small wholesaler's notebook, which the engine's
+// `booksSample` writes as a user would: who owes since when, what was promised, what is on the shelf.
+import { booksSample } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
+import type { BooksSample } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
 
-const ONE = 10_000;
-const LIRA = 100;
-
-type Row = { readonly id: string; readonly version: number };
-/** Days before today, lira, debit or credit, what for, the days until due, why over the limit. */
-type Line = readonly [
-  days: number,
-  lira: number,
-  side: "debit" | "credit",
-  text: string,
-  due?: number,
-  reason?: string,
-];
-type Sampled = {
-  readonly name: string;
-  readonly kind: "customer" | "supplier" | "both" | "employee";
-  readonly phone?: string;
-  readonly city?: string;
-  readonly district?: string;
-  readonly group?: string;
-  readonly tax?: readonly [number: string, office: string];
-  readonly currency?: "USD" | "EUR";
-  readonly limit?: number;
-  readonly opening?: number;
-  readonly lines: readonly Line[];
-};
-
-const CARDS: readonly Sampled[] = [
+const CARDS: BooksSample["cards"] = [
   {
     name: "Aydın Market",
     kind: "customer",
@@ -170,50 +144,42 @@ const GOODS = [
 
 /** The tills, the bank and the card, with what each held when the notebook was opened. */
 const MONEY = [
-  { name: "Merkez kasa", kind: "cash", opening_balance: 18_500 * LIRA },
+  { name: "Merkez kasa", kind: "cash", lira: 18_500 },
   {
-    name: "Ziraat Bankası",
+    name: "Ticari hesap",
     kind: "bank",
-    bank_name: "Ziraat Bankası",
-    opening_balance: 142_300 * LIRA,
-    credit_limit: 50_000 * LIRA,
+    bank: "Örnek Banka",
+    lira: 142_300,
+    limit: 50_000,
   },
   {
     name: "Şirket kartı",
     kind: "credit_card",
-    opening_balance: 6_200 * LIRA,
-    credit_limit: 80_000 * LIRA,
+    lira: 6_200,
+    limit: 80_000,
   },
 ];
-const SPENDING = [
+const SPENDING: BooksSample["categories"] = [
   { name: "Dükkân kirası", kind: "expense" },
   { name: "Elektrik ve su", kind: "expense" },
   { name: "Yakıt", kind: "expense" },
   { name: "Mutfak ve temizlik", kind: "expense" },
   { name: "Hurda karton satışı", kind: "income" },
 ];
-type Spent = {
-  readonly days: number;
-  readonly lira: number;
-  readonly name: string;
-  readonly text: string;
-  readonly from: string;
-  readonly vat?: number;
-};
-const SPENT: readonly Spent[] = [
+const SPENT: BooksSample["spent"] = [
   {
     days: 21,
     lira: 24_000,
     name: "Dükkân kirası",
     text: "Aylık kira",
-    from: "Ziraat Bankası",
+    from: "Ticari hesap",
   },
   {
     days: 16,
     lira: 3_180,
     name: "Elektrik ve su",
     text: "Elektrik faturası",
-    from: "Ziraat Bankası",
+    from: "Ticari hesap",
     vat: 2_000,
   },
   {
@@ -249,28 +215,7 @@ const SPENT: readonly Spent[] = [
   },
 ];
 
-/** Bills: when, whose, what, due after how many days, and what became of each. */
-type Bill = {
-  readonly days: number;
-  readonly name: string;
-  readonly type?: string;
-  readonly number?: string;
-  readonly due?: number;
-  /** A card's name and how many; a line of its own words says its price too. */
-  readonly lines: readonly (readonly [
-    name: string,
-    quantity: number,
-    lira?: number,
-  ])[];
-  /** Paid so many days before today, to the till or the bank; all of it without a sum. */
-  readonly paid?: {
-    readonly days: number;
-    readonly place: string;
-    readonly lira?: number;
-  };
-  readonly end?: "draft" | "cancelled" | "returned";
-};
-const BILLS: readonly Bill[] = [
+const BILLS: BooksSample["bills"] = [
   {
     days: 36,
     name: "Ova Un Sanayi",
@@ -281,7 +226,7 @@ const BILLS: readonly Bill[] = [
       ["Un 25 kg", 60],
       ["Toz şeker 50 kg", 20],
     ],
-    paid: { days: 14, place: "Ziraat Bankası", lira: 30_000 },
+    paid: { days: 14, place: "Ticari hesap", lira: 30_000 },
   },
   {
     days: 30,
@@ -291,7 +236,7 @@ const BILLS: readonly Bill[] = [
       ["Filtre kahve", 3],
       ["Demlik çay 1 kg", 10],
     ],
-    paid: { days: 12, place: "Ziraat Bankası" },
+    paid: { days: 12, place: "Ticari hesap" },
   },
   {
     days: 27,
@@ -344,7 +289,7 @@ const BILLS: readonly Bill[] = [
       ["Filtre kahve", 2],
       ["Nakliye", 1],
     ],
-    paid: { days: 4, place: "Ziraat Bankası", lira: 1_500 },
+    paid: { days: 4, place: "Ticari hesap", lira: 1_500 },
   },
   {
     days: 7,
@@ -379,22 +324,7 @@ const BILLS: readonly Bill[] = [
   },
 ];
 
-/** Cheques and notes: when, whose, whose paper, due from today, and the steps it took since. */
-type Paper = {
-  readonly days: number;
-  readonly name: string;
-  readonly way: "receive" | "issue";
-  readonly kind?: "promissory_note";
-  readonly number: string;
-  readonly lira: number;
-  readonly due: number;
-  readonly bank?: string;
-  readonly steps?: readonly {
-    readonly days: number;
-    readonly to: "sent_for_collection" | "collected" | "bounced";
-  }[];
-};
-const PAPERS: readonly Paper[] = [
+const PAPERS: BooksSample["papers"] = [
   {
     days: 34,
     name: "Marmara Otel",
@@ -402,7 +332,7 @@ const PAPERS: readonly Paper[] = [
     number: "4471820",
     lira: 28_000,
     due: -10,
-    bank: "Garanti BBVA",
+    bank: "Deneme Bankası",
     steps: [
       { days: 12, to: "sent_for_collection" },
       { days: 9, to: "collected" },
@@ -415,7 +345,7 @@ const PAPERS: readonly Paper[] = [
     number: "0093114",
     lira: 2_800,
     due: -6,
-    bank: "Halkbank",
+    bank: "Anadolu Örnek Bankası",
     steps: [
       { days: 8, to: "sent_for_collection" },
       { days: 5, to: "bounced" },
@@ -428,7 +358,7 @@ const PAPERS: readonly Paper[] = [
     number: "7720145",
     lira: 9_800,
     due: 3,
-    bank: "Akbank",
+    bank: "Marmara Örnek Bankası",
     steps: [{ days: 2, to: "sent_for_collection" }],
   },
   {
@@ -438,7 +368,7 @@ const PAPERS: readonly Paper[] = [
     number: "7720146",
     lira: 12_000,
     due: 33,
-    bank: "Akbank",
+    bank: "Marmara Örnek Bankası",
   },
   {
     days: 13,
@@ -447,7 +377,7 @@ const PAPERS: readonly Paper[] = [
     number: "4471833",
     lira: 45_000,
     due: 20,
-    bank: "Garanti BBVA",
+    bank: "Deneme Bankası",
   },
   {
     days: 10,
@@ -465,7 +395,7 @@ const PAPERS: readonly Paper[] = [
     number: "1180021",
     lira: 22_000,
     due: 18,
-    bank: "Ziraat Bankası",
+    bank: "Örnek Banka",
   },
   {
     days: 6,
@@ -478,384 +408,96 @@ const PAPERS: readonly Paper[] = [
   },
 ];
 
-const shift = (day: string, days: number): string =>
-  new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
-
-export const SAMPLE: SampleScript = (call, { has, on, today }) => {
-  /** A record's channels answer `{ row }`, an operation its value. */
-  const save = (channel: string, values: object): Row =>
-    call<{ readonly row: Row }>(`${channel}:save`, values).row;
-  const once = (channel: string): ((name: string) => string) => {
-    const known = new Map<string, string>();
-    return (name) => {
-      const id = known.get(name) ?? save(channel, { name }).id;
-      known.set(name, id);
-      return id;
-    };
-  };
-  const cards = new Map<string, string>();
-  const idOf = (name: string): string => cards.get(name) as string;
-
-  /** Writes a bill as its page does: the draft first, then issued. */
-  const write = ({
-    days,
-    due,
-    end,
-    lines,
-    name,
-    number = undefined,
-    type = "sales_invoice",
-  }: Bill): string => {
-    const date = shift(today, -days);
-    const draft = call<Row>("billing.document.write", {
-      type,
-      date,
-      dueDate: due === undefined ? date : shift(today, due - days),
-      accountId: idOf(name),
-      externalRef: number ?? null,
-      lines: lines.map(([text, quantity, lira]) => {
-        if (lira !== undefined)
-          return {
-            description: text,
-            quantity: quantity * ONE,
-            unitCode: "C62",
-            unitPrice: lira * ONE,
-            vatRate: 2_000,
-          };
-        const [goods] = call<
-          {
-            readonly itemType: string;
-            readonly variant: string;
-            readonly salePrice: number;
-            readonly purchasePrice: number;
-          }[]
-        >("billing.goods.find", { search: text });
-        return {
-          item: { type: goods?.itemType, id: goods?.variant },
-          quantity: quantity * ONE,
-          unitPrice:
-            type === "purchase_invoice"
-              ? goods?.purchasePrice
-              : goods?.salePrice,
-        };
-      }),
-    });
-    if (end === "draft") return draft.id;
-    call("billing.invoice.issue", { id: draft.id, version: draft.version });
-    if (end === "cancelled")
-      call("billing.document.cancel", {
-        id: draft.id,
-        reason: "Yanlış cariye kesildi",
-      });
-    if (end === "returned") {
-      const back = call<Row>("billing.invoice.return", { id: draft.id });
-      const { document } = call<{ document: Row }>("billing.document.view", {
-        id: back.id,
-      });
-      call("billing.invoice.issue", {
-        id: back.id,
-        version: document.version,
-      });
-    }
-    return draft.id;
-  };
-
-  if (has("party")) {
-    for (const [text, shortcut, side] of [
-      ["Toptan gıda", "tg", "debit"],
-      ["Nakit ödeme", "no", "credit"],
-      ["Banka havalesi", "bh", "credit"],
-      ["Avans", "av", "debit"],
-    ])
-      save("party.quick-text", { text, shortcut, side });
-    const groupOf = once("party.group");
-    const { id: regular } = save("party.tag", { name: "Düzenli müşteri" });
-    for (const card of CARDS) {
-      const oldest = Math.max(...card.lines.map(([days]) => days));
-      on(shift(today, -oldest - 5), () => {
-        const { id } = save("party.account", {
-          name: card.name,
-          kind: card.kind,
-          phone: card.phone ?? null,
-          city: card.city ?? null,
-          district: card.district ?? null,
-          currency: card.currency ?? "TRY",
-          contact_group: card.group === undefined ? null : groupOf(card.group),
-          tags: card.limit === undefined ? [] : [regular],
-          credit_limit: card.limit === undefined ? null : card.limit * LIRA,
-          ...(card.tax === undefined
-            ? {}
-            : {
-                tax_profile: "company",
-                tax_number: card.tax[0],
-                tax_office: card.tax[1],
-              }),
-          ...(card.opening === undefined
-            ? {}
-            : { opening_balance: card.opening * LIRA }),
-        });
-        cards.set(card.name, id);
-      });
-      for (const [days, lira, side, description, due, reason] of card.lines)
-        on(shift(today, -days), () =>
-          call("party.quickMovement", {
-            account: idOf(card.name),
-            amount: lira * LIRA,
-            side,
-            description,
-            date: shift(today, -days),
-            due_date: due === undefined ? null : shift(today, due - days),
-            reason: reason ?? "",
-            rate: card.currency === undefined ? null : 41_250_000,
-          })
-        );
-    }
-    save("party.person", {
-      account: idOf("Marmara Otel"),
+export const SAMPLE = booksSample({
+  quickTexts: [
+    { text: "Toptan gıda", shortcut: "tg", side: "debit" },
+    { text: "Nakit ödeme", shortcut: "no", side: "credit" },
+    { text: "Banka havalesi", shortcut: "bh", side: "credit" },
+    { text: "Avans", shortcut: "av", side: "debit" },
+  ],
+  regularTag: "Düzenli müşteri",
+  cards: CARDS,
+  people: [
+    {
+      of: "Marmara Otel",
       name: "Selin Aksoy",
       title: "Satın alma",
       phone: "05325550120",
-    });
-    on(shift(today, -6), () => {
-      save("party.promise", {
-        account: idOf("Bereket Lokantası"),
-        promised_on: today,
-        amount: 10_000 * LIRA,
-        note: "Ay sonunu beklemeden ödeyecek",
-      });
-      call("party.note.add", {
-        account: idOf("Aydın Market"),
-        text: "Teslimatı sabah 9'dan önce istiyor.",
-      });
-      save("party.letter", {
-        account: idOf("Marmara Otel"),
-        as_of: shift(today, -7),
-      });
-    });
-    call("party.promise.scan", {});
-  }
-  if (has("reminders"))
-    call("reminders.task.add", {
-      title: "Yeni fiyat listesini müşterilere gönder",
-      dueDate: today,
-    });
-  if (has("catalog")) {
-    const groupOf = once("catalog.group");
-    on(shift(today, -60), () => {
-      for (const [name, group, unit, sale, cost, stock, critical] of GOODS)
-        save("catalog.product", {
-          name,
-          group: groupOf(group),
-          unit,
-          sale_price: Math.round(sale * ONE),
-          purchase_price: Math.round(cost * ONE),
-          vat_rate: 100,
-          opening_stock: stock * ONE,
-          critical: critical === null ? null : critical * ONE,
-        });
-      for (const [name, price] of [
-        ["Nakliye", 1_250],
-        ["Raf düzenleme", 900],
-      ] as const)
-        save("catalog.product", {
-          name,
-          kind: "service",
-          unit: "adet",
-          sale_price: price * ONE,
-          vat_rate: 2_000,
-        });
-    });
-    save("catalog.warehouse", {
-      code: "SOGUK",
-      name: "Soğuk oda",
-      kind: "warehouse",
-    });
-  }
-  if (has("treasury")) {
-    const accounts = new Map<string, string>();
-    const accountOf = (name: string): string => accounts.get(name) as string;
-    const categoryOf = new Map(
-      SPENDING.map(({ kind, name }) => [
-        name,
-        save("treasury.category", { name, kind }).id,
-      ])
-    );
-    on(shift(today, -40), () => {
-      for (const { name, ...account } of MONEY)
-        accounts.set(name, save("treasury.account", { name, ...account }).id);
-    });
-    // In the order they happened: a till's days follow one another.
-    const events: { readonly days: number; readonly run: () => void }[] =
-      SPENT.map(({ days, from, lira, name, text, vat }) => ({
-        days,
-        run: () =>
-          call("treasury.quickExpense", {
-            account: accountOf(from),
-            category: categoryOf.get(name),
-            kind: SPENDING.find((each) => each.name === name)?.kind,
-            amount: lira * LIRA,
-            description: text,
-            vat_rate: vat ?? null,
-          }),
-      }));
-    if (has("billing"))
-      for (const bill of BILLS) {
-        let id = "";
-        events.push({
-          days: bill.days,
-          run: () => {
-            id = write(bill);
-          },
-        });
-        const { paid } = bill;
-        if (paid !== undefined)
-          events.push({
-            days: paid.days,
-            run: () => {
-              const { openAmount } = call<{ openAmount: number }>(
-                "billing.document.view",
-                { id }
-              );
-              const isBank = paid.place !== "Merkez kasa";
-              call(
-                bill.type === "purchase_invoice"
-                  ? "billing.pay"
-                  : "billing.collect",
-                {
-                  account: idOf(bill.name),
-                  amount:
-                    paid.lira === undefined ? openAmount : paid.lira * LIRA,
-                  method: isBank ? "wire_transfer" : "cash",
-                  place: accountOf(paid.place),
-                  document: id,
-                }
-              );
-            },
-          });
-      }
-    if (has("cheques"))
-      for (const {
-        bank,
-        kind,
-        lira,
-        name,
-        number,
-        steps,
-        ...paper
-      } of PAPERS) {
-        let ids: readonly string[] = [];
-        events.push({
-          days: paper.days,
-          run: () => {
-            ({ ids } = call<{ ids: string[] }>(`cheques.${paper.way}`, {
-              account: idOf(name),
-              items: [
-                {
-                  kind: kind ?? "cheque",
-                  number,
-                  bank: bank ?? null,
-                  due_date: shift(today, paper.due),
-                  issue_date: shift(today, -paper.days),
-                  amount: lira * LIRA,
-                },
-              ],
-            }));
-          },
-        });
-        for (const { days, to } of steps ?? [])
-          events.push({
-            days,
-            run: () =>
-              call("cheques.move", {
-                ids,
-                to,
-                ...(to === "bounced"
-                  ? {
-                      bank_note: "Karşılığı yoktur",
-                      bank_liability: lira * LIRA,
-                    }
-                  : { place: accountOf("Ziraat Bankası") }),
-              }),
-          });
-      }
-    for (const { days, run } of events.sort((a, b) => b.days - a.days))
-      on(shift(today, -days), run);
-    if (has("billing")) call("billing.unbilled.scan", {});
-    on(shift(today, -2), () =>
-      call("treasury.transfer", {
-        from: accountOf("Merkez kasa"),
-        to: accountOf("Ziraat Bankası"),
-        amount: 5_000 * LIRA,
-        description: "Bankaya yatırılan nakit",
-      })
-    );
-    on(shift(today, -1), () => {
-      const { tills } = call<{
-        tills: { summary: { session: Row; expected: number } | null }[];
-      }>("treasury.session.read", {});
-      call("treasury.session.close", {
-        counts: tills.flatMap(({ summary }) =>
-          summary === null
-            ? []
-            : [
-                {
-                  session: summary.session.id,
-                  counted: summary.expected - 20 * LIRA,
-                  note: "Bozuk para eksik verilmiş",
-                },
-              ]
-        ),
-      });
-    });
-    if (has("schedules")) {
-      const start = shift(today, 5);
-      for (const repeated of [
-        {
-          name: "Dükkân kirası",
-          kind: "payment",
-          category: categoryOf.get("Dükkân kirası"),
-          amount: 24_000 * LIRA,
-          start,
-        },
-        {
-          name: "Telefon ve internet",
-          kind: "expense",
-          category: categoryOf.get("Elektrik ve su"),
-          place: accountOf("Ziraat Bankası"),
-          amount: 1_150 * LIRA,
-          vat_rate: 2_000,
-          start: shift(today, 12),
-        },
-        ...(has("billing")
-          ? [
-              {
-                name: "Raf bakımı",
-                kind: "invoice",
-                account: idOf("Marmara Otel"),
-                amount: 2_500 * LIRA,
-                start: shift(today, 9),
-              },
-            ]
-          : []),
-      ])
-        save("schedules.recurring", { frequency: "monthly", ...repeated });
-    }
-    if (has("reconciliation")) {
-      const day = (back: number): string =>
-        shift(today, -back).split("-").reverse().join(".");
-      call("reconciliation.file.import", {
-        account: accountOf("Ziraat Bankası"),
-        fileName: "ziraat-ekstre.xlsx",
-        firstRow: 2,
-        mapping: { date: 0, description: 1, amount: 2 },
-        rows: [
-          [day(21), "KIRA ODEMESI", "-24.000,00"],
-          [day(16), "ELEKTRIK FATURASI OTOMATIK ODEME", "-3.180,00"],
-          [day(4), "EFT CINAR KAFE", "1.500,00"],
-          [day(3), "HESAP ISLETIM UCRETI", "-45,00"],
-          [day(1), "HAVALE BEREKET LOKANTASI", "2.000,00"],
-        ],
-      });
-    }
-  }
-};
+    },
+  ],
+  promises: [
+    {
+      days: 6,
+      of: "Bereket Lokantası",
+      on: 0,
+      lira: 10_000,
+      note: "Ay sonunu beklemeden ödeyecek",
+    },
+  ],
+  notes: [
+    {
+      days: 6,
+      of: "Aydın Market",
+      text: "Teslimatı sabah 9'dan önce istiyor.",
+    },
+  ],
+  letters: [{ days: 6, of: "Marmara Otel", asOf: 7 }],
+  tasks: [{ title: "Yeni fiyat listesini müşterilere gönder", due: 0 }],
+  goods: GOODS,
+  services: [
+    ["Nakliye", 1_250],
+    ["Raf düzenleme", 900],
+  ],
+  warehouses: [{ code: "SOGUK", name: "Soğuk oda" }],
+  money: MONEY,
+  categories: SPENDING,
+  spent: SPENT,
+  bills: BILLS,
+  papers: PAPERS,
+  transfers: [
+    {
+      days: 2,
+      from: "Merkez kasa",
+      to: "Ticari hesap",
+      lira: 5_000,
+      text: "Bankaya yatırılan nakit",
+    },
+  ],
+  dayEnd: { days: 1, missing: 20, note: "Bozuk para eksik verilmiş" },
+  recurring: [
+    {
+      name: "Dükkân kirası",
+      kind: "payment",
+      category: "Dükkân kirası",
+      lira: 24_000,
+      start: 5,
+    },
+    {
+      name: "Telefon ve internet",
+      kind: "expense",
+      category: "Elektrik ve su",
+      place: "Ticari hesap",
+      lira: 1_150,
+      vat: 2_000,
+      start: 12,
+    },
+    {
+      name: "Raf bakımı",
+      kind: "invoice",
+      of: "Marmara Otel",
+      lira: 2_500,
+      start: 9,
+    },
+  ],
+  statement: {
+    of: "Ticari hesap",
+    fileName: "banka-ekstresi.xlsx",
+    rows: [
+      [21, "KIRA ODEMESI", "-24.000,00"],
+      [16, "ELEKTRIK FATURASI OTOMATIK ODEME", "-3.180,00"],
+      [4, "EFT CINAR KAFE", "1.500,00"],
+      [3, "HESAP ISLETIM UCRETI", "-45,00"],
+      [1, "HAVALE BEREKET LOKANTASI", "2.000,00"],
+    ],
+  },
+});

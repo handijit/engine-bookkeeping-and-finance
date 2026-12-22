@@ -44,6 +44,7 @@ import { newId, uniqueKey } from "@handijitcom/data";
 import { z } from "zod";
 
 import { hit, IN, rangeClause, refuse } from "../kit";
+import { lateDuesOf } from "./schedules";
 import { ACCOUNT_TARGET, PROMISE_TASK } from "../world";
 import type { BookkeepingWorld, StoredRow } from "../world";
 
@@ -186,13 +187,11 @@ const partyModule = (
     operations,
     outputs,
     party,
-    program,
     read,
     record,
     registry,
     settle,
     tasks,
-    treasury,
   } = world;
   const { ledger } = party;
 
@@ -580,16 +579,8 @@ const partyModule = (
   });
 
   // --- Operations -------------------------------------------------------------------------
-  const riskOf = (account: string, amount: number) => {
-    const { currency, id } = accountOf(account);
-    return ledger.checkRisk(id, {
-      amount: amount as Kurus,
-      // A cheque closes the debt it was given for, not the risk: it may still bounce.
-      ...(program.isModuleOn("cheques") && currency === BASE_CURRENCY
-        ? { chequeRisk: treasury.chequeRisk(id).total }
-        : {}),
-    });
-  };
+  const riskOf = (account: string, amount: number) =>
+    world.riskOf(accountOf(account).id, amount);
   const side = z.enum(["debit", "credit"]);
   const accountInput = z.object({ account: IN.id });
   const contactOf = (account: string): ContactId =>
@@ -692,8 +683,11 @@ const partyModule = (
             limits: agingLimits(),
             limit: creditLimit,
             exceeded: risk.exceeded,
+            // What the limit is compared with: the balance and the papers nobody has paid yet.
+            risk: risk.risk,
             currency,
             balance: risk.balance,
+            hasLateDebt: lateDuesOf(read, id, today).length > 0,
             dueDate: due ?? null,
             receivable: aging("debit"),
             payable: aging("credit"),

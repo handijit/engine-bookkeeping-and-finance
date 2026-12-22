@@ -14,6 +14,7 @@ import {
   CHEQUE,
   CHEQUE_STATES,
   CHEQUE_TARGET,
+  drawerSql,
   MONEY_TEXTS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { RecordService } from "@handijitcom/engine-kit";
@@ -77,7 +78,7 @@ const PLACE = `CASE q.location
     )} END || COALESCE(' · ' || bank.name, '') END`;
 const SELECT = `q.id, q.version, q.created_at, q.updated_at, q.deleted_at,
   q.serial_no AS number, q.kind, q.direction, q.party_account_id AS account,
-  COALESCE(q.party_name, '') AS party_name, COALESCE(q.drawer_name, '') AS drawer,
+  COALESCE(q.party_name, '') AS party_name, COALESCE(${drawerSql("q")}, '') AS drawer,
   COALESCE(q.bank_name, '') AS bank, COALESCE(q.branch, '') AS branch, q.due_date, q.amount,
   q.currency, ${PLACE} AS place, q.status, COALESCE(q.note, '') AS note`;
 const FROM = `treasury_cheque q LEFT JOIN treasury_account bank ON bank.id = q.location_account_id`;

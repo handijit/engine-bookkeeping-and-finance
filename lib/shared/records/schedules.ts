@@ -1,5 +1,7 @@
 import { defineRecord } from "@handijitcom/engine-kit";
 
+import { CURRENCY_FIELD } from "../currency";
+
 const DUE_DIRECTIONS = Object.freeze([
   { value: "receivable", label: "Tahsil edilecek" },
   { value: "payable", label: "Ödenecek" },
@@ -56,7 +58,7 @@ const DUE = defineRecord({
       scale: "kurus",
       readOnly: true,
     },
-    currency: { kind: "text", label: "Para birimi", readOnly: true },
+    currency: CURRENCY_FIELD,
     days_late: { kind: "integer", label: "Geciken gün", readOnly: true },
     state: {
       kind: "choice",
@@ -204,7 +206,7 @@ const RECURRING = defineRecord({
     end: { kind: "date", label: "Son gün" },
     is_active: { kind: "boolean", label: "Sürüyor", default: true },
     note: { kind: "text", label: "Not", maxLength: 500 },
-    currency: { kind: "text", label: "Para birimi", readOnly: true },
+    currency: CURRENCY_FIELD,
     next_on: { kind: "date", label: "Sıradaki gün", readOnly: true },
     state: {
       kind: "choice",

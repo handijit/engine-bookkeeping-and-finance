@@ -21,6 +21,7 @@ import {
   CHEQUE_TARGET,
   OUTPUT,
 } from "@handijitcom/engine-bookkeeping-and-finance";
+import { currencyLabelOf } from "@handijitcom/tr-codes";
 import {
   Badge,
   ConfirmDialog,
@@ -93,6 +94,9 @@ type State = {
   readonly limits: readonly number[];
   readonly limit: number | null;
   readonly exceeded: boolean;
+  /** The balance and the unpaid papers: what the limit is compared with. */
+  readonly risk: number;
+  readonly hasLateDebt: boolean;
   readonly currency: string;
   readonly balance: number;
   readonly dueDate: string | null;
@@ -579,7 +583,9 @@ const AccountPage: FC<AccountPageProps> = ({
           account.code,
           kindOf(account.kind),
           account.phone === null ? null : formatPhone(account.phone),
-          currency === "TRY" ? null : `Para birimi ${currency}`,
+          currency === "TRY"
+            ? null
+            : `Para birimi ${currencyLabelOf(currency)}`,
           account.status === "passive" ? "Pasif" : null,
         ]
           .filter(Boolean)
@@ -670,12 +676,17 @@ const AccountPage: FC<AccountPageProps> = ({
           },
           ...(has("schedules")
             ? [
-                {
-                  id: "lateness",
-                  label: "Gecikme mektubu yazdır",
-                  onSelect: () =>
-                    void print({ output: OUTPUT.lateness, record: id }),
-                },
+                // The letter asks for a debt that is late; who owes nothing late gets none.
+                ...(state.hasLateDebt
+                  ? [
+                      {
+                        id: "lateness",
+                        label: "Gecikme mektubu yazdır",
+                        onSelect: () =>
+                          void print({ output: OUTPUT.lateness, record: id }),
+                      },
+                    ]
+                  : []),
                 {
                   id: "late-charge",
                   label: "Vade farkı faturası",
@@ -767,6 +778,12 @@ const AccountPage: FC<AccountPageProps> = ({
                         )
                       }
                     />
+                    {limit === null || state.risk === balance ? null : (
+                      <Value
+                        label="Limite sayılan"
+                        value={`${moneyText(state.risk, currency)}: ${balanceText(balance, currency)}, ${moneyText(state.risk - balance, currency)} tahsil edilmemiş çek ve senet`}
+                      />
+                    )}
                   </FormGrid>
                 </ContentCard>
                 {receivable === null ? null : (

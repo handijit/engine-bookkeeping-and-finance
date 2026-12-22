@@ -149,7 +149,7 @@ test("the program is read-only while its license is not valid", async () => {
   ).toBeVisible();
   await greyed("Gün sonu yap");
   await menu(page, "Kasa ve banka");
-  await page.getByRole("row", { name: /Ziraat Bankası/ }).click();
+  await page.getByRole("row", { name: /Ticari hesap/ }).click();
   for (const name of ["Gider yaz", "Virman"]) await greyed(name);
   await page.getByRole("button", { name: "Diğer işlemler" }).click();
   for (const name of ["Gelir yaz", "Bilgileri düzenle", "Kullanımdan kaldır"])
@@ -168,15 +168,15 @@ test("the program is read-only while its license is not valid", async () => {
   await save.locator('xpath=ancestor::*[@tabindex="0"][1]').focus();
   await expect(page.getByRole("tooltip")).toBeVisible();
   await settings(page, "Belge serileri");
-  await greyed("Belge serisi ekle");
+  await greyed("Yeni belge serisi");
   for (const [of, list, name] of [
-    ["Cariler", "Gruplar", "Cari grubu ekle"],
-    ["Cariler", "Etiketler", "Etiket ekle"],
-    ["Ürünler", "Gruplar", "Ürün grubu ekle"],
-    ["Ürünler", "Depolar", "Depo ekle"],
-    ["Kasa ve banka", "Gelir ve gider türleri", "Gelir gider türü ekle"],
-    ["Kasa ve banka", "Hazır açıklamalar", "Hazır açıklama ekle"],
-    ["Kasa ve banka", "Eşleştirme kuralları", "Eşleştirme kuralı ekle"],
+    ["Cariler", "Gruplar", "Yeni cari grubu"],
+    ["Cariler", "Etiketler", "Yeni etiket"],
+    ["Ürünler", "Gruplar", "Yeni ürün grubu"],
+    ["Ürünler", "Depolar", "Yeni depo"],
+    ["Kasa ve banka", "Gelir ve gider türleri", "Yeni gelir gider türü"],
+    ["Kasa ve banka", "Hazır açıklamalar", "Yeni hazır açıklama"],
+    ["Kasa ve banka", "Eşleştirme kuralları", "Yeni eşleştirme kuralı"],
   ] as const) {
     await menu(page, of);
     await page.getByRole("tab", { name: list, exact: true }).click();
@@ -195,7 +195,7 @@ test("the program is read-only while its license is not valid", async () => {
   await tab("Evrak görseli");
   await greyed("Dosya ekle");
   await menu(page, "Kasa ve banka");
-  await page.getByRole("row", { name: /Ziraat Bankası/ }).click();
+  await page.getByRole("row", { name: /Ticari hesap/ }).click();
   await tab("Ekstre eşleştirme");
   for (const name of [
     "Kesin önerileri onayla",

@@ -4,6 +4,7 @@ import type { AccountId } from "@handijitcom/domain-party";
 import type { BatchKind, Cheque, ChequeId } from "@handijitcom/domain-treasury";
 import type { ChequeForm } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
+  drawerSql,
   FORM_TRIAL,
   MONEY_TEXTS,
   OUTPUT,
@@ -219,7 +220,7 @@ const registerChequeOutputs = ({
             amount: number;
             currency: string;
           }>(
-            `SELECT q.kind, q.serial_no AS number, q.drawer_name AS drawer, q.bank_name AS bank,
+            `SELECT q.kind, q.serial_no AS number, ${drawerSql("q")} AS drawer, q.bank_name AS bank,
                 q.due_date AS due, q.amount, q.currency
               FROM treasury_cheque_event e JOIN treasury_cheque q ON q.id = e.cheque_id
               WHERE e.batch_id = ? ORDER BY q.due_date, q.id`,

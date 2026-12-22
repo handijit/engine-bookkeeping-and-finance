@@ -856,9 +856,7 @@ const billingModule = (
           const risk =
             accountId === null || !isOneOf(COLLECTED_TYPES, type)
               ? null
-              : party.ledger.checkRisk(accountId as AccountId, {
-                  amount: totals.payable,
-                });
+              : world.riskOf(accountId, totals.payable);
           if (risk?.exceeded === true && reason === "")
             refuse(
               "INVALID",
