@@ -100,6 +100,24 @@ describe("a product", () => {
     ).toEqual([{ left: 0 }]);
   });
 
+  it("knows the goods a file brings again by their barcode", () => {
+    const books = openShop();
+    books.product("Çay", { barcode: "8690000000012" });
+    const { rows } = books.call<{
+      rows: { candidates: { title: string }[] }[];
+    }>("catalog.product:import-preview", {
+      fileName: "stok.xlsx",
+      rows: [
+        ["Demlik çay", "8690000000012"],
+        ["Şeker", "8690000000029"],
+      ],
+      mapping: { name: 0, barcode: 1 },
+    });
+    expect(
+      rows.map(({ candidates }) => candidates.map(({ title }) => title))
+    ).toEqual([["Çay"], []]);
+  });
+
   it("has a group, which goes only when it is empty", () => {
     const books = openShop();
     const drinks = books.save("catalog.group", { name: "İçecek" });

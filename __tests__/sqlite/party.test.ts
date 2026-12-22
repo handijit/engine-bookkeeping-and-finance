@@ -616,6 +616,34 @@ describe("bringing cariler in (S14)", () => {
     ).toEqual([{ left: 0 }]);
   });
 
+  it("knows the cari a file brings again by its phone and its tax number", () => {
+    const books = openBooks();
+    books.account("Ali Demir", {
+      phone: "0532 111 22 33",
+      tax_number: "1234567890",
+    });
+    const candidates = (...row: string[]) =>
+      books
+        .call<{
+          rows: { candidates: { title: string; fields: string[] }[] }[];
+        }>("party.account:import-preview", {
+          fileName: "cariler.xlsx",
+          rows: [row, ["Yeni Cari", "0533 444 55 66", "9876543217"]],
+          mapping: { name: 0, phone: 1, tax_number: 2 },
+        })
+        .rows.map((line) =>
+          line.candidates.map(({ fields, title }) => [title, ...fields])
+        );
+    expect(candidates("Ali D.", "5321112233", "")).toEqual([
+      [["Ali Demir", "phone"]],
+      [],
+    ]);
+    expect(candidates("Ali D.", "", "1234567890")).toEqual([
+      [["Ali Demir", "tax_number"]],
+      [],
+    ]);
+  });
+
   it("writes the lines of a notebook and takes them back", () => {
     const books = openBooks();
     const ali = books.account("Ali Demir");
