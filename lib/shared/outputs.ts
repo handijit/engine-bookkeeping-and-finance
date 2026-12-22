@@ -23,7 +23,7 @@ const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   [OUTPUT.accountCard]: "Cari bilgileri",
   [OUTPUT.cashClose]: "Gün sonu tutanağı",
   [OUTPUT.invoice]: "Fatura",
-  [OUTPUT.despatch]: "İrsaliye",
+  [OUTPUT.despatch]: "Sevk fişi",
   [OUTPUT.offer]: "Proforma fatura",
   [OUTPUT.receipt]: "Makbuz",
   [OUTPUT.cheque]: "Çek yaprağı",

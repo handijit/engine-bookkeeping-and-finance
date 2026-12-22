@@ -595,9 +595,22 @@ describe("billing: what is printed", () => {
     const ada = books.account("Ada");
     const print = (output: string, record: string): Printed =>
       books.call("outputs.render", { output, record });
-    expect(print("despatch", books.issue("sales_dispatch", ada)).title).toMatch(
-      /^Satış irsaliyesi SIR/u
-    );
+    const slip = books.issue("sales_dispatch", ada);
+    expect(print("despatch", slip).title).toMatch(/^Sevk fişi SIR/u);
+    // Named on a slip printed before it was known, and gone when it is cleared.
+    const number = (value: string | null): string => {
+      books.call("billing.dispatch.number", { id: slip, number: value });
+      return print("despatch", slip).html;
+    };
+    expect(number("IRS2026000000007")).toContain("IRS2026000000007");
+    expect(number("B-000451")).toContain("B-000451");
+    expect(number(null)).not.toContain("B-000451");
+    expect(
+      books.refused("billing.dispatch.number", {
+        id: books.issue("sales_invoice", ada),
+        number: "B-1",
+      })
+    ).not.toBeNull();
     expect(print("proforma", books.issue("proforma", ada)).title).toMatch(
       /^Proforma fatura PRF/u
     );

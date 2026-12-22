@@ -47,7 +47,10 @@ const HELP: readonly HelpArticle<Route>[] = [
         Aynı carinin irsaliyelerini işaretleyip tek faturada
         birleştirebilirsiniz. İrsaliyenin faturası yedi gün içinde kesilir; süre
         dolmadan iki gün önce Bugün ekranında hatırlatılır. Bekleyenlerin tamamı
-        Raporlar&apos;daki Faturalanmamış irsaliyeler&apos;dedir.
+        Raporlar&apos;daki Faturalanmamış irsaliyeler&apos;dedir. Programın
+        bastığı sevk fişi, e-İrsaliyenin ya da matbu irsaliyenin yerine geçmez;
+        malın birlikte gittiği irsaliyenin numarasını İrsaliye numarası ile
+        yazın.
       </p>
     ),
     keywords: ["irsaliye", "sevk", "faturalamak", "yedi gün"],

@@ -8,6 +8,7 @@ import {
 import { ACCOUNT_LINE_PARTIAL, accountLine } from "@handijitcom/domain-party";
 import type { AccountId, ContactId } from "@handijitcom/domain-party";
 import {
+  COMMERCIAL_DOCUMENT_TEXTS,
   commercialDocumentLiveData,
   commercialDocumentPrintData,
   commercialDocumentTemplates,
@@ -45,6 +46,10 @@ import type { BookkeepingWorld } from "./world";
 const DUE_NAMES: ReadonlyMap<string, string> = new Map(
   DUE_KINDS.map(({ label, value }) => [value, label])
 );
+
+/** What a paper is called where the record's own name would mislead: a dispatch prints no irsaliye. */
+const PRINTED_NAMES: Readonly<Record<string, string | undefined>> =
+  COMMERCIAL_DOCUMENT_TEXTS.print.titles;
 
 type Params = Readonly<Record<string, unknown>>;
 
@@ -362,7 +367,7 @@ const registerOutputs = (
       title: (record) => {
         const document = documentOf(record);
         return [
-          `${TYPE_LABELS.get(document.type) as string} ${numberOf(document)}`,
+          `${PRINTED_NAMES[document.type] ?? (TYPE_LABELS.get(document.type) as string)} ${numberOf(document)}`,
           document.party?.name,
         ]
           .filter(Boolean)

@@ -1000,6 +1000,15 @@ const billingModule = (
           return {};
         },
       }),
+      // The number of the e-İrsaliye or the printed sevk irsaliyesi the goods left with.
+      "billing.dispatch.number": operation({
+        input: z.object({ id: IN.id, number: nullable(40) }),
+        undo: "İrsaliye numarası",
+        run: ({ id, number }) => {
+          documents.recordDispatchNumber(id, number);
+          return {};
+        },
+      }),
       "billing.collect": operation({
         input: cashInput,
         // Taken back from the money's own page, by its counter-line.

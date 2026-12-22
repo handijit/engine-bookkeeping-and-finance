@@ -368,7 +368,11 @@ const ROUTES = [
     ],
   },
   { name: "Alış faturası", open: document(/Ova Un Sanayi/) },
-  { name: "İrsaliye", open: document(/Marmara Otel.*irsaliye/i) },
+  {
+    name: "İrsaliye",
+    open: document(/Marmara Otel.*irsaliye/i),
+    dialogs: [menuDialog("İrsaliye numarası")],
+  },
   { name: "İptal fatura", open: document(/Güneş Büfe.*İptal/) },
   { name: "Yeni fatura", open: newDocument },
   {

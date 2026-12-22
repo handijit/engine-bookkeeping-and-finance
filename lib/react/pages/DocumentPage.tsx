@@ -17,12 +17,16 @@ import {
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
-import { breakdownRows } from "@handijitcom/domain-commercial-document";
+import {
+  breakdownRows,
+  dispatchNumberOf,
+} from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
   DocumentLine,
 } from "@handijitcom/domain-commercial-document";
 import {
+  DispatchNumberDialog,
   useCommercialDocumentTexts,
   useEDocument,
 } from "@handijitcom/domain-commercial-document/react";
@@ -81,7 +85,7 @@ type DocumentView = {
   }[];
   readonly overLimitReason: string | null;
 };
-type Dialog = "cancel" | "form-no" | "pay";
+type Dialog = "cancel" | "dispatch-no" | "form-no" | "pay";
 
 const CASH_MOVEMENT = "treasury.movement";
 const DOCUMENT = "commercialdocument.document";
@@ -154,6 +158,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
   const { currency } = document;
   const isLive = state !== "cancelled";
   const isOurs = COLLECTED_TYPES.includes(type);
+  const isSalesDispatch = type === "sales_dispatch";
   const isOpen = isLive && isDebt(type) && openAmount > 0;
   const close = (): void => setDialog(null);
   const done = (): void => {
@@ -205,6 +210,16 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
             id: "form-no",
             label: "Matbu form no",
             onSelect: () => setDialog("form-no"),
+            isWrite: true,
+          },
+        ]
+      : []),
+    ...(isSalesDispatch
+      ? [
+          {
+            id: "dispatch-no",
+            label: "İrsaliye numarası",
+            onSelect: () => setDialog("dispatch-no"),
             isWrite: true,
           },
         ]
@@ -301,7 +316,10 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
     ...(currency === "TRY" || document.rate === null
       ? []
       : [["Kur", formatRate(document.rate)] as const]),
-    ...(document.formNumber === null
+    ...(isSalesDispatch
+      ? [["İrsaliye numarası", dispatchNumberOf(document)] as const]
+      : []),
+    ...(document.formNumber === null || isSalesDispatch
       ? []
       : [["Matbu form no", document.formNumber] as const]),
     ...(shipment === null
@@ -497,6 +515,16 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
             )
               done();
           }}
+        />
+      ) : null}
+      {dialog === "dispatch-no" ? (
+        <DispatchNumberDialog
+          number={dispatchNumberOf(document)}
+          onSave={(value) =>
+            call("billing.dispatch.number", { id, number: value })
+          }
+          onClose={close}
+          onSaved={done}
         />
       ) : null}
       {dialog === "form-no" ? (

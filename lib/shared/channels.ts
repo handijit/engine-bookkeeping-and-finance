@@ -73,6 +73,7 @@ const BOOKKEEPING_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "billing.invoice.eArchive.portal": "read",
     "billing.invoice.eDocument": "write",
     "billing.invoice.formNo": "write",
+    "billing.dispatch.number": "write",
     "billing.collect": "write",
     "billing.pay": "write",
     "billing.allocate.preview": "read",

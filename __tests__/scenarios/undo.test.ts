@@ -178,6 +178,14 @@ const CASES: Readonly<Record<string, Case>> = {
   "billing.invoice.formNo": taken(issued, ({ call }, id) =>
     call("billing.invoice.formNo", { id, number: "A-104" })
   ),
+  "billing.dispatch.number": taken(
+    (books) =>
+      first(books, "billing.document", {
+        filters: { type: ["sales_dispatch"] },
+      }).id,
+    ({ call }, id) =>
+      call("billing.dispatch.number", { id, number: "IRS2026000000007" })
+  ),
   "reconciliation.ignore": taken(() => null, ignore),
   "reconciliation.restore": taken(ignore, (books, line) =>
     books.call("reconciliation.restore", {
