@@ -1,4 +1,6 @@
 // A company that worked on the sample before it took it away: what it did stays, whole.
+import { createHash } from "node:crypto";
+
 import { moduleTables } from "@handijitcom/engine-kit/sqlite";
 import { auditSampleRemoval } from "@handijitcom/engine-kit/testing";
 import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
@@ -54,7 +56,29 @@ const openSample = () => {
     books.call("billing.invoice.issue", draft);
     return draft.id;
   };
-  return { ...books, data: world.data, till, invoice, sell };
+  /** Puts a file on a record, as its "Dosyalar" tab does. */
+  const attach = (type: string, id: string): void => {
+    const hash = createHash("sha256").update(id).digest("hex");
+    world.attachments.putFile({
+      hash,
+      storedName: `${hash}.pdf`,
+      size: 8,
+      mime: "application/pdf",
+      extension: "pdf",
+      kind: "pdf",
+      width: null,
+      height: null,
+      thumbnail: null,
+    });
+    world.attachments.createDocument({
+      entity: { type, id },
+      title: "Sözleşme",
+      file: { hash, fileName: "sozlesme.pdf" },
+    });
+  };
+  const filesOf = (type: string, id: string): number =>
+    world.attachments.listDocuments({ entity: { type, id } }).length;
+  return { ...books, data: world.data, till, invoice, sell, attach, filesOf };
 };
 type Sample = ReturnType<typeof openSample>;
 
@@ -169,6 +193,12 @@ const WORK: Readonly<Record<string, (books: Sample) => void>> = {
       ],
     });
   },
+  "files put on a sample cari, line of money and cheque": (books) => {
+    const [line] = books.list("treasury.movement");
+    books.attach("party.account", String(books.invoice()["account"]));
+    books.attach("treasury.movement", String(line?.id));
+    books.attach("treasury.cheque", cheque(books, "4471833"));
+  },
   "a sample note paid from the sample's bank": (books) => {
     books.call("cheques.move", {
       ids: [cheque(books, "V-03")],
@@ -215,6 +245,16 @@ const found = ({ call, list }: Sample, search: string): string[] => [
     ({ variant }) => `mal: ${variant}`
   ),
 ];
+
+it("a sample cari the company sold to stays with its file", () => {
+  const books = openSample();
+  const cari = String(books.invoice()["account"]);
+  books.attach("party.account", cari);
+  books.sell(cari);
+  books.call("sample.clear");
+  expect(books.list("party.account").map(({ id }) => id)).toEqual([cari]);
+  expect(books.filesOf("party.account", cari)).toBe(1);
+});
 
 /** How many records each full-text index of the file holds words of. */
 const indexed = ({ read }: Sample): Record<string, number> =>
