@@ -146,7 +146,7 @@ const GOODS = [
 const MONEY = [
   { name: "Merkez kasa", kind: "cash", lira: 18_500 },
   {
-    name: "Ticari hesap",
+    name: "Vadesiz TL",
     kind: "bank",
     bank: "Örnek Banka",
     lira: 142_300,
@@ -172,14 +172,14 @@ const SPENT: BooksSample["spent"] = [
     lira: 24_000,
     name: "Dükkân kirası",
     text: "Aylık kira",
-    from: "Ticari hesap",
+    from: "Vadesiz TL",
   },
   {
     days: 16,
     lira: 3_180,
     name: "Elektrik ve su",
     text: "Elektrik faturası",
-    from: "Ticari hesap",
+    from: "Vadesiz TL",
     vat: 2_000,
   },
   {
@@ -226,7 +226,7 @@ const BILLS: BooksSample["bills"] = [
       ["Un 25 kg", 60],
       ["Toz şeker 50 kg", 20],
     ],
-    paid: { days: 14, place: "Ticari hesap", lira: 30_000 },
+    paid: { days: 14, place: "Vadesiz TL", lira: 30_000 },
   },
   {
     days: 30,
@@ -236,7 +236,7 @@ const BILLS: BooksSample["bills"] = [
       ["Filtre kahve", 3],
       ["Demlik çay 1 kg", 10],
     ],
-    paid: { days: 12, place: "Ticari hesap" },
+    paid: { days: 12, place: "Vadesiz TL" },
   },
   {
     days: 27,
@@ -289,7 +289,7 @@ const BILLS: BooksSample["bills"] = [
       ["Filtre kahve", 2],
       ["Nakliye", 1],
     ],
-    paid: { days: 4, place: "Ticari hesap", lira: 1_500 },
+    paid: { days: 4, place: "Vadesiz TL", lira: 1_500 },
   },
   {
     days: 7,
@@ -458,7 +458,7 @@ export const SAMPLE = booksSample({
     {
       days: 2,
       from: "Merkez kasa",
-      to: "Ticari hesap",
+      to: "Vadesiz TL",
       lira: 5_000,
       text: "Bankaya yatırılan nakit",
     },
@@ -476,7 +476,7 @@ export const SAMPLE = booksSample({
       name: "Telefon ve internet",
       kind: "expense",
       category: "Elektrik ve su",
-      place: "Ticari hesap",
+      place: "Vadesiz TL",
       lira: 1_150,
       vat: 2_000,
       start: 12,
@@ -490,13 +490,13 @@ export const SAMPLE = booksSample({
     },
   ],
   statement: {
-    of: "Ticari hesap",
+    of: "Vadesiz TL",
     fileName: "banka-ekstresi.xlsx",
     rows: [
       [21, "KIRA ODEMESI", "-24.000,00"],
       [16, "ELEKTRIK FATURASI OTOMATIK ODEME", "-3.180,00"],
       [4, "EFT CINAR KAFE", "1.500,00"],
-      [3, "HESAP ISLETIM UCRETI", "-45,00"],
+      [3, "BANKA ISLEM UCRETI", "-45,00"],
       [1, "HAVALE BEREKET LOKANTASI", "2.000,00"],
     ],
   },

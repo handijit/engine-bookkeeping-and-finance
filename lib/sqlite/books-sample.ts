@@ -508,14 +508,19 @@ const booksSample =
           })
         );
       const { dayEnd } = sample;
+      const ours = new Set(accounts.values());
       if (dayEnd !== undefined)
         on(shift(today, -dayEnd.days), () => {
           const open = call<{
-            tills: { summary: { session: Row; expected: number } | null }[];
+            tills: {
+              accountId: string;
+              summary: { session: Row; expected: number } | null;
+            }[];
           }>("treasury.session.read", {});
           call("treasury.session.close", {
-            counts: open.tills.flatMap(({ summary }) =>
-              summary === null
+            // A till of the company's own is not the sample's to count.
+            counts: open.tills.flatMap(({ accountId, summary }) =>
+              summary === null || !ours.has(accountId)
                 ? []
                 : [
                     {

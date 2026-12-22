@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import {
+  ALL_RECORDS,
   defineBookkeepingProgram,
   MODULE_LIST,
 } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -149,4 +150,126 @@ it("a sample uses the lists its program begins with", () => {
   });
   books.call("sample.load");
   expect(books.list("treasury.category")).toHaveLength(1);
+});
+
+/** The own till, cari and money of a company beside its sample. */
+const ownBooks = (books: ReturnType<typeof openBooks>) => {
+  const till = books.save("treasury.account", {
+    name: "Dükkan kasası",
+    kind: "cash",
+    opening_balance: 10_000,
+  });
+  const cari = books.account("Kendi Müşterim", { opening_balance: 50_000 });
+  books.call("billing.collect", {
+    account: cari.id,
+    amount: 20_000,
+    method: "cash",
+    place: till.id,
+  });
+  return { till, cari };
+};
+
+it("loads beside a till the company opened and took money into, and goes without touching it", () => {
+  const books = openBooks({ sector: { sample: SAMPLE } });
+  const { cari, till } = ownBooks(books);
+  const own = () => ({
+    till: books.get("treasury.account", till.id)["balance"],
+    cari: books.state(cari)["balance"],
+    sessions: books.read(
+      `SELECT * FROM treasury_session WHERE account_id = '${till.id}'`
+    ),
+  });
+  const before = own();
+  for (let round = 0; round < 2; round += 1) {
+    books.call("sample.load");
+    expect(own()).toEqual(before);
+    books.call("sample.clear");
+    expect(own()).toEqual(before);
+    expect(books.list("party.account").map(({ id }) => id)).toEqual([cari.id]);
+  }
+});
+
+it("keeps what the company's own money leans on when the sample goes", () => {
+  const books = openBooks({ sector: { sample: SAMPLE } });
+  books.call("sample.load");
+  const cari = books.account("Kendi Müşterim", { opening_balance: 50_000 });
+  const till = books
+    .list("treasury.account")
+    .find((row) => row["kind"] === "cash");
+  books.call("billing.collect", {
+    account: cari.id,
+    amount: 20_000,
+    method: "cash",
+    place: till?.id,
+  });
+  // An invoice of its own, of the sample's goods and to the sample's cari.
+  const [buyer] = books.list("party.account", { search: "güneş" });
+  books.entry(buyer?.id ?? "", 7_500);
+  books.call("sample.clear");
+  expect(books.state(cari)).toMatchObject({ balance: 30_000 });
+  expect(books.get("treasury.account", till?.id ?? "")).toMatchObject({
+    balance: 20_000,
+  });
+  expect(books.state(buyer as never)).toMatchObject({ balance: 7_500 });
+  expect(books.list("party.account")).toHaveLength(2);
+  // The books go on: the till takes money and is counted.
+  books.call("billing.collect", {
+    account: cari.id,
+    amount: 5_000,
+    method: "cash",
+    place: till?.id,
+  });
+  expect(books.read("PRAGMA foreign_key_check")).toEqual([]);
+});
+
+it("leaves the file as it was before the sample, a year later too", () => {
+  const books = openBooks({ sector: { sample: SAMPLE } });
+  /** Every row of every table but the journal, which forgets nothing. */
+  const file = () =>
+    Object.fromEntries(
+      books
+        .read<{ name: string }>(
+          `SELECT name FROM sqlite_schema WHERE type = 'table'
+            AND name <> 'data_journal' AND name NOT LIKE '%fts%'`
+        )
+        .map(({ name }) => [
+          name,
+          books
+            .read(`SELECT * FROM "${name}"`)
+            .map((row) => ({ ...(row as object), updated_at: null })),
+        ])
+    );
+  const before = file();
+  books.call("sample.load");
+  books.later(365);
+  // What the first screens bring up to date as they are read.
+  books.call("dashboard.today");
+  books.list("schedules.recurring");
+  books.list("schedules.due");
+  books.call("sample.clear");
+  expect(file()).toEqual(before);
+});
+
+it("a copy of any sample record is written or refused in a sentence", () => {
+  const books = openBooks({ sector: { sample: SAMPLE } });
+  books.call("sample.load");
+  let copied = 0;
+  for (const { channel, fields } of ALL_RECORDS) {
+    if (channel === undefined) continue;
+    for (const row of books.list(channel, { limit: 30 })) {
+      const values = Object.fromEntries(
+        Object.entries(fields)
+          .filter(([, { readOnly }]) => readOnly !== true)
+          .map(([name]) => [name, (row as Record<string, unknown>)[name]])
+      );
+      const said = books.answer<{ ok: boolean; message?: string }>(
+        `${channel}:save`,
+        { ...values, id: null, version: null }
+      );
+      expect(said.ok ? channel : said.message).toMatch(/^[a-z_.]+$|[.!?]$/u);
+      expect(said.message ?? "").not.toMatch(/constraint/iu);
+      copied += 1;
+    }
+  }
+  expect(copied).toBeGreaterThan(40);
 });
