@@ -3,7 +3,7 @@ import { Combobox, Field } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
 
-import { moneyText, useBooks, useSettled } from "../kit";
+import { moneyText, useBooks } from "../kit";
 
 /** A card of Ürünler as a document's line takes it. */
 type GoodsRow = {
@@ -36,13 +36,14 @@ type GoodsPickerProps = {
 const GoodsPicker: FC<GoodsPickerProps> = ({ isPurchase, onPick, onType }) => {
   const { call } = useBooks();
   const [search, setSearch] = useState("");
-  const settled = useSettled(search).trim();
+  // The box itself waits for the typing to pause; a second wait would pass an old answer as new.
+  const asked = search.trim();
   const found = useLoad(
     () =>
       call<readonly GoodsRow[]>("billing.goods.find", {
-        search: settled,
+        search: asked,
       }),
-    [settled]
+    [asked]
   );
   const rows = found.data ?? [];
   return (
@@ -55,7 +56,7 @@ const GoodsPicker: FC<GoodsPickerProps> = ({ isPurchase, onPick, onType }) => {
           onSearch={setSearch}
           isLoading={found.isLoading}
           onChange={(value) => {
-            if (value === TYPED) onType(settled);
+            if (value === TYPED) onType(asked);
             const goods = rows.find(({ variant }) => variant === value);
             if (goods !== undefined) onPick(goods);
             setSearch("");
@@ -81,7 +82,7 @@ const GoodsPicker: FC<GoodsPickerProps> = ({ isPurchase, onPick, onType }) => {
             }),
             {
               value: TYPED,
-              label: settled === "" ? "Boş satır ekle" : `“${settled}” yaz`,
+              label: asked === "" ? "Boş satır ekle" : `“${asked}” yaz`,
               description: "Ürün kartı olmadan",
             },
           ]}

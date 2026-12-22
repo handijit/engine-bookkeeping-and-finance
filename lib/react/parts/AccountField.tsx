@@ -3,7 +3,7 @@ import { Combobox, Field } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
 
-import { balanceText, useBooks, useSettled } from "../kit";
+import { balanceText, useBooks } from "../kit";
 import type { Page } from "../kit";
 
 /** A cari as the lists and the pickers read it. */
@@ -51,14 +51,15 @@ const AccountField: FC<AccountFieldProps> = ({
 }) => {
   const { call, lower } = useBooks();
   const [search, setSearch] = useState("");
-  const settled = useSettled(search);
+  // The box itself waits for the typing to pause; a second wait would pass an old answer as new.
+  const asked = search.trim();
   const found = useLoad(
     () =>
       call<Page<AccountRow>>("party.account:list", {
-        ...(settled.trim() === "" ? {} : { search: settled }),
+        ...(asked === "" ? {} : { search: asked }),
         limit: SHOWN,
       }),
-    [settled]
+    [asked]
   );
   const rows = (found.data?.rows ?? []).filter(({ id }) => id !== except);
   const all =
