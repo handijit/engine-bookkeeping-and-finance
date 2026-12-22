@@ -31,6 +31,17 @@ describe("a cari", () => {
     ).toMatchObject([{ label: "Devir", debit: 120_000 }]);
   });
 
+  it("takes nothing from a file that no screen shows", () => {
+    const kinds = openBooks().call<
+      { kind: string; fields: { key: string }[] }[]
+    >("transfer.import.kinds");
+    const cari = kinds.find(({ kind }) => kind === "party.account");
+    const fields = cari?.fields.map(({ key }) => key);
+    expect(fields).toContain("phone");
+    expect(fields).not.toContain("source");
+    expect(fields).not.toContain("preferred_channel");
+  });
+
   it("values an opening in a foreign currency by the rate typed", () => {
     const books = openBooks();
     const input = {

@@ -56,17 +56,23 @@ const accountField = {
   required: true,
 } as const;
 
-const CARD_FIELDS = contactFields({
-  kinds: ACCOUNT_KINDS,
-  currencies: ACCOUNT_CURRENCIES,
-  opening: "both",
-  terms: "rule",
-  taxProfile: true,
-  status: true,
-  currency: true,
-  tags: "tag",
-  group: "contact_group",
-});
+// How a contact likes to be reached and where it came from are asked nowhere in this program.
+const UNASKED = ["preferred_channel", "source"];
+const CARD_FIELDS = Object.fromEntries(
+  Object.entries(
+    contactFields({
+      kinds: ACCOUNT_KINDS,
+      currencies: ACCOUNT_CURRENCIES,
+      opening: "both",
+      terms: "rule",
+      taxProfile: true,
+      status: true,
+      currency: true,
+      tags: "tag",
+      group: "contact_group",
+    })
+  ).filter(([field]) => !UNASKED.includes(field))
+) as FieldMap;
 
 const ACCOUNT_FIELDS: FieldMap = {
   ...CARD_FIELDS,
