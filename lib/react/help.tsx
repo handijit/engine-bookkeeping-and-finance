@@ -7,7 +7,7 @@ const HELP: readonly HelpArticle<Route>[] = [
   {
     id: "invoice",
     title: "Fatura kesmek",
-    summary: "Bugün > Fatura kes: cari, satırlar, Faturayı kes.",
+    summary: "Faturalar > Fatura kes: cari, satırlar, Faturayı kes.",
     body: (
       <p>
         Cariyi seçin ya da oradan yeni cari ekleyin. Satır ekle&apos;ye ürünün
