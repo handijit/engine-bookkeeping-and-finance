@@ -1,76 +1,128 @@
 import type { ProgramBridge } from "@handijitcom/app-kit";
 import {
   BackupSettings,
+  CompanyLogoSettings,
+  ExportSettings,
   ImportSettings,
   LICENSE_SECTION,
   LicenseSettingsSection,
   SampleSettings,
   useCompanySettings,
-  useMessageTextSettings,
 } from "@handijitcom/app-kit/program-react";
 import { SettingsPage, useNavigation } from "@handijitcom/app-kit/react";
-import {
-  ALL_RECORDS,
-  isImported,
-  MESSAGE_TEXTS,
-} from "@handijitcom/engine-bookkeeping-and-finance";
+import type { SettingsPageSection } from "@handijitcom/app-kit/react";
 import type { FC } from "react";
 
+import { useBooks } from "../kit";
 import type { Route, SettingsSection } from "../routes";
+import {
+  AccountGroupSettings,
+  PeriodSettings,
+  ProductGroupSettings,
+  QuickTextSettings,
+  TagSettings,
+  useAgingSettings,
+  useLabelSettings,
+  WarehouseSettings,
+} from "./settings-sections";
 
 type SettingsScreenProps = {
   readonly bridge: ProgramBridge;
   readonly section?: SettingsSection;
 };
 
-const HAS_IMPORT = ALL_RECORDS.some(isImported);
-
-/** Ayarlar (TASARIM section 3): app-kit's sections, the engine's own above Yedekleme. */
+/** Ayarlar (TASARIM section 3): app-kit's sections, the engine's own above İçe aktarma. */
 const SettingsScreen: FC<SettingsScreenProps> = ({
   bridge,
   section = "company",
 }) => {
+  const { has, term } = useBooks();
   const navigation = useNavigation<Route>();
   const company = useCompanySettings();
-  const messages = useMessageTextSettings({ texts: MESSAGE_TEXTS });
+  const aging = useAgingSettings();
+  const label = useLabelSettings();
+  const sections: SettingsPageSection<SettingsSection>[] = [
+    {
+      id: "company",
+      label: "Firma",
+      description: "Yazdırdığınız belgelerin başında görünür.",
+      ...company,
+      content: (
+        <>
+          {company.content}
+          <CompanyLogoSettings />
+        </>
+      ),
+    },
+    {
+      id: "accounts",
+      label: "Yaşlandırma",
+      description: "Geciken borçlar bu gün sayılarına göre sütunlara ayrılır.",
+      ...aging,
+    },
+    {
+      id: "quick-texts",
+      label: "Hazır açıklamalar",
+      description: "Hızlı harekette tek dokunuşla ya da kısayoluyla gelir.",
+      content: <QuickTextSettings />,
+    },
+    {
+      id: "groups",
+      label: "Cari grupları",
+      content: <AccountGroupSettings />,
+    },
+    { id: "tags", label: "Etiketler", content: <TagSettings /> },
+    ...(has("catalog")
+      ? ([
+          {
+            id: "product-groups",
+            label: "Ürün grupları",
+            content: <ProductGroupSettings />,
+          },
+          {
+            id: "warehouses",
+            label: term("warehouse.plural"),
+            content: <WarehouseSettings />,
+          },
+          { id: "labels", label: "Barkod etiketi", ...label },
+        ] satisfies SettingsPageSection<SettingsSection>[])
+      : []),
+    { id: "period", label: "Dönem kilidi", content: <PeriodSettings /> },
+    {
+      id: "import",
+      label: "İçe ve dışa aktarma",
+      content: (
+        <>
+          <ImportSettings
+            onStart={() => navigation.navigate({ view: "import" })}
+          />
+          <ExportSettings />
+        </>
+      ),
+    },
+    {
+      id: "sample",
+      label: "Örnek veri",
+      content: (
+        <SampleSettings
+          texts={{ some: (rows) => `${String(rows)} örnek kayıt var.` }}
+        />
+      ),
+    },
+    {
+      id: "backup",
+      label: "Yedekleme",
+      content: <BackupSettings bridge={bridge} />,
+    },
+    {
+      id: LICENSE_SECTION,
+      label: "Lisans",
+      content: <LicenseSettingsSection />,
+    },
+  ];
   return (
     <SettingsPage<SettingsSection>
-      sections={[
-        { id: "company", label: "Firma", ...company },
-        ...(MESSAGE_TEXTS.length === 0
-          ? []
-          : [
-              {
-                id: "messages" as const,
-                label: "Mesaj metinleri",
-                ...messages,
-              },
-            ]),
-        ...(HAS_IMPORT
-          ? [
-              {
-                id: "import" as const,
-                label: "İçe aktarma",
-                content: (
-                  <ImportSettings
-                    onStart={() => navigation.navigate({ view: "import" })}
-                  />
-                ),
-              },
-            ]
-          : []),
-        { id: "sample", label: "Örnek veri", content: <SampleSettings /> },
-        {
-          id: "backup",
-          label: "Yedekleme",
-          content: <BackupSettings bridge={bridge} />,
-        },
-        {
-          id: LICENSE_SECTION,
-          label: "Lisans",
-          content: <LicenseSettingsSection />,
-        },
-      ]}
+      sections={sections}
       current={section}
       onSelect={(next) =>
         navigation.replace({ view: "settings", section: next })

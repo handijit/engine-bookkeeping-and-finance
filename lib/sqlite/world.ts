@@ -35,7 +35,7 @@ import {
   createFollowupService,
   createSqliteReminderStore,
 } from "@handijitcom/domain-reminder/sqlite";
-import type { WarehouseId } from "@handijitcom/domain-stock";
+import type { MovementId, WarehouseId } from "@handijitcom/domain-stock";
 import {
   createStockService,
   stockItem,
@@ -47,7 +47,10 @@ import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import { createMatchingService } from "@handijitcom/matching/sqlite";
 import type { MatchingService } from "@handijitcom/matching";
 import type { Rate6 } from "@handijitcom/decimal";
-import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
+import type {
+  BookkeepingProgramDefinition,
+  StockLineSource,
+} from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   ACCOUNT_CURRENCIES,
   SETTING,
@@ -120,7 +123,7 @@ type BookkeepingWorld = EngineWorld & {
   readonly contacts: ContactRecordService;
   readonly product: ProductService;
   readonly stock: StockService;
-  readonly item: StockItem;
+  readonly item: StockItem<StockLineSource>;
   readonly documents: CommercialDocumentService;
   readonly treasury: TreasuryService;
   readonly matching: MatchingService;
@@ -146,6 +149,24 @@ type BookkeepingWorld = EngineWorld & {
 const PROMISE_TASK = "party.promise";
 /** What a task or an attachment of a cari points at. */
 const ACCOUNT_TARGET = "party.account";
+
+/** The stock written by hand, which alone is taken back from the product's page. */
+const HAND_STOCK = "bookkeeping.stock-movement";
+/** A product's first quantity and a count, by the source their movements name. */
+const OPENING_STOCK = "bookkeeping.stock-opening";
+const COUNT_STOCK = "bookkeeping.stock-count";
+
+/** What a movement of the stock is of, as the product's page names it. */
+const STOCK_LINE_SOURCES: Readonly<Record<string, string>> = {
+  [HAND_STOCK]: "Elle girilen",
+  [OPENING_STOCK]: "Açılış",
+  [COUNT_STOCK]: "Sayım",
+};
+
+const HAND_WRITTEN = Object.keys(STOCK_LINE_SOURCES);
+
+const marksOf = (rows: readonly unknown[]): string =>
+  rows.map(() => "?").join(", ");
 
 /** What is settled against a statement's lines: the live money movements that name one. */
 const SETTLED_LINES = `SELECT statement_line_id AS line_id, amount FROM treasury_movement
@@ -216,6 +237,7 @@ const createWorld = (
     attachments.moveSubject(type, from, to);
     followups.moveSubject(type, from, to);
     product.moveSubject(type, from, to);
+    stock.moveSubject(type, from, to);
     matching.moveSubject(type, from, to);
   };
   const moveDue = (column: string, from: string, to: string): void => {
@@ -298,7 +320,30 @@ const createWorld = (
       kind: "warehouse",
     });
 
-  const item = stockItem(data, product, stock, { warehouse });
+  const item = stockItem(data, product, stock, {
+    warehouse,
+    documentOf: (movements) =>
+      new Map(
+        read
+          .all<{ id: MovementId; type: string; closed: number }>(
+            // A line taken back and the line that took it back are both closed.
+            `SELECT m.id, m.source_type AS type, (m.reverses_id IS NOT NULL OR EXISTS (
+                SELECT 1 FROM stock_movement r WHERE r.reverses_id = m.id)) AS closed
+              FROM stock_movement m WHERE m.id IN (${marksOf(movements)})
+                AND m.source_type IN (${marksOf(HAND_WRITTEN)})`,
+            ...movements.map(({ movementId }) => movementId),
+            ...HAND_WRITTEN
+          )
+          .map(({ closed, id, type }) => [
+            id,
+            {
+              label: STOCK_LINE_SOURCES[type] as string,
+              movement: id,
+              canReverse: type === HAND_STOCK && closed === 0,
+            },
+          ])
+      ),
+  });
 
   return {
     ...engine,
@@ -353,4 +398,11 @@ const createWorld = (
 };
 
 export type { BookkeepingWorld, Registry, StoredRow, WorldOptions };
-export { ACCOUNT_TARGET, createWorld, PROMISE_TASK };
+export {
+  ACCOUNT_TARGET,
+  COUNT_STOCK,
+  createWorld,
+  HAND_STOCK,
+  OPENING_STOCK,
+  PROMISE_TASK,
+};

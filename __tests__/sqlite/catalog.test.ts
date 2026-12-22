@@ -161,11 +161,29 @@ describe("the light stock", () => {
     books.call("catalog.stock.reverse", { movement: broken });
     expect(books.onHand(tea.id)).toBe(15 * ONE);
     const { rows, total } = books.call<{
-      rows: { id: string; kind: string }[];
+      rows: {
+        id: string;
+        kind: string;
+        document: { label: string; movement: string; canReverse: boolean };
+      }[];
       total: number;
     }>("catalog.stock.movements", { product: tea.id });
     expect(total).toBeGreaterThanOrEqual(5);
+    const lineOf = (id: unknown) => rows.find((row) => row.id === id)?.document;
+    // A line taken back is not offered again; the opening is never the page's to take back.
+    expect(lineOf(broken)).toEqual({
+      label: "Elle girilen",
+      movement: broken,
+      canReverse: false,
+    });
+    expect(
+      rows.filter(({ document }) => document.canReverse).length
+    ).toBeGreaterThan(0);
     const opening = rows.find(({ kind }) => kind === "opening");
+    expect(opening?.document).toMatchObject({
+      label: "Açılış",
+      canReverse: false,
+    });
     for (const movement of [opening?.id, "yok"])
       expect(
         books.refused("catalog.stock.reverse", { movement })

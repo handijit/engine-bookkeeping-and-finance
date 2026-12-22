@@ -59,6 +59,9 @@ const BOOKKEEPING_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
 /** The data channel main's attachment service keeps its records over, never a page. */
 const ATTACHMENT_RECORDS_CHANNEL = "attachment-records";
 
+/** Main's one channel for the files kept beside a cari: a method's name and its arguments. */
+const ATTACHMENTS_CHANNEL = "attachments:call";
+
 /** The engine's channels: the records', the shared operations and its own. */
 const BOOKKEEPING_CHANNELS = engineChannels({
   records: [...RECORDS, ...SERVICE_RECORDS],
@@ -72,6 +75,7 @@ const BOOKKEEPING_CHANNELS = engineChannels({
 
 export {
   ATTACHMENT_RECORDS_CHANNEL,
+  ATTACHMENTS_CHANNEL,
   BOOKKEEPING_CHANNELS,
   BOOKKEEPING_OPERATIONS,
   BOOKKEEPING_OUTPUT_CHANNELS,

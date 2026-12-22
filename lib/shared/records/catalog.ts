@@ -2,6 +2,14 @@ import { PRODUCT_FIELDS, SYSTEM_UNITS } from "@handijitcom/domain-product";
 import { defineRecord } from "@handijitcom/engine-kit";
 import { WITHHOLDINGS } from "@handijitcom/tr-codes";
 
+/** What wrote a movement of the stock, as the product's page names it. */
+type StockLineSource = {
+  readonly label: string;
+  readonly movement: string;
+  /** Written by hand and not taken back yet (`catalog.stock.reverse`). */
+  readonly canReverse: boolean;
+};
+
 /** What a card is: goods kept in stock, or a service. */
 const PRODUCT_KINDS = Object.freeze([
   { value: "stock", label: "Ürün" },
@@ -15,9 +23,9 @@ const UNIT_OPTIONS = Object.freeze(
 /** The VAT withholding codes in force (GİB), each with its share. */
 const WITHHOLDING_OPTIONS = Object.freeze(
   WITHHOLDINGS.filter(({ validTo }) => validTo === null).map(
-    ({ code, denominator, name, numerator }) => ({
+    ({ code, denominator, numerator, title }) => ({
       value: code,
-      label: `${code} · ${name} (${String(numerator)}/${String(denominator)})`,
+      label: `${code} · ${title} (${String(numerator)}/${String(denominator)})`,
     })
   )
 );
@@ -209,6 +217,7 @@ const WAREHOUSE = defineRecord({
   },
 });
 
+export type { StockLineSource };
 export {
   PRODUCT,
   PRODUCT_GROUP,

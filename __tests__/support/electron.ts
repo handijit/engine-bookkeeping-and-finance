@@ -24,7 +24,10 @@ const app = new FakeApp();
 const utilityProcess = { fork: vi.fn() };
 const dialog = { showOpenDialog: vi.fn(), showSaveDialog: vi.fn() };
 const Menu = { buildFromTemplate: vi.fn((items: unknown[]) => ({ items })) };
-const nativeImage = { createFromPath: vi.fn(() => ({})) };
+const nativeImage = {
+  createFromPath: vi.fn(() => ({})),
+  createFromBuffer: vi.fn(() => ({ isEmpty: () => true })),
+};
 const trays: FakeTray[] = [];
 class FakeTray {
   menu: unknown = null;

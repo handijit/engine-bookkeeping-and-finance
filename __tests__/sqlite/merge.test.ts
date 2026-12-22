@@ -16,6 +16,7 @@ const SOURCES = [
   "bookkeeping_due_item.source_id",
   "commercialdocument_document.origin_id",
   "commercialdocument_line.origin_id",
+  "stock_reservation.source_id",
   "treasury_deposit.source_id",
   "treasury_expected_receipt.source_id",
   "treasury_movement.source_id",
@@ -93,7 +94,7 @@ describe("two cards made one", () => {
       target: { type: "party.account", id: gone.id },
     });
 
-    const contact = books.state(gone)["contact"] as string;
+    const contact = String(books.state(gone)["contact"]);
     expect(
       books.call("party.duplicates.merge", {
         keep: keep.id,

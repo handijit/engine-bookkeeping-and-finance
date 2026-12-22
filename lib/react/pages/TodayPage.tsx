@@ -1,22 +1,218 @@
-import { HomePage, useNavigation } from "@handijitcom/app-kit/react";
+import { formatMoney } from "@handijitcom/app-kit";
+import { useLoad, useSeen } from "@handijitcom/app-kit/program-react";
+import {
+  HomePage,
+  StartChecklist,
+  useNavigation,
+} from "@handijitcom/app-kit/react";
+import type { HomeListItem, HomeTile } from "@handijitcom/app-kit/react";
+import { formatDate } from "@handijitcom/ui";
+import { useState } from "react";
 import type { FC } from "react";
 
+import { useAct, useBooks, useRevision } from "../kit";
+import type { Page } from "../kit";
+import { MovementDialog } from "../parts/MovementDialog";
 import type { Route } from "../routes";
 
-/** Bugün (TASARIM section 3): what to do now and the one main action. */
+type Today = {
+  readonly today: string;
+  readonly receivables: {
+    readonly overdue: { readonly count: number };
+  } | null;
+  readonly debtors: readonly {
+    readonly accountId: string;
+    readonly name: string;
+    readonly currency: string;
+    readonly balance: number;
+    readonly overdueDays: number;
+  }[];
+  readonly tasks: {
+    readonly items: readonly {
+      readonly id: string;
+      readonly version: number;
+      readonly title: string;
+      readonly dueDate: string | null;
+      readonly target: { readonly id: string } | null;
+    }[];
+    readonly total: number;
+  };
+  readonly promises: number;
+  readonly critical: number;
+};
+
+const LONG_DAY = new Intl.DateTimeFormat("tr-TR", {
+  dateStyle: "full",
+  timeZone: "UTC",
+});
+
+/** Bugün (TASARIM section 3): who is late, what was promised for today, what is running out. */
 const TodayPage: FC = () => {
+  const { call, has, lower, term } = useBooks();
+  const act = useAct();
   const navigation = useNavigation<Route>();
-  return (
-    <HomePage
-      primaryAction={{
-        label: "Firma bilgilerini aç",
+  const [revision, reload] = useRevision();
+  const [isWriting, setWriting] = useState(false);
+  const { isSeen, markSeen } = useSeen("start-checklist");
+  const load = useLoad(() => call<Today>("dashboard.today"), [revision]);
+  // The first jobs are asked for only while their card is on screen.
+  const start = useLoad(async () => {
+    if (isSeen !== false) return null;
+    const count = async (channel: string): Promise<number> =>
+      (await call<Page<unknown>>(channel, { limit: 1 })).total;
+    const [accounts, movements, products] = await Promise.all([
+      count("party.account:list"),
+      count("party.movement:list"),
+      has("catalog") ? count("catalog.product:list") : 0,
+    ]);
+    return { accounts, movements, products };
+  }, [isSeen, revision]);
+  const { data } = load;
+  const go = (route: Route) => () => navigation.navigate(route);
+  const tiles: HomeTile[] =
+    data === null
+      ? []
+      : [
+          ...(data.receivables === null
+            ? []
+            : [
+                {
+                  id: "overdue",
+                  label: "Geciken alacak",
+                  count: data.receivables.overdue.count,
+                  tone: "danger" as const,
+                  hint: "Borçluları aç",
+                  onOpen: go({ view: "accounts", tab: "debtors" }),
+                },
+              ]),
+          {
+            id: "promises",
+            label: "Günü gelen ödeme sözü",
+            count: data.promises,
+            tone: "warning",
+            hint: "Görevleri aç",
+            onOpen: go({ view: "tasks" }),
+          },
+          {
+            id: "tasks",
+            label: "Bugünkü görevler",
+            count: data.tasks.total,
+            tone: "info",
+            hint: "Görevleri aç",
+            onOpen: go({ view: "tasks" }),
+          },
+          ...(has("catalog")
+            ? [
+                {
+                  id: "critical",
+                  label: "Kritik stok",
+                  count: data.critical,
+                  tone: "warning" as const,
+                  hint: "Azalan ürünleri aç",
+                  onOpen: go({ view: "products", tab: "critical" }),
+                },
+              ]
+            : []),
+        ];
+  const waiting: HomeListItem[] = [
+    ...(data?.tasks.items ?? []).map((task): HomeListItem => ({
+      id: task.id,
+      title: task.title,
+      meta: task.dueDate === null ? "" : `Günü: ${formatDate(task.dueDate)}`,
+      onOpen: go(
+        task.target === null
+          ? { view: "tasks" }
+          : { view: "account", id: task.target.id, tab: "notes" }
+      ),
+      action: {
+        label: "Yapıldı",
+        isWrite: true,
         onClick: () =>
-          navigation.navigate({ view: "settings", section: "company" }),
-      }}
-      tiles={[]}
-      nextUp={[]}
-      emptyNextUp={{ text: "Bekleyen iş yok." }}
-    />
+          void act(
+            "reminders.task.complete",
+            { id: task.id, version: task.version, note: "" },
+            "Görev yapıldı."
+          ).then(reload),
+      },
+    })),
+    ...(data?.debtors ?? [])
+      .filter(({ overdueDays }) => overdueDays > 0)
+      .map((debtor): HomeListItem => ({
+        id: debtor.accountId,
+        title: debtor.name,
+        meta: `${formatMoney(debtor.balance as never, debtor.currency)} borcu var`,
+        status: {
+          label: `${String(debtor.overdueDays)} gün gecikti`,
+          tone: "danger",
+        },
+        onOpen: go({ view: "account", id: debtor.accountId }),
+      })),
+  ];
+  const started = start.data;
+  return (
+    <>
+      <HomePage
+        {...(data === null
+          ? {}
+          : {
+              subtitle: LONG_DAY.format(new Date(`${data.today}T12:00:00Z`)),
+            })}
+        primaryAction={{
+          label: "Hızlı hareket",
+          isWrite: true,
+          onClick: () => setWriting(true),
+        }}
+        tiles={tiles}
+        nextUp={waiting}
+        onShowAll={go({ view: "tasks" })}
+        emptyNextUp={{
+          text: "Bekleyen iş yok.",
+          tip: `Vadesi geçen borçlar ve günü gelen ödeme sözleri burada görünür.`,
+        }}
+        isLoading={load.isLoading && data === null}
+        error={load.error}
+        onRetry={load.reload}
+        {...(started === null || isSeen !== false
+          ? {}
+          : {
+              checklist: (
+                <StartChecklist
+                  onDismiss={() => void markSeen()}
+                  items={[
+                    {
+                      id: "accounts",
+                      label: `İlk ${lower("account.acc")} ekleyin ya da Excel'den alın`,
+                      isDone: started.accounts > 0,
+                      actionLabel: "Aç",
+                      onSelect: go({ view: "accounts" }),
+                    },
+                    {
+                      id: "movements",
+                      label: "İlk borcu ya da alacağı yazın",
+                      isDone: started.movements > 0,
+                      actionLabel: "Yaz",
+                      onSelect: () => setWriting(true),
+                    },
+                    ...(has("catalog")
+                      ? [
+                          {
+                            id: "products",
+                            label: `${term("product.plural")} listenizi oluşturun`,
+                            isDone: started.products > 0,
+                            actionLabel: "Aç",
+                            onSelect: go({ view: "products" }),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              ),
+            })}
+      />
+      {isWriting ? (
+        <MovementDialog onClose={() => setWriting(false)} onSaved={reload} />
+      ) : null}
+    </>
   );
 };
 

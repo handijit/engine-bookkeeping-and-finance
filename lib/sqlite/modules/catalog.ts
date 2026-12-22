@@ -30,12 +30,8 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { hit, IN, refuse } from "../kit";
+import { COUNT_STOCK, HAND_STOCK, OPENING_STOCK } from "../world";
 import type { BookkeepingWorld } from "../world";
-
-/** The sources of the stock written by hand: a card's first quantity, a movement, a count. */
-const OPENING_SOURCE = "bookkeeping.stock-opening";
-const HAND_SOURCE = "bookkeeping.stock-movement";
-const COUNT_SOURCE = "bookkeeping.stock-count";
 
 /** Goods entering or leaving a warehouse inside the caller's transaction. */
 type StockMoveInput = {
@@ -127,7 +123,7 @@ const catalogModule = (
 
   const handSource = (type: string) => ({
     type,
-    id: sequences.next(HAND_SOURCE, { prefix: "SH", width: 6 }).text,
+    id: sequences.next(HAND_STOCK, { prefix: "SH", width: 6 }).text,
   });
 
   // --- Ürün -------------------------------------------------------------------------------
@@ -141,7 +137,7 @@ const catalogModule = (
       ? {}
       : { trackStock: value("track_stock") !== false }),
   });
-  const openingSource = (id: string) => ({ type: OPENING_SOURCE, id });
+  const openingSource = (id: string) => ({ type: OPENING_STOCK, id });
   const saveStock = (id: string, { card, values }: ProductRecordChange) => {
     const opening = values["opening_stock"] ?? null;
     const isTracked = headOf(world, id).tracked === 1;
@@ -345,7 +341,7 @@ const catalogModule = (
               unitCost,
               direction: 1,
               kind: "adjustment_in",
-              source: handSource(HAND_SOURCE),
+              source: handSource(HAND_STOCK),
             },
           ]),
         }),
@@ -359,7 +355,7 @@ const catalogModule = (
               ...move,
               direction: -1,
               kind: "adjustment_out",
-              source: handSource(HAND_SOURCE),
+              source: handSource(HAND_STOCK),
             },
           ]),
         }),
@@ -374,7 +370,7 @@ const catalogModule = (
           }),
         write: true,
         run: ({ from, to, ...move }) => {
-          const source = handSource(HAND_SOURCE);
+          const source = handSource(HAND_STOCK);
           return {
             ids: stockMoveWithin([
               {
@@ -417,7 +413,7 @@ const catalogModule = (
               "SELECT source_type AS type, source_id AS id FROM stock_movement WHERE id = ?",
               movement
             ) ?? {};
-          if (type !== HAND_SOURCE)
+          if (type !== HAND_STOCK)
             refuse(
               "WRONG_STATUS",
               "Yalnız elle yazılan stok hareketi buradan geri alınır."
@@ -479,7 +475,7 @@ const catalogModule = (
         }),
         write: true,
         run: ({ note, rows, warehouse }) => {
-          const source = handSource(COUNT_SOURCE);
+          const source = handSource(COUNT_STOCK);
           const differences = rows.flatMap(
             ({ counted, on_hand: system, product: id }) => {
               const { name, variant } = headOf(world, id);

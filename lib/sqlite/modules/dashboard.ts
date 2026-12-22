@@ -12,6 +12,7 @@ import {
 } from "@handijitcom/report/sqlite";
 
 import { IN } from "../kit";
+import { PROMISE_TASK } from "../world";
 import type { BookkeepingWorld } from "../world";
 
 /** `dashboard`: Raporlar, each report as a page, a printout and an Excel file. */
@@ -55,6 +56,13 @@ const dashboardModule = ({
           tasks: has("reminders")
             ? tasks.listTasks({ dueBefore: addDays(today, 1), limit: 10 })
             : { items: [], total: 0 },
+          promises: has("reminders")
+            ? tasks.listTasks({
+                kind: PROMISE_TASK,
+                dueBefore: addDays(today, 1),
+                limit: 1,
+              }).total
+            : 0,
           critical: has("catalog") ? item.belowCritical().length : 0,
         };
       },

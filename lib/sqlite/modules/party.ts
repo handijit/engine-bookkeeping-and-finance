@@ -655,7 +655,11 @@ const partyModule = (
             dueDate,
             rate,
           });
-          return { id };
+          // With its version: the notice's "Geri al" reverses the line by both.
+          return read.one<{ id: string; version: number }>(
+            "SELECT id, version FROM party_movement WHERE id = ?",
+            id
+          );
         },
       }),
       "party.account.state": operation({

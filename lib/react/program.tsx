@@ -8,15 +8,29 @@ import {
   ProgramSearch,
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
-import { ALL_RECORDS } from "@handijitcom/engine-bookkeeping-and-finance";
+import type { SearchHit } from "@handijitcom/app-kit/react";
+import { createAttachmentClient } from "@handijitcom/domain-attachment";
+import {
+  ALL_RECORDS,
+  ATTACHMENTS_CHANNEL,
+} from "@handijitcom/engine-bookkeeping-and-finance";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
+import { BoxSeam, People } from "react-bootstrap-icons";
 
 import { HELP } from "./help";
-import { MENU, SETTINGS_ITEM } from "./menu";
+import { AttachmentsContext } from "./kit";
+import { menuOf, SETTINGS_ITEM } from "./menu";
+import { AccountPage } from "./pages/AccountPage";
+import type { CardSections } from "./pages/AccountPage";
+import { AccountsPage } from "./pages/AccountsPage";
+import { CountPage } from "./pages/CountPage";
+import { ProductPage } from "./pages/ProductPage";
+import { ProductsPage } from "./pages/ProductsPage";
 import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
 import { SettingsScreen } from "./pages/SettingsScreen";
+import { TasksPage } from "./pages/TasksPage";
 import { TodayPage } from "./pages/TodayPage";
 import type { Route } from "./routes";
 
@@ -24,20 +38,48 @@ type BookkeepingProgramProps = {
   readonly program: BookkeepingProgramDefinition;
   /** The page's `window.desktop` as a client (`createClient()` of electron/renderer). */
   readonly bridge: ProgramBridge;
+  /** The tabs the program adds to a cari's page. */
+  readonly cardSections?: CardSections;
+};
+
+/** A route's tab, when it names one. */
+const tabOf = <Tab extends string>({
+  tab,
+}: {
+  readonly tab?: Tab;
+}): { readonly tab?: Tab } => (tab === undefined ? {} : { tab });
+
+/** The page a found record opens. */
+const routeOf = ({ id: found, kind }: SearchHit): Route | null => {
+  const id = String(found);
+  return kind === "account"
+    ? { view: "account", id }
+    : kind === "product"
+      ? { view: "product", id }
+      : null;
 };
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
   program,
   bridge,
+  cardSections,
 }) => {
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
-  const items = useMemo(
-    () => program.menu.map((id) => ({ id, ...MENU[id] })),
-    [program]
+  const items = useMemo(() => {
+    const menu = menuOf(program.term);
+    return program.menu.map((id) => ({ id, ...menu[id] }));
+  }, [program]);
+  const files = useMemo(
+    () =>
+      createAttachmentClient(
+        (method, args) =>
+          bridge.invoke(ATTACHMENTS_CHANNEL, { method, args }) as never
+      ),
+    [bridge]
   );
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
@@ -47,6 +89,25 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
     switch (route.view) {
       case "today":
         return <TodayPage key={imports} />;
+      case "tasks":
+        return <TasksPage />;
+      case "accounts":
+        return <AccountsPage key={imports} {...tabOf(route)} />;
+      case "account":
+        return (
+          <AccountPage
+            key={route.id}
+            id={route.id}
+            sections={cardSections}
+            {...tabOf(route)}
+          />
+        );
+      case "products":
+        return <ProductsPage key={imports} {...tabOf(route)} />;
+      case "product":
+        return <ProductPage key={route.id} id={route.id} {...tabOf(route)} />;
+      case "count":
+        return <CountPage />;
       case "reports":
         return <ReportsScreen />;
       case "report":
@@ -71,7 +132,17 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
-      search={<ProgramSearch<Route> routeOf={() => null} />}
+      search={
+        <ProgramSearch<Route>
+          routeOf={routeOf}
+          icons={{ account: <People />, product: <BoxSeam /> }}
+          kindLabels={{
+            account: program.term("account"),
+            product: program.term("product"),
+          }}
+          placeholder={`${program.term("account")} ya da ${program.term("product").toLocaleLowerCase("tr-TR")} ara`}
+        />
+      }
       help={HELP}
       helpScreenOf={helpScreenOf}
       firstRun={(done) => (
@@ -89,7 +160,9 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
           terms={program.lookup}
           records={ALL_RECORDS}
         >
-          {screenOf(route)}
+          <AttachmentsContext value={files}>
+            {screenOf(route)}
+          </AttachmentsContext>
         </EngineProvider>
       )}
     </ProgramFrame>

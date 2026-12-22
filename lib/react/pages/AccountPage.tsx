@@ -1,0 +1,765 @@
+import { formatRate } from "@handijitcom/app-kit";
+import {
+  ProgramRecordDialog,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import {
+  ContentCard,
+  RecordPage,
+  TableCard,
+  useNavigation,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
+import type { RecordTab } from "@handijitcom/app-kit/react";
+import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
+import { agingBucketLabels, dueRuleLabel } from "@handijitcom/domain-party";
+import {
+  ACCOUNT_KINDS,
+  OUTPUT,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  DataTable,
+  EmptyState,
+  formatDate,
+  FormGrid,
+  FormGridItem,
+  formatPhone,
+  ReadOnlyValue,
+  StatusBadge,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import { useState } from "react";
+import type { FC, ReactNode } from "react";
+
+import {
+  balanceStatus,
+  balanceText,
+  moneyText,
+  useAct,
+  useAttachmentApi,
+  useBooks,
+  useList,
+  useRevision,
+} from "../kit";
+import type { Page } from "../kit";
+import { EditAccountDialog } from "../parts/AccountDialog";
+import type { AccountRow } from "../parts/AccountField";
+import { LetterCard, LetterDialog } from "../parts/LetterCard";
+import { MergeDialog } from "../parts/MergeDialog";
+import { MovementDialog } from "../parts/MovementDialog";
+import { NotesTab } from "../parts/NotesTab";
+import { StatementCard } from "../parts/StatementCard";
+import type { StatementLine } from "../parts/StatementCard";
+import type { Route } from "../routes";
+
+type Account = AccountRow &
+  Readonly<Record<string, unknown>> & {
+    readonly status: string;
+    readonly tax_profile: string | null;
+    readonly tax_number: string | null;
+    readonly tax_office: string | null;
+    readonly address: string | null;
+    readonly district: string | null;
+    readonly city: string | null;
+    readonly e_invoice: boolean;
+    readonly email: string | null;
+    readonly contact_group: string | null;
+    readonly tags: readonly string[];
+    readonly credit_limit: number | null;
+    readonly due_rule: string | null;
+    readonly due_value: number | null;
+  };
+type Aged = {
+  readonly notDue: number;
+  readonly buckets: readonly number[];
+  readonly total: number;
+};
+type State = {
+  readonly today: string;
+  readonly limits: readonly number[];
+  readonly limit: number | null;
+  readonly exceeded: boolean;
+  readonly currency: string;
+  readonly balance: number;
+  readonly dueDate: string | null;
+  readonly receivable: Aged | null;
+  readonly payable: Aged | null;
+};
+type Movement = {
+  readonly id: string;
+  readonly version: number;
+  readonly date: string;
+  readonly side: string;
+  readonly amount: number;
+  readonly description: string | null;
+  readonly due_date: string | null;
+  readonly rate: number | null;
+  readonly currency: string;
+  readonly open_amount: number;
+  readonly source_type: string;
+};
+type Person = {
+  readonly id: string;
+  readonly version: number;
+  readonly name: string;
+  readonly title: string | null;
+  readonly phone: string | null;
+  readonly email: string | null;
+};
+
+type Dialog =
+  | "movement"
+  | "letter"
+  | "merge"
+  | "remove"
+  | "card"
+  | "invoice"
+  | "terms"
+  | "opening";
+
+/** The line written by hand: the one a cari's own page takes back. */
+const ENTRY = "bookkeeping.entry";
+const OPENING = "opening";
+
+const kindOf = (kind: string): string =>
+  ACCOUNT_KINDS.find(({ value }) => value === kind)?.label ?? "";
+const PROFILES: Readonly<Record<string, string>> = {
+  company: "Şirket",
+  sole_proprietor: "Şahıs işletmesi",
+  consumer: "Nihai tüketici",
+  public: "Kamu kurumu",
+};
+
+const Value: FC<{ readonly label: string; readonly value: ReactNode }> = ({
+  label,
+  value,
+}) => (
+  <FormGridItem span={4}>
+    <ReadOnlyValue label={label} value={value ?? "–"} />
+  </FormGridItem>
+);
+
+type AgingCardProps = {
+  readonly title: string;
+  readonly aged: Aged;
+  readonly limits: readonly number[];
+  readonly currency: string;
+};
+
+/** What is owed, split by how late it is (Ayarlar > Cari: the columns' days). */
+const AgingCard: FC<AgingCardProps> = ({ title, aged, limits, currency }) => (
+  <TableCard title={title}>
+    <DataTable<{ label: string; amount: number }>
+      label={title}
+      getRowKey={(row) => row.label}
+      rows={[
+        { label: "Vadesi gelmedi", amount: aged.notDue },
+        ...agingBucketLabels(limits).map((label, index) => ({
+          label,
+          amount: aged.buckets[index] ?? 0,
+        })),
+      ]}
+      columns={[
+        {
+          key: "label",
+          label: "Gecikme",
+          isAlwaysVisible: true,
+          render: (row) => row.label,
+        },
+        {
+          key: "amount",
+          label: "Tutar",
+          isMoney: true,
+          isAlwaysVisible: true,
+          render: (row) =>
+            row.amount === 0 ? "–" : moneyText(row.amount, currency),
+        },
+      ]}
+    />
+  </TableCard>
+);
+
+type LineDialogProps = {
+  readonly line: string;
+  readonly onClose: () => void;
+  readonly onReversed: () => void;
+};
+
+/** One line of the notebook: what it says, and taking it back by the line that reverses it. */
+const LineDialog: FC<LineDialogProps> = ({ line, onClose, onReversed }) => {
+  const { call } = useBooks();
+  const act = useAct();
+  const load = useLoad(
+    () => call<Movement>("party.movement:get", line),
+    [line]
+  );
+  const movement = load.data;
+  return (
+    <ConfirmDialog
+      isOpen
+      kind="destructive"
+      onClose={onClose}
+      title="Cari hareketi"
+      confirmLabel="Hareketi sil"
+      cancelLabel="Kapat"
+      description="Silinen hareket hesap dökümünden çıkar; borç yeniden hesaplanır."
+      onConfirm={async () => {
+        if (movement === null) return;
+        if (
+          await act(
+            "party.movement:remove",
+            { id: movement.id, version: movement.version },
+            "Hareket silindi."
+          )
+        )
+          onReversed();
+      }}
+    >
+      {movement === null ? null : (
+        <FormGrid>
+          <Value label="Tarih" value={formatDate(movement.date)} />
+          <Value
+            label={movement.side === "debit" ? "Borç" : "Alacak"}
+            value={moneyText(movement.amount, movement.currency)}
+          />
+          <Value
+            label="Kalan"
+            value={moneyText(movement.open_amount, movement.currency)}
+          />
+          <Value
+            label="Vade"
+            value={
+              movement.due_date === null ? "–" : formatDate(movement.due_date)
+            }
+          />
+          {movement.currency === "TRY" ? null : (
+            <Value label="Kur" value={formatRate(movement.rate as never)} />
+          )}
+          <FormGridItem span={12}>
+            <ReadOnlyValue
+              label="Açıklama"
+              value={movement.description ?? "–"}
+            />
+          </FormGridItem>
+        </FormGrid>
+      )}
+    </ConfirmDialog>
+  );
+};
+
+type PeopleCardProps = {
+  readonly account: string;
+};
+
+/** Yetkililer: whom to call at a firm. */
+const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
+  const act = useAct();
+  const [round, reload] = useRevision();
+  const [editing, setEditing] = useState<Person | "new" | null>(null);
+  const list = useList<Person>(
+    "party.person:list",
+    { filters: { account: [account] } },
+    round
+  );
+  const rows = list.data?.rows ?? [];
+  return (
+    <TableCard
+      title="Yetkililer"
+      toolbar={
+        <WriteButton
+          variant={UIVariant.SECONDARY}
+          onClick={() => setEditing("new")}
+        >
+          Yetkili ekle
+        </WriteButton>
+      }
+    >
+      {rows.length === 0 && !list.isLoading ? (
+        <EmptyState
+          title="Yetkili yok."
+          description="Firmada kiminle görüştüğünüzü telefonuyla ekleyin."
+        />
+      ) : (
+        <DataTable<Person>
+          label="Yetkililer"
+          rows={rows}
+          isLoading={list.isLoading && list.data === null}
+          error={list.error}
+          getRowKey={(row) => row.id}
+          onRowActivate={(row) => setEditing(row)}
+          columns={[
+            {
+              key: "name",
+              label: "Ad soyad",
+              isAlwaysVisible: true,
+              render: (row) => row.name,
+            },
+            {
+              key: "title",
+              label: "Görevi",
+              render: (row) => row.title ?? "–",
+            },
+            {
+              key: "phone",
+              label: "Telefon",
+              render: (row) =>
+                row.phone === null ? "–" : formatPhone(row.phone),
+            },
+            {
+              key: "email",
+              label: "E-posta",
+              render: (row) => row.email ?? "–",
+            },
+            {
+              key: "remove",
+              srLabel: "İşlemler",
+              align: "end",
+              isAlwaysVisible: true,
+              render: (row) => (
+                <Button
+                  variant={UIVariant.GHOST}
+                  size={UISize.SMALL}
+                  onClick={() =>
+                    void act(
+                      "party.person:remove",
+                      { id: row.id, version: row.version },
+                      "Yetkili silindi."
+                    ).then(reload)
+                  }
+                >
+                  Sil
+                </Button>
+              ),
+            },
+          ]}
+        />
+      )}
+      {editing === null ? null : (
+        <ProgramRecordDialog
+          record="contact_person"
+          title={editing === "new" ? "Yeni yetkili" : editing.name}
+          fields={["name", "title", "phone", "email"]}
+          initial={{ account }}
+          row={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            reload();
+          }}
+        />
+      )}
+    </TableCard>
+  );
+};
+
+const DOCUMENT_KINDS = [
+  { value: "sozlesme", label: "Sözleşme" },
+  { value: "mutabakat", label: "Mutabakat" },
+  { value: "vergi-levhasi", label: "Vergi levhası" },
+  { value: "imza-sirkuleri", label: "İmza sirküleri" },
+  { value: "diger", label: "Diğer" },
+];
+
+/** The tabs a program adds to a cari's page (its plans, its guarantors). */
+type CardSections = (account: {
+  readonly id: string;
+  readonly name: string;
+  readonly currency: string;
+}) => readonly RecordTab[];
+
+type AccountPageProps = {
+  readonly id: string;
+  readonly tab?: string;
+  readonly sections?: CardSections | undefined;
+};
+
+/** A cari (RecordPage): what it owes and since when, its statement, promises, letters and files. */
+const AccountPage: FC<AccountPageProps> = ({
+  id,
+  tab = "summary",
+  sections,
+}) => {
+  const { call, has, lower, print, term } = useBooks();
+  const act = useAct();
+  const navigation = useNavigation<Route>();
+  const files = useAttachmentApi();
+  const [revision, reload] = useRevision();
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [line, setLine] = useState<string | null>(null);
+  const load = useLoad(async () => {
+    const [account, state] = await Promise.all([
+      call<Account>("party.account:get", id),
+      call<State>("party.account.state", { account: id }),
+    ]);
+    const [groups, tags] = await Promise.all([
+      call<Page<{ id: string; name: string }>>("party.group:list", {
+        limit: 200,
+      }),
+      call<Page<{ id: string; name: string }>>("party.tag:list", {
+        limit: 200,
+      }),
+    ]);
+    return {
+      account,
+      state,
+      group: groups.rows.find((row) => row.id === account.contact_group)?.name,
+      tags: tags.rows.filter((row) => account.tags.includes(row.id)),
+    };
+  }, [id, revision]);
+  const account = load.data?.account ?? null;
+  const state = load.data?.state ?? null;
+  const close = (): void => setDialog(null);
+  const saved = (): void => {
+    close();
+    reload();
+  };
+  const back = {
+    label: term("account.plural"),
+    onClick: () => navigation.navigate({ view: "accounts" }),
+  };
+  if (account === null || state === null)
+    return (
+      <RecordPage
+        title={term("account")}
+        back={back}
+        tabs={[]}
+        isLoading={load.isLoading}
+        error={load.error}
+        onRetry={load.reload}
+      />
+    );
+  const { balance, currency, exceeded, limit, limits, payable, receivable } =
+    state;
+  const openLine = (row: StatementLine): void => {
+    if (row.document === ENTRY) setLine(row.id);
+    if (row.document === OPENING) setDialog("opening");
+  };
+  const address = [account.address, account.district, account.city]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <>
+      <RecordPage
+        title={account.name}
+        status={balanceStatus({
+          balance,
+          currency,
+          dueDate: state.dueDate,
+          today: state.today,
+        })}
+        meta={[
+          account.code,
+          kindOf(account.kind),
+          account.phone === null ? null : formatPhone(account.phone),
+          currency === "TRY" ? null : `${currency} hesabı`,
+          account.status === "passive" ? "Pasif" : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        back={back}
+        nextStep={{
+          label: "Hızlı hareket",
+          onClick: () => setDialog("movement"),
+          isWrite: true,
+        }}
+        secondaryActions={[
+          {
+            id: "print",
+            label: "Hesap dökümünü yazdır",
+            onSelect: () =>
+              void print({
+                output: OUTPUT.statement,
+                record: id,
+                params: {
+                  from: `${state.today.slice(0, 4)}-01-01`,
+                  to: state.today,
+                },
+              }),
+          },
+        ]}
+        actions={[
+          {
+            id: "letter",
+            label: "Mutabakat mektubu",
+            onSelect: () => setDialog("letter"),
+            isWrite: true,
+          },
+          {
+            id: "card",
+            label: `${term("account")} kartı yazdır`,
+            onSelect: () =>
+              void print({ output: OUTPUT.accountCard, record: id }),
+          },
+          {
+            id: "edit",
+            label: "Kartı düzenle",
+            onSelect: () => setDialog("card"),
+            isWrite: true,
+          },
+          {
+            id: "invoice",
+            label: "Fatura bilgileri",
+            onSelect: () => setDialog("invoice"),
+            isWrite: true,
+          },
+          {
+            id: "terms",
+            label: "Limit, vade ve grup",
+            onSelect: () => setDialog("terms"),
+            isWrite: true,
+          },
+          {
+            id: "opening",
+            label: "Önceki borç",
+            onSelect: () => setDialog("opening"),
+            isWrite: true,
+          },
+          {
+            id: "merge",
+            label: `Başka ${lower("account")} ile birleştir`,
+            onSelect: () => setDialog("merge"),
+            isWrite: true,
+          },
+          {
+            id: "remove",
+            label: "Sil",
+            onSelect: () => setDialog("remove"),
+            isWrite: true,
+          },
+        ]}
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: "account", id, tab: next })
+        }
+        error={load.error}
+        onRetry={load.reload}
+        testId="account"
+        tabs={[
+          {
+            id: "summary",
+            label: "Özet",
+            frame: "cards",
+            content: (
+              <>
+                <ContentCard title="Güncel durum">
+                  <FormGrid>
+                    <Value
+                      label="Güncel borç"
+                      value={balanceText(balance, currency)}
+                    />
+                    <Value
+                      label="En yakın vade"
+                      value={
+                        state.dueDate === null ? "–" : formatDate(state.dueDate)
+                      }
+                    />
+                    <Value
+                      label="Risk limiti"
+                      value={
+                        limit === null ? (
+                          "Belirlenmedi"
+                        ) : exceeded ? (
+                          <StatusBadge tone="danger">
+                            {`${moneyText(limit, currency)} aşıldı`}
+                          </StatusBadge>
+                        ) : (
+                          moneyText(limit, currency)
+                        )
+                      }
+                    />
+                  </FormGrid>
+                </ContentCard>
+                {receivable === null ? null : (
+                  <AgingCard
+                    title="Bize olan borcunun gecikmesi"
+                    aged={receivable}
+                    limits={limits}
+                    currency={currency}
+                  />
+                )}
+                {payable === null ? null : (
+                  <AgingCard
+                    title="Ona olan borcumuzun gecikmesi"
+                    aged={payable}
+                    limits={limits}
+                    currency={currency}
+                  />
+                )}
+                <ContentCard title="Bilgiler">
+                  <FormGrid>
+                    <Value
+                      label="Telefon"
+                      value={
+                        account.phone === null
+                          ? "–"
+                          : formatPhone(account.phone)
+                      }
+                    />
+                    <Value label="E-posta" value={account.email} />
+                    <Value
+                      label="Vergi profili"
+                      value={PROFILES[account.tax_profile ?? ""]}
+                    />
+                    <Value
+                      label="Vergi no / TC kimlik no"
+                      value={account.tax_number}
+                    />
+                    <Value label="Vergi dairesi" value={account.tax_office} />
+                    <Value
+                      label="Fatura türü"
+                      value={account.e_invoice ? "e-Fatura" : "e-Arşiv"}
+                    />
+                    <Value
+                      label="Vade kuralı"
+                      value={
+                        account.due_rule === null
+                          ? "–"
+                          : dueRuleLabel({
+                              kind: account.due_rule,
+                              value: account.due_value ?? 0,
+                            } as never)
+                      }
+                    />
+                    <Value label="Grup" value={load.data?.group} />
+                    <Value
+                      label="Etiketler"
+                      value={
+                        load.data?.tags.length === 0
+                          ? "–"
+                          : load.data?.tags.map((tag) => (
+                              <Badge key={tag.id}>{tag.name}</Badge>
+                            ))
+                      }
+                    />
+                    <FormGridItem span={12}>
+                      <ReadOnlyValue label="Adres" value={address || "–"} />
+                    </FormGridItem>
+                  </FormGrid>
+                </ContentCard>
+                <PeopleCard account={id} />
+              </>
+            ),
+          },
+          {
+            id: "statement",
+            label: "Hesap dökümü",
+            frame: "cards",
+            content: (
+              <StatementCard
+                account={{ id, currency }}
+                today={state.today}
+                revision={revision}
+                onOpen={openLine}
+              />
+            ),
+          },
+          {
+            id: "notes",
+            label: "Notlar ve söz",
+            frame: "cards",
+            content: (
+              <NotesTab
+                account={account}
+                revision={revision}
+                onChanged={reload}
+              />
+            ),
+          },
+          {
+            id: "letters",
+            label: "Mutabakat",
+            frame: "cards",
+            content: (
+              <LetterCard
+                account={account}
+                revision={revision}
+                onWrite={() => setDialog("letter")}
+              />
+            ),
+          },
+          ...(sections?.(account) ?? []),
+          ...(files === null || !has("attachments")
+            ? []
+            : [
+                {
+                  id: "files",
+                  label: "Belgeler",
+                  content: (
+                    <AttachmentPanel
+                      api={files}
+                      entity={{ type: "party.account", id }}
+                      categories={DOCUMENT_KINDS}
+                      title="Belgeler"
+                      today={state.today}
+                    />
+                  ),
+                },
+              ]),
+        ]}
+      />
+      {dialog === "movement" ? (
+        <MovementDialog account={account} onClose={close} onSaved={reload} />
+      ) : null}
+      {dialog === "letter" ? (
+        <LetterDialog
+          account={account}
+          onClose={close}
+          onSaved={() => {
+            saved();
+            navigation.replace({ view: "account", id, tab: "letters" });
+          }}
+        />
+      ) : null}
+      {dialog === "merge" ? (
+        <MergeDialog keep={account} onClose={close} onMerged={saved} />
+      ) : null}
+      {dialog === "card" ||
+      dialog === "invoice" ||
+      dialog === "terms" ||
+      dialog === "opening" ? (
+        <EditAccountDialog
+          part={dialog}
+          row={account}
+          onClose={close}
+          onSaved={saved}
+        />
+      ) : null}
+      {line === null ? null : (
+        <LineDialog
+          line={line}
+          onClose={() => setLine(null)}
+          onReversed={() => {
+            setLine(null);
+            reload();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        isOpen={dialog === "remove"}
+        onClose={close}
+        kind="destructive"
+        title={`${account.name} silinsin mi?`}
+        description="Hareketi olan kart silinmez; artık kullanmıyorsanız durumunu Pasif yapın."
+        confirmLabel="Kartı sil"
+        onConfirm={async () => {
+          close();
+          if (
+            await act(
+              "party.account:remove",
+              { id, version: account.version },
+              `${account.name} silindi.`
+            )
+          )
+            navigation.replace({ view: "accounts" });
+        }}
+      />
+    </>
+  );
+};
+
+export type { CardSections };
+export { AccountPage };

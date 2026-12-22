@@ -1,6 +1,6 @@
 import type { MenuItemId } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { ReactNode } from "react";
-import { BarChart, Gear, House } from "react-bootstrap-icons";
+import { BarChart, BoxSeam, Gear, House, People } from "react-bootstrap-icons";
 
 import type { Route } from "./routes";
 
@@ -13,15 +13,34 @@ type MenuItem = {
 };
 
 /** Every item of the sidebar; the program's menu names those it has, in its order. */
-const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
-  today: { label: "Bugün", route: { view: "today" }, icon: <House /> },
+const menuOf = (
+  term: (key: string) => string
+): Readonly<Record<MenuItemId, MenuItem>> => ({
+  today: {
+    label: "Bugün",
+    route: { view: "today" },
+    matches: ["tasks"],
+    icon: <House />,
+  },
+  accounts: {
+    label: term("account.plural"),
+    route: { view: "accounts" },
+    matches: ["account"],
+    icon: <People />,
+  },
+  products: {
+    label: term("product.plural"),
+    route: { view: "products" },
+    matches: ["product", "count"],
+    icon: <BoxSeam />,
+  },
   reports: {
     label: "Raporlar",
     route: { view: "reports" },
     matches: ["report"],
     icon: <BarChart />,
   },
-};
+});
 
 const SETTINGS_ITEM = {
   id: "settings",
@@ -30,4 +49,4 @@ const SETTINGS_ITEM = {
   icon: <Gear />,
 };
 
-export { MENU, SETTINGS_ITEM };
+export { menuOf, SETTINGS_ITEM };

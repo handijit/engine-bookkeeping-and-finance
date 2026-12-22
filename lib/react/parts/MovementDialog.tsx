@@ -1,0 +1,305 @@
+import { fieldError, formatMoney, todayIso } from "@handijitcom/app-kit";
+import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
+import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import {
+  MOVEMENT_SIDES,
+  quickTextOf,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import type { QuickText } from "@handijitcom/engine-bookkeeping-and-finance";
+import {
+  Alert,
+  ChipGroup,
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  Input,
+  MoneyInput,
+  RateInput,
+  SegmentedControl,
+  toast,
+} from "@handijitcom/ui";
+import { useState } from "react";
+import type { FC } from "react";
+
+import { useAct, useBooks } from "../kit";
+import type { Page } from "../kit";
+import { AccountField } from "./AccountField";
+import type { AccountRow } from "./AccountField";
+
+type Side = (typeof MOVEMENT_SIDES)[number]["value"];
+type ReadyText = QuickText & { readonly id: string };
+
+type MovementDialogProps = {
+  /** The cari it is written to; none: the dialog asks. */
+  readonly account?: AccountRow;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+};
+
+/** Ready sentences offered as chips; the rest are reached by their shortcut. */
+const CHIPS = 5;
+
+/** Hızlı hareket: a line of the notebook; a ready sentence fills its side and amount. */
+const MovementDialog: FC<MovementDialogProps> = ({
+  account: given,
+  onClose,
+  onSaved,
+}) => {
+  const { call, term } = useBooks();
+  const act = useAct();
+  const today = todayIso();
+  const [account, setAccount] = useState<AccountRow | null>(given ?? null);
+  const [side, setSide] = useState<Side>("debit");
+  const [amount, setAmount] = useState<number | null>(null);
+  const [description, setDescription] = useState("");
+  const [date, setDate] = useState(today);
+  const [due, setDue] = useState("");
+  const [rate, setRate] = useState<number | null>(null);
+  const [reason, setReason] = useState("");
+  const [asksReason, setAsksReason] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  const [isTouched, setTouched] = useState(false);
+  const [isSaving, setSaving] = useState(false);
+  const texts = useLoad(
+    () =>
+      call<Page<ReadyText>>("party.quick-text:list", {
+        filters: { scope: ["party_movement"] },
+        limit: 200,
+      }),
+    []
+  );
+  const ready = texts.data?.rows ?? [];
+  const isForeign = account !== null && account.currency !== "TRY";
+
+  const use = (text: ReadyText): void => {
+    setDescription(text.text);
+    if (text.side === "debit" || text.side === "credit") setSide(text.side);
+    if (text.default_amount !== null && amount === null)
+      setAmount(text.default_amount);
+  };
+  const missing = {
+    account: account === null ? "Cari seçin." : undefined,
+    amount: amount === null || amount <= 0 ? "Tutarı yazın." : undefined,
+    rate: isForeign && rate === null ? "Kuru yazın." : undefined,
+    reason: asksReason && reason.trim() === "" ? "Nedeni yazın." : undefined,
+  };
+  const errorOf = (field: string): { error?: string } => {
+    const error =
+      (isTouched ? missing[field as keyof typeof missing] : undefined) ??
+      fieldError(failure, field);
+    return error === undefined ? {} : { error };
+  };
+  const save = async (): Promise<void> => {
+    setTouched(true);
+    if (Object.values(missing).some((text) => text !== undefined)) return;
+    setSaving(true);
+    setFailure(null);
+    try {
+      const line = await call<{ id: string; version: number }>(
+        "party.quickMovement",
+        {
+          account: account?.id,
+          amount,
+          side,
+          description: description.trim(),
+          date,
+          due_date: side === "credit" || due === "" ? null : due,
+          rate: isForeign ? rate : null,
+          reason: asksReason ? reason.trim() : "",
+        }
+      );
+      toast.success(
+        `${account?.name ?? ""}: ${formatMoney(amount as never, account?.currency)} ${side === "debit" ? "borç" : "alacak"} yazıldı.`,
+        {
+          action: {
+            label: "Geri al",
+            onClick: () => {
+              void act(
+                "party.movement:remove",
+                line,
+                "Hareket geri alındı."
+              ).then((done) => {
+                if (done) onSaved();
+              });
+            },
+          },
+        }
+      );
+      onSaved();
+      onClose();
+    } catch (error) {
+      if (fieldError(error, "reason") !== undefined) {
+        setAsksReason(true);
+        setTouched(false);
+      }
+      setFailure(error);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const isNamed = [
+    "account",
+    "amount",
+    "rate",
+    "reason",
+    "due_date",
+    "date",
+  ].some((field) => fieldError(failure, field) !== undefined);
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={
+        given === undefined ? "Hızlı hareket" : `Hızlı hareket · ${given.name}`
+      }
+      submitLabel="Kaydet"
+      onSubmit={save}
+      isSubmitting={isSaving}
+      isDirty={
+        amount !== null || description !== "" || account !== (given ?? null)
+      }
+      error={failure === null || isNamed ? undefined : sayError(failure)}
+      testId="movement-dialog"
+    >
+      <FormGrid>
+        {given === undefined ? (
+          <FormGridItem span={12}>
+            <AccountField
+              label={term("account")}
+              value={account}
+              onChange={setAccount}
+              {...errorOf("account")}
+            />
+          </FormGridItem>
+        ) : null}
+        <FormGridItem span={6}>
+          <Field label="Yön">
+            {(field) => (
+              <SegmentedControl<Side>
+                {...field}
+                label="Yön"
+                value={side}
+                onChange={setSide}
+                options={MOVEMENT_SIDES.map(({ value, label }) => ({
+                  value,
+                  label,
+                }))}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field label="Tutar" isRequired {...errorOf("amount")}>
+            {(field) => (
+              <MoneyInput
+                {...field}
+                minorDigits={2}
+                currency={isForeign ? account.currency : "TL"}
+                value={amount}
+                onChange={setAmount}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Field
+            label="Açıklama"
+            {...(ready.length === 0
+              ? {}
+              : { hint: "Hazır açıklamanın kısayolunu da yazabilirsiniz." })}
+          >
+            {(field) => (
+              <Input
+                {...field}
+                autoComplete="off"
+                maxLength={300}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                onBlur={() => {
+                  const text = quickTextOf(ready, description);
+                  if (text !== null) use(text);
+                }}
+              />
+            )}
+          </Field>
+          {ready.length === 0 ? null : (
+            <ChipGroup
+              label="Hazır açıklamalar"
+              value={ready.find(({ text }) => text === description)?.id ?? ""}
+              options={ready
+                .slice(0, CHIPS)
+                .map(({ id, text }) => ({ value: id, label: text }))}
+              onChange={(id) => {
+                const text = ready.find((each) => each.id === id);
+                if (text !== undefined) use(text);
+              }}
+            />
+          )}
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field label="Tarih" isRequired {...errorOf("date")}>
+            {(field) => (
+              <DateField
+                {...field}
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {side === "credit" ? null : (
+          <FormGridItem span={6}>
+            <Field label="Vade" {...errorOf("due_date")}>
+              {(field) => (
+                <DateField
+                  {...field}
+                  value={due}
+                  min={date}
+                  onChange={(event) => setDue(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        {isForeign ? (
+          <FormGridItem span={6}>
+            <Field
+              label={`Kur (1 ${account.currency} kaç TL)`}
+              isRequired
+              {...errorOf("rate")}
+            >
+              {(field) => (
+                <RateInput {...field} value={rate} onChange={setRate} />
+              )}
+            </Field>
+          </FormGridItem>
+        ) : null}
+        {asksReason ? (
+          <FormGridItem span={12}>
+            <Alert tone="warning">
+              Bu hareket cari için belirlenen risk limitini aşıyor. Yine de
+              yazmak için nedenini belirtin.
+            </Alert>
+            <Field
+              label="Limit aşımının nedeni"
+              isRequired
+              {...(isTouched ? errorOf("reason") : {})}
+            >
+              {(field) => (
+                <Input
+                  {...field}
+                  maxLength={200}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        ) : null}
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+export { MovementDialog };
