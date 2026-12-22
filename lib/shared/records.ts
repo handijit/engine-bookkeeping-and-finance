@@ -4,9 +4,12 @@ import {
   ACCOUNT,
   CASH_CATEGORY,
   CASH_MOVEMENT,
+  CHEQUE,
   CONTACT_GROUP,
   DOCUMENT,
+  DUE,
   LETTER,
+  MATCH_RULE,
   MONEY_ACCOUNT,
   MOVEMENT,
   PERSON,
@@ -14,7 +17,9 @@ import {
   PRODUCT_GROUP,
   PROMISE,
   QUICK_TEXT,
+  RECURRING,
   SERIES,
+  STATEMENT_LINE,
   TAG,
   WAREHOUSE,
 } from "./records/index";
@@ -40,6 +45,11 @@ const SERVICE_RECORDS = Object.freeze([
   PRODUCT,
   DOCUMENT,
   SERIES,
+  DUE,
+  RECURRING,
+  CHEQUE,
+  STATEMENT_LINE,
+  MATCH_RULE,
 ]) as unknown as readonly RecordDefinition[];
 
 /** Every record, in the order the export and the import list them. */

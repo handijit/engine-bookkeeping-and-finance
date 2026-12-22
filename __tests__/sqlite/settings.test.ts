@@ -99,6 +99,9 @@ describe("the attachments", () => {
               "party",
               "reminders",
               "catalog",
+              "cheques",
+              "reconciliation",
+              "schedules",
               "treasury",
             ].includes(module)
         ),

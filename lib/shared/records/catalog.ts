@@ -140,7 +140,7 @@ const PRODUCT = defineRecord({
   },
 });
 
-/** Ürün grubu (`catalog.group`): Ayarlar › Ürün grupları. */
+/** Ürün grubu (`catalog.group`): Ürünler › Gruplar. */
 const PRODUCT_GROUP = defineRecord({
   id: "product_group",
   module: "catalog",
@@ -175,7 +175,7 @@ const PRODUCT_GROUP = defineRecord({
   },
 });
 
-/** Depo (`catalog.warehouse`): Ayarlar › Depolar. */
+/** Depo (`catalog.warehouse`): Ürünler › Depolar. */
 const WAREHOUSE = defineRecord({
   id: "warehouse",
   module: "catalog",

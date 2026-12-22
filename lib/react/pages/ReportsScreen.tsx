@@ -1,24 +1,64 @@
-import { useEngine } from "@handijitcom/app-kit/program-react";
-import { useNavigation } from "@handijitcom/app-kit/react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  PatternState,
+  ReportsList,
+  useNavigation,
+} from "@handijitcom/app-kit/react";
 import type {
   CatalogueModule,
   OpenedReport,
   ReportPage as ReportRows,
 } from "@handijitcom/report";
-import { ReportScreen, ReportsPage } from "@handijitcom/report/react";
+import { ReportScreen } from "@handijitcom/report/react";
 import type { FC } from "react";
+import { CalendarCheck } from "react-bootstrap-icons";
 
 import type { Route } from "../routes";
 
-/** Raporlar (TASARIM section 3): reports by subject, each a name and one sentence. */
+/** Raporlar (TASARIM section 3): the period's closing first, then the reports by subject. */
 const ReportsScreen: FC = () => {
   const navigation = useNavigation<Route>();
   const { call } = useEngine();
+  const { data, error, reload } = useLoad(
+    () => call<readonly CatalogueModule[]>("dashboard.report.list"),
+    []
+  );
   return (
-    <ReportsPage
-      load={() => call<readonly CatalogueModule[]>("dashboard.report.list")}
-      onOpen={(id) => navigation.navigate({ view: "report", id })}
-    />
+    <PatternState
+      isLoading={data === null && error === null}
+      error={error}
+      onRetry={reload}
+    >
+      <ReportsList
+        groups={[
+          {
+            id: "period",
+            title: "Dönem",
+            reports: [
+              {
+                id: "period",
+                title: "Dönem kapanışı",
+                description:
+                  "Muhasebecinize verdiğiniz ayı kilitleyin; o günlere kayıt yazılmasın.",
+                icon: <CalendarCheck />,
+                onOpen: () => navigation.navigate({ view: "period" }),
+              },
+            ],
+          },
+          ...(data ?? []).map(({ label, module, reports }) => ({
+            id: module,
+            title: label,
+            reports: reports.map(({ description, id, title }) => ({
+              id,
+              title,
+              description,
+              onOpen: () => navigation.navigate({ view: "report", id }),
+            })),
+          })),
+        ]}
+        testId="reports"
+      />
+    </PatternState>
   );
 };
 

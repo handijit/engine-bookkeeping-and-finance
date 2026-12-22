@@ -2,6 +2,7 @@ import { useLoad } from "@handijitcom/app-kit/program-react";
 import {
   DebtorsTable,
   ListPage,
+  RulesPanel,
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import {
@@ -12,7 +13,7 @@ import {
 } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import { useState } from "react";
-import type { FC } from "react";
+import type { FC, ReactElement, ReactNode } from "react";
 
 import {
   balanceText,
@@ -29,7 +30,9 @@ import type { AccountRow } from "../parts/AccountField";
 import { NewAccountDialog } from "../parts/AccountDialog";
 import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
+import { AccountGroupList, TagList } from "../parts/lists";
 import { MovementDialog } from "../parts/MovementDialog";
+import { useAgingRule, usePaymentRule } from "../parts/rules";
 import type { AccountsTab, Route } from "../routes";
 
 type Debtor = {
@@ -72,6 +75,17 @@ const TABS: readonly {
   { id: "all", label: "Tümü", kinds: [], kind: "customer" },
 ];
 
+/** The small lists of the page and its rules, after the states (TASARIM section 2). */
+const PANELS: readonly {
+  readonly id: AccountsTab;
+  readonly label: string;
+  readonly content: ReactNode;
+}[] = [
+  { id: "groups", label: "Gruplar", content: <AccountGroupList /> },
+  { id: "tags", label: "Etiketler", content: <TagList /> },
+  { id: "rules", label: "Kurallar", content: <AccountRules /> },
+];
+
 const FILTERS = [
   "group",
   "tag",
@@ -83,6 +97,37 @@ const FILTERS = [
 
 type Sort = { readonly field: string; readonly direction: "asc" | "desc" };
 const BY_NAME: Sort = { field: "name", direction: "asc" };
+
+/** Cariler > Kurallar: how late debts are split, what an early or a late payment changes. */
+function AccountRules(): ReactElement {
+  const { has } = useBooks();
+  const aging = useAgingRule();
+  const payment = usePaymentRule();
+  return (
+    <RulesPanel
+      sections={[
+        {
+          id: "aging",
+          label: "Yaşlandırma",
+          description:
+            "Geciken borçlar raporlarda bu gün sayılarına göre sütunlara ayrılır.",
+          ...aging,
+        },
+        ...(has("schedules")
+          ? [
+              {
+                id: "payment",
+                label: "Erken ve geç ödeme",
+                description:
+                  "İskonto tahsilat yazarken, faiz carinin sayfasında önerilir; siz onaylamadan hiçbiri uygulanmaz. Yeni faiz oranı yarından başlar.",
+                ...payment,
+              },
+            ]
+          : []),
+      ]}
+    />
+  );
+}
 
 /** Cariler (ListPage): by what they are, who owes, each row opening its card. */
 const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
@@ -101,6 +146,8 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
   const current = TABS.find(({ id }) => id === tab) ?? TABS[0];
   const { kind, kinds } = current as (typeof TABS)[number];
   const isDebtors = tab === "debtors";
+  const panel = PANELS.find(({ id }) => id === tab);
+  const isListed = !isDebtors && panel === undefined;
 
   const counts = useLoad(async () => {
     const totals = await Promise.all(
@@ -119,7 +166,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
   }, [revision]);
   const text = settled.trim() === "" ? {} : { search: settled.trim() };
   const accounts = useList<AccountRow>(
-    isDebtors ? null : "party.account:list",
+    isListed ? "party.account:list" : null,
     {
       ...text,
       filters: { ...filters, ...(kinds.length === 0 ? {} : { kind: kinds }) },
@@ -220,17 +267,21 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
           },
         ]}
         tabs={{
-          items: TABS.map(({ id, label }) => ({
-            id,
-            label,
-            count: counts.data?.[id] ?? 0,
-          })),
+          items: [
+            ...TABS.map(({ id, label }) => ({
+              id,
+              label,
+              count: counts.data?.[id] ?? 0,
+            })),
+            ...PANELS.map(({ id, label }) => ({ id, label })),
+          ],
           activeId: tab,
           onChange: (id) => {
             setSearch("");
             navigation.replace({ view: "accounts", tab: id as AccountsTab });
           },
         }}
+        {...(panel === undefined ? {} : { panel: panel.content })}
         search={{
           value: search,
           onChange: setSearch,

@@ -7,14 +7,18 @@ import {
   readCompany,
 } from "@handijitcom/data/sqlite";
 import type { DataContext, Sequences, Store } from "@handijitcom/data/sqlite";
-import type { Outputs } from "@handijitcom/doc-template/sqlite";
+import type { OutputItem, Outputs } from "@handijitcom/doc-template/sqlite";
 import {
   createDocTemplateStore,
   createOutputs,
 } from "@handijitcom/doc-template/sqlite";
 import { createAttachmentStore } from "@handijitcom/domain-attachment/sqlite";
 import type { AttachmentStore } from "@handijitcom/domain-attachment/sqlite";
-import type { BillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
+import { BILLING_SCHEDULE_MOVEMENT_KINDS } from "@handijitcom/domain-billing-schedule";
+import type {
+  BillingScheduleService,
+  RecurringTaskHandler,
+} from "@handijitcom/domain-billing-schedule/sqlite";
 import { createBillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
 import {
   createCommercialDocumentService,
@@ -60,14 +64,10 @@ import type { MatchingService } from "@handijitcom/matching";
 import type { Rate6 } from "@handijitcom/decimal";
 import type {
   BookkeepingProgramDefinition,
-  InvoiceForm,
   StockLineSource,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   ACCOUNT_CURRENCIES,
-  FORM_LAYOUT,
-  FORM_TRIAL,
-  OUTPUT,
   SETTING,
   SETTING_DEFAULTS,
   TREASURY_WORDS,
@@ -88,9 +88,9 @@ import type {
   SettingStore,
 } from "@handijitcom/engine-kit/sqlite";
 
-import { drawCalibration, drawForm } from "./form";
+import type { Drawn } from "./form";
 import { DOCUMENT_ITEM, documentItems, moveDocumentStock } from "./goods";
-import { createReader, refuse } from "./kit";
+import { createReader } from "./kit";
 import type { Reader } from "./kit";
 import { BOOKKEEPING_TABLE, SETTING_TABLE } from "./schema";
 import type { BookkeepingTableName } from "./schema";
@@ -115,8 +115,10 @@ type WorldOptions = {
 type Registry = {
   /** How a movement's source is named in the statement, by its type. */
   readonly statementSources: Map<string, StatementSource>;
-  /** Told, inside the write's transaction, of an account whose open debts changed. */
-  readonly dueListeners: ((account: string) => void)[];
+  /** What a recurring record writes on its day, by the record's kind. */
+  readonly recurringHandlers: Record<string, RecurringTaskHandler>;
+  /** What is drawn on a form of its own instead of a template, by output. */
+  readonly drawings: Map<string, (item: OutputItem) => Drawn | null>;
   /** What Ctrl+K finds. */
   readonly sources: SearchSource[];
   /** The record services other records name (a reference's text in an export). */
@@ -159,7 +161,7 @@ type BookkeepingWorld = EngineWorld & {
     definition: RecordDefinition<never>,
     service: RecordService
   ) => OperationTable;
-  /** Matches an account's open money with its open debts, and tells who keeps its dues. */
+  /** Matches an account's open money with its open debts. */
   readonly settle: (account: string) => void;
   /** The company's main warehouse, made at the first start. */
   readonly warehouse: () => WarehouseId;
@@ -221,7 +223,8 @@ const createWorld = (
   const read = createReader(context.db);
   const registry: Registry = {
     statementSources: new Map(),
-    dueListeners: [],
+    recurringHandlers: {},
+    drawings: new Map(),
     sources: [],
     services: new Map(),
   };
@@ -255,13 +258,6 @@ const createWorld = (
     stock.moveSubject(type, from, to);
     matching.moveSubject(type, from, to);
   };
-  const moveDue = (column: string, from: string, to: string): void => {
-    context.db
-      .prepare(
-        `UPDATE bookkeeping_due_item SET ${column} = ? WHERE ${column} = ?`
-      )
-      .run(to, from);
-  };
   // Every bond of a card goes with it when a duplicate is merged. The services below are made
   // over the party's ledger, so the hooks read them when they run.
   const treasury = createTreasuryService(data, {
@@ -269,10 +265,11 @@ const createWorld = (
     texts: TREASURY_WORDS,
   });
   const party = createPartyStore(data, {
+    // An early payment discount is a line of the schedules in the cari's ledger.
+    kinds: BILLING_SCHEDULE_MOVEMENT_KINDS,
     cash: treasury.cashBridge,
     onContactMerge: (from, to) => {
       moveSubject("party.contact", from, to);
-      moveDue("contact_id", from, to);
     },
     onAccountMerge: (from, to) => {
       documents.movePartyAccount(from, to);
@@ -280,7 +277,6 @@ const createWorld = (
       billingSchedule.movePartyAccount(from as never, to as never);
       moveSubject(ACCOUNT_TARGET, from, to);
       moveLetters(from, to);
-      moveDue("account_id", from, to);
     },
   });
   // "Devir kuru" of the save that is running: an opening in a foreign currency is valued by it.
@@ -316,6 +312,7 @@ const createWorld = (
   });
   const billingSchedule = createBillingScheduleService(data, {
     ledger: party.ledger as never,
+    recurringHandlers: registry.recurringHandlers,
   });
   /** Whom an account is of: an account has its card as long as it lives. */
   const contactOf = (account: string): Contact =>
@@ -419,16 +416,7 @@ const createWorld = (
       store: createDocTemplateStore(data),
       company: () => companyLetterhead(data),
       stylesheet,
-      whole: ({ layout, output, record: asked }) => {
-        if (output !== OUTPUT.invoice || layout !== FORM_LAYOUT) return null;
-        const form = settings.read(
-          SETTING.invoiceForm
-        ) as unknown as InvoiceForm;
-        if (asked === FORM_TRIAL) return drawCalibration(form, stylesheet);
-        const document =
-          documents.get(asked) ?? refuse("NOT_FOUND", "Belge bulunamadı.");
-        return drawForm(form, document, stylesheet);
-      },
+      whole: (item) => registry.drawings.get(item.output)?.(item) ?? null,
     }),
     record: (definition, service) => {
       registry.services.set(definition.id, service);
@@ -443,7 +431,6 @@ const createWorld = (
     },
     settle: (account) => {
       party.ledger.settle(account as AccountId);
-      for (const told of registry.dueListeners) told(account);
     },
     warehouse,
     agingLimits: () => settings.read(SETTING.agingLimits) as readonly number[],

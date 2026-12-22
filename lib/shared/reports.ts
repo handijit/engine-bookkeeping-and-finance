@@ -5,6 +5,7 @@ import type {
   ReportGroup,
 } from "@handijitcom/report";
 
+import { DUE_DAY } from "./due-sql";
 import {
   AS_OF_FILTER,
   CURRENCY,
@@ -16,6 +17,9 @@ import {
   SEARCH_FILTER,
 } from "./report-columns";
 import { BILLING_REPORTS, DAILY_REPORT } from "./reports-billing";
+import { CHEQUE_REPORTS } from "./reports-cheques";
+import { UNMATCHED } from "./reports-reconciliation";
+import { SCHEDULE_REPORTS } from "./reports-schedules";
 import { TREASURY_REPORTS } from "./reports-treasury";
 
 import {
@@ -30,6 +34,8 @@ const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
   { id: "dashboard", label: "Genel" },
   { id: "party", label: "Cari" },
   { id: "billing", label: "Fatura" },
+  { id: "schedules", label: "Vade" },
+  { id: "cheques", label: "Çek ve senet" },
   { id: "treasury", label: "Para" },
   { id: "catalog", label: "Stok" },
 ]);
@@ -62,9 +68,10 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
     keywords: "tedarikçi borç ödenecek vade yaşlandırma",
     source: (values) => ({
       sql: `WITH open_credit AS (
-          SELECT o.account_id, o.open_amount, m.side, m.date, m.due_date AS due,
-            CAST(julianday(?) - julianday(m.due_date) AS INTEGER) AS late
-          FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id),
+          SELECT o.account_id, o.open_amount, m.side, m.date, ${DUE_DAY} AS due,
+            CAST(julianday(?) - julianday(${DUE_DAY}) AS INTEGER) AS late
+          FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
+          LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL),
         aged AS (
           SELECT account_id, MIN(CASE WHEN side = 'credit' THEN date END) AS oldest,
             MIN(CASE WHEN side = 'credit' THEN due END) AS due,
@@ -397,7 +404,10 @@ const reportsOf = (limits: readonly number[]): readonly ReportDefinition[] => [
   BALANCES_REPORT,
   PROMISES_REPORT,
   ...BILLING_REPORTS,
+  ...SCHEDULE_REPORTS,
+  ...CHEQUE_REPORTS,
   ...TREASURY_REPORTS,
+  UNMATCHED,
   STOCK_REPORT,
   PRICE_REPORT,
 ];

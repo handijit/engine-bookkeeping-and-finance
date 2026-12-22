@@ -1,0 +1,635 @@
+import { describe, expect, test } from "vitest";
+
+import { openBooks } from "../support/books";
+
+const TODAY = "2026-12-22";
+type Due = {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: string;
+  readonly direction: string;
+  readonly reference: string;
+  readonly due_date: string;
+  readonly original_date: string;
+  readonly open_amount: number;
+  readonly state: string;
+  readonly days_late: number;
+};
+type Id = { readonly id: string };
+type Rule = {
+  readonly version: number | null;
+  readonly latePct: number;
+  readonly earlyPct: number;
+};
+
+/** Books with a till, a bank, a rent category and the short ways of a due day. */
+const openSchedules = () => {
+  const books = openBooks();
+  const { call, save } = books;
+  const till = save("treasury.account", {
+    name: "Merkez kasa",
+    kind: "cash",
+    opening_balance: 1_000_000,
+  });
+  const rent = save("treasury.category", { name: "Dükkân kirası" });
+  /** An issued invoice of `amount` kuruş with no VAT asked: 20% is in it. */
+  const invoice = (account: Id, price: number, input: object = {}): string => {
+    const draft = call<{ id: string }>("billing.document.write", {
+      type: "sales_invoice",
+      date: TODAY,
+      dueDate: TODAY,
+      accountId: account.id,
+      lines: [
+        {
+          description: "Hizmet",
+          quantity: 10_000,
+          unitCode: "C62",
+          unitPrice: price * 100,
+          vatRate: 2_000,
+        },
+      ],
+      ...input,
+    });
+    call("billing.invoice.issue", draft);
+    return draft.id;
+  };
+  return {
+    ...books,
+    till,
+    rent,
+    invoice,
+    dues: (query: object = {}): Due[] =>
+      books.list("schedules.due", query) as unknown as Due[],
+    rule: (values: object): Rule =>
+      call("schedules.rule.save", {
+        version: call<Rule>("schedules.rule.get", {}).version,
+        earlyPct: 0,
+        earlyMinDays: 0,
+        latePct: 0,
+        graceDays: 0,
+        ...values,
+      }),
+    repeat: (values: object) =>
+      save("schedules.recurring", {
+        name: "Kira",
+        kind: "payment",
+        category: rent.id,
+        amount: 50_000,
+        frequency: "monthly",
+        start: TODAY,
+        ...values,
+      }),
+    run: (id: string | null = null) =>
+      call<{ written: number; refused: { message: string }[] }>(
+        "schedules.recurring.run",
+        { id }
+      ),
+  };
+};
+
+describe("what falls due", () => {
+  test("the open debts of both sides, and nothing that settles", () => {
+    const books = openSchedules();
+    const { call, dues, invoice } = books;
+    const ada = books.account("Ada", { opening_balance: 10_000 });
+    const ova = books.account("Ova", { kind: "supplier" });
+    const sold = invoice(ada, 100_000, { dueDate: "2026-12-25" });
+    invoice(ova, 20_000, {
+      type: "purchase_invoice",
+      externalRef: "OVA-7",
+      dueDate: "2026-12-30",
+    });
+    // An advance, and a discount written for a customer, are owed on no day.
+    books.entry(books.account("Can"), 5_000, { side: "credit" });
+    call("billing.collect", {
+      account: books.account("Demir").id,
+      amount: 1_000,
+    });
+    expect(
+      dues().map(
+        ({ direction, due_date: due, kind, name, open_amount, state }) => [
+          due,
+          name,
+          direction,
+          kind,
+          open_amount,
+          state,
+        ]
+      )
+    ).toEqual([
+      [TODAY, "Ada", "receivable", "opening", 10_000, "today"],
+      ["2026-12-25", "Ada", "receivable", "invoice", 120_000, "waiting"],
+      ["2026-12-30", "Ova", "payable", "invoice", 24_000, "waiting"],
+    ]);
+    expect(dues({ search: "ova-7" })[0]).toMatchObject({ reference: "OVA-7" });
+    expect(
+      dues({
+        sort: { field: "name", direction: "desc" },
+        filters: { state: ["today", "waiting"], direction: ["receivable"] },
+      })
+    ).toHaveLength(2);
+    expect(
+      dues({ filters: { date: { from: "2026-12-26", to: null } } })
+    ).toHaveLength(1);
+    call("billing.collect", {
+      account: ada.id,
+      amount: 120_000,
+      document: sold,
+    });
+    expect(dues({ filters: { account: [ada.id] } })).toHaveLength(1);
+    expect(
+      call("schedules.due.days", { from: TODAY, to: "2026-12-31" })
+    ).toEqual([
+      { day: TODAY, count: 1, receivable: 10_000, payable: 0 },
+      { day: "2026-12-30", count: 1, receivable: 0, payable: 24_000 },
+    ]);
+    books.later(4);
+    expect(call("dashboard.today", {})).toMatchObject({
+      dues: {
+        receivable: { overdue: 10_000, today: 0, week: 0 },
+        payable: { overdue: 0, today: 0, week: 24_000 },
+      },
+    });
+  });
+
+  test("a line of Vadeler is changed where it comes from", () => {
+    const books = openSchedules();
+    books.invoice(books.account("Ada"), 1_000);
+    const [due] = books.dues() as [Due];
+    expect(
+      books.refused("schedules.due:remove", { id: due.id, version: 1 })
+    ).toMatchObject({ code: "WRONG_STATUS" });
+  });
+
+  test("a day is postponed with its reason on both sides, and undone", () => {
+    const books = openSchedules();
+    const { call, dues, invoice, refused } = books;
+    const ada = books.account("Ada");
+    const ova = books.account("Ova", { kind: "supplier" });
+    invoice(ada, 1_000);
+    const bought = invoice(ova, 2_000, {
+      type: "purchase_invoice",
+      externalRef: "OVA-7",
+    });
+    const [first, second] = dues({
+      sort: { field: "name", direction: "asc" },
+    }) as [Due, Due];
+    const later = { dueDate: "2027-01-10", reason: "Hakediş bekleniyor" };
+    expect(
+      refused("schedules.postpone", { ...later, id: first.id, reason: "x" })
+    ).toMatchObject({ code: "INVALID" });
+    expect(
+      refused("schedules.postpone", { ...later, id: first.id, dueDate: TODAY })
+    ).toMatchObject({ fields: [{ field: "dueDate" }] });
+    expect(
+      refused("schedules.postpone", { ...later, id: "yok" })
+    ).toMatchObject({ code: "NOT_FOUND" });
+    call("schedules.postpone", { ...later, id: first.id });
+    call("schedules.postpone", { ...later, id: second.id });
+    books.later(5);
+    expect(dues().map(({ state }) => state)).toEqual(["waiting", "waiting"]);
+    expect(dues()[0]).toMatchObject({
+      due_date: "2027-01-10",
+      original_date: TODAY,
+    });
+    // The cari, its document and the report of the creditors say the same day.
+    expect(books.state(ada)).toMatchObject({ dueDate: "2027-01-10" });
+    expect(call("billing.document.view", { id: bought })).toMatchObject({
+      state: "open",
+      dueDate: "2027-01-10",
+    });
+    expect(
+      call("dashboard.report.page", {
+        id: "party.creditors",
+        request: { filters: { as_of: TODAY } },
+      })
+    ).toMatchObject({
+      rows: [{ values: { due: "2027-01-10", not_due: 2_400 } }],
+    });
+    call("core.undo", {});
+    expect(call("billing.document.view", { id: bought })).toMatchObject({
+      state: "overdue",
+      dueDate: TODAY,
+    });
+  });
+
+  test("R04 lists what is late and what comes", () => {
+    const books = openSchedules();
+    books.invoice(books.account("Ada"), 1_000);
+    books.later(3);
+    const page = (filters: object) =>
+      books.call<{ rows: { values: object }[] }>("dashboard.report.page", {
+        id: "schedules.dues",
+        request: { filters: { as_of: "2026-12-25", ...filters } },
+      }).rows;
+    expect(page({ late: true }).map(({ values }) => values)).toMatchObject([
+      {
+        name: "Ada",
+        direction_name: "Tahsil edilecek",
+        kind_name: "Fatura",
+        open_amount: 1_200,
+        days_late: 3,
+      },
+    ]);
+    expect(page({ direction: "payable" })).toEqual([]);
+  });
+});
+
+describe("the records that repeat", () => {
+  test("a planned payment waits, is paid, and waits again when taken back", () => {
+    const books = openSchedules();
+    const { call, dues, refused, repeat, run, till } = books;
+    const rent = repeat({ note: "Ocak'ta zam" });
+    expect(rent).toMatchObject({ state: "stuck", next_on: TODAY });
+    expect(run()).toEqual({ written: 1, refused: [] });
+    expect(run()).toEqual({ written: 0, refused: [] });
+    const [due] = dues() as [Due];
+    expect(due).toMatchObject({
+      name: "Kira",
+      kind: "planned",
+      direction: "payable",
+      open_amount: 50_000,
+    });
+    const paid = call<Id>("schedules.planned.pay", {
+      id: due.id,
+      place: till.id,
+    });
+    expect(dues()).toEqual([]);
+    expect(
+      refused("schedules.planned.pay", { id: due.id, place: till.id })
+    ).toMatchObject({ code: "NOT_FOUND" });
+    call("treasury.movement.takeBack", { id: paid.id });
+    expect(dues()).toHaveLength(1);
+    call("schedules.postpone", {
+      id: due.id,
+      dueDate: "2026-12-28",
+      reason: "Ev sahibi kabul etti",
+    });
+    expect(dues()[0]).toMatchObject({
+      due_date: "2026-12-28",
+      original_date: TODAY,
+    });
+    call("schedules.planned.pay", {
+      id: due.id,
+      place: till.id,
+      amount: 45_000,
+      date: TODAY,
+    });
+    expect(dues()).toEqual([]);
+  });
+
+  test("one that will not be paid is dropped for good", () => {
+    const books = openSchedules();
+    const { call, dues, refused, repeat, run } = books;
+    repeat({});
+    run();
+    books.later(31);
+    run();
+    const [first] = dues() as [Due];
+    call("schedules.planned.skip", { id: first.id });
+    expect(run()).toEqual({ written: 0, refused: [] });
+    expect(dues().map(({ due_date: day }) => day)).toEqual(["2027-01-22"]);
+    books.entry(books.account("Ada"), 100);
+    const debt = dues({ filters: { direction: ["receivable"] } })[0] as Due;
+    expect(refused("schedules.planned.skip", { id: debt.id })).toMatchObject({
+      code: "INVALID",
+    });
+  });
+
+  test("an expense is written, an invoice is drafted; one refused does not stop the others", () => {
+    const books = openSchedules();
+    const { call, list, repeat, run, till } = books;
+    const ada = books.account("Ada", { due_rule: "days", due_value: 10 });
+    const care = { kind: "invoice", account: ada.id, category: null };
+    repeat({ name: "Bakım", ...care });
+    repeat({ name: "Danışmanlık", ...care, vat_rate: 1_000 });
+    repeat({ name: "Su", kind: "expense", place: till.id, vat_rate: 100 });
+    const big = repeat({
+      name: "Vergi",
+      kind: "expense",
+      place: till.id,
+      amount: 9_000_000,
+    });
+    const { refused, written } = run();
+    expect(written).toBe(3);
+    expect(refused).toEqual([
+      expect.objectContaining({ id: big.id, name: "Vergi" }),
+    ]);
+    expect(run(big.id).refused[0]?.message).toContain("yeterli para yok");
+    expect(list("treasury.movement")[0]).toMatchObject({
+      description: "Su",
+      money_out: 50_000,
+    });
+    expect(
+      list("billing.document", { filters: { state: ["draft"] } })
+        .map(({ due_date: due, payable }) => [due, payable])
+        .sort()
+    ).toEqual([
+      ["2027-01-01", 55_000],
+      ["2027-01-01", 60_000],
+    ]);
+    expect(call("billing.document.start", { type: "proforma" })).toBeTruthy();
+  });
+
+  test("its list, its changes, its pause and its end", () => {
+    const books = openSchedules();
+    const { list, refused, rent, repeat, run, save, till } = books;
+    const base = {
+      name: "Kira",
+      kind: "payment",
+      category: rent.id,
+      amount: 100,
+      frequency: "monthly",
+      start: TODAY,
+    };
+    expect(
+      refused("schedules.recurring:save", { ...base, end: "2026-12-01" })
+    ).toMatchObject({ fields: [{ field: "end" }] });
+    const euro = save("treasury.account", {
+      name: "Euro",
+      kind: "bank",
+      currency: "EUR",
+    });
+    expect(
+      refused("schedules.recurring:save", {
+        ...base,
+        kind: "expense",
+        place: euro.id,
+      })
+    ).toMatchObject({ fields: [{ field: "place" }] });
+    // Entered in the middle of its year: the quarters before today are not written.
+    const old = repeat({ frequency: "quarterly", start: "2026-02-10" });
+    expect(old).toMatchObject({
+      next_on: "2027-02-10",
+      frequency: "quarterly",
+    });
+    const short = repeat({
+      name: "Kurs",
+      frequency: "weekly",
+      end: "2026-12-29",
+    });
+    expect(short).toMatchObject({ end: "2026-12-29" });
+    books.later(14);
+    expect(run().written).toBe(2);
+    const states = (filters: object = {}) =>
+      list("schedules.recurring", { filters }).map(({ state }) => state);
+    expect(states()).toEqual(["active", "ended"]);
+    const paused = save("schedules.recurring", { is_active: false }, old);
+    expect(states({ state: ["paused"], kind: ["payment"] })).toEqual([
+      "paused",
+    ]);
+    books.later(60);
+    expect(run().written).toBe(0);
+    const going = save("schedules.recurring", { is_active: true }, paused);
+    expect(going).toMatchObject({ next_on: "2027-05-10" });
+    save("schedules.recurring", { name: "Depo kirası" }, going);
+    expect(list("schedules.recurring", { search: "depo" })).toHaveLength(1);
+    const [row] = list("schedules.recurring", { search: "kurs" });
+    books.call("schedules.recurring:remove", {
+      id: row?.id,
+      version: row?.version,
+    });
+    expect(
+      refused("schedules.recurring:save", { ...base, id: row?.id, version: 1 })
+    ).toMatchObject({ code: "NOT_FOUND" });
+    expect(till.id).toBeTruthy();
+  });
+});
+
+describe("a recurring invoice", () => {
+  test("whose cari is gone says so and waits", () => {
+    const books = openSchedules();
+    const ada = books.account("Ada");
+    const row = books.repeat({
+      name: "Bakım",
+      kind: "invoice",
+      account: ada.id,
+      category: null,
+      start: "2026-12-25",
+    });
+    books.call("party.account:remove", { id: ada.id, version: ada.version });
+    books.later(5);
+    expect(books.run(row.id)).toMatchObject({
+      written: 0,
+      refused: [{ message: "Cari bulunamadı." }],
+    });
+  });
+});
+
+describe("the rule of late and early payment", () => {
+  test("a late charge is suggested, drafted once, and may be asked again when given up", () => {
+    const books = openSchedules();
+    const { call, invoice, refused, rule } = books;
+    const ada = books.account("Ada");
+    const suggest = () =>
+      call<{ total: number; lines: { daysLate: number }[] }>(
+        "schedules.lateCharge.suggest",
+        { account: ada.id }
+      );
+    expect(rule({ latePct: 300, graceDays: 0 })).toMatchObject({
+      latePct: 300,
+    });
+    const sold = invoice(ada, 100_000);
+    books.entry(ada, 60_000, { description: "Elden", due_date: TODAY });
+    expect(
+      refused("schedules.lateCharge.draft", { account: ada.id })
+    ).toMatchObject({ code: "INVALID" });
+    books.later(30);
+    // 3% a month on 1.200,00 and on 600,00.
+    expect(suggest()).toMatchObject({ total: 3_600 + 1_800 });
+    const draft = call<Id>("schedules.lateCharge.draft", { account: ada.id });
+    const view = (id: string) =>
+      call<{
+        document: {
+          version: number;
+          lines: { description: string; vatRate: number }[];
+        };
+      }>("billing.document.view", { id }).document;
+    expect(view(draft.id)).toMatchObject({
+      totals: { subtotal: 5_400, payable: 6_480 },
+    });
+    expect(view(draft.id).lines[0]?.description).toMatch(
+      /^Vade farkı · .+ · 30 gün$/u
+    );
+    expect(suggest().total).toBe(0);
+    call("billing.document:remove", {
+      id: draft.id,
+      version: view(draft.id).version,
+    });
+    expect(suggest().total).toBe(5_400);
+    const again = call<Id>("schedules.lateCharge.draft", { account: ada.id });
+    call("billing.invoice.issue", {
+      id: again.id,
+      version: view(again.id).version,
+    });
+    expect(suggest().total).toBe(0);
+    call("billing.document.cancel", { id: again.id, reason: "Vazgeçildi" });
+    expect(suggest().total).toBe(5_400);
+    // A new rate counts from tomorrow: the thirty days behind keep theirs.
+    rule({ latePct: 500 });
+    expect(rule({ latePct: 600, graceDays: 0 })).toMatchObject({
+      latePct: 600,
+    });
+    expect(suggest().total).toBe(5_400);
+    expect(sold).toBeTruthy();
+    expect(
+      refused("schedules.lateCharge.suggest", { account: "yok" })
+    ).toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  test("an early payment earns its discount and gives it back with the money", () => {
+    const books = openSchedules();
+    const { call, invoice, rule, till } = books;
+    const ada = books.account("Ada");
+    rule({ earlyPct: 1_000, earlyMinDays: 5 });
+    const far = { dueDate: "2027-01-30" };
+    const [one, two] = [invoice(ada, 100_000, far), invoice(ada, 50_000, far)];
+    const near = invoice(ada, 10_000, { dueDate: "2026-12-24" });
+    expect(
+      call("schedules.discount.preview", { account: ada.id })
+    ).toMatchObject([
+      { open: 120_000, discount: 12_000, payable: 108_000 },
+      { open: 60_000, discount: 6_000, payable: 54_000 },
+    ]);
+    const open = (id: string) =>
+      call<{ openAmount: number }>("billing.document.view", { id }).openAmount;
+    const collect = (amount: number, document: string | null) =>
+      call<Id>("billing.collect", {
+        account: ada.id,
+        amount,
+        place: till.id,
+        document,
+        discount: true,
+      }).id;
+    // The document asked for comes first though the other is older.
+    const paid = collect(54_000, two);
+    expect([open(one), open(two), open(near)]).toEqual([120_000, 0, 12_000]);
+    call("treasury.movement.takeBack", { id: paid });
+    expect([open(one), open(two), open(near)]).toEqual([
+      120_000, 60_000, 12_000,
+    ]);
+    expect(books.state(ada)).toMatchObject({ balance: 192_000 });
+    // Too little for the discount: it is counted, and earns nothing.
+    collect(20_000, one);
+    expect(open(one)).toBe(100_000);
+    // Without a document: every debt it covers with its discount, the rest to the oldest.
+    collect(90_000 + 54_000 + 2_000, null);
+    expect([open(one), open(two), open(near)]).toEqual([0, 0, 10_000]);
+    expect(
+      call("billing.document.cancel", { id: near, reason: "Yanlış kesildi" })
+    ).toMatchObject({ state: "cancelled" });
+  });
+
+  test("a discounted document is cancelled with its discount", () => {
+    const books = openSchedules();
+    const { call, invoice, rule, till } = books;
+    const ada = books.account("Ada");
+    rule({ earlyPct: 1_000, earlyMinDays: 5 });
+    const sold = invoice(ada, 100_000, { dueDate: "2027-01-30" });
+    call("billing.collect", {
+      account: ada.id,
+      amount: 108_000,
+      place: till.id,
+      document: sold,
+      discount: true,
+    });
+    expect(books.state(ada)).toMatchObject({ balance: 0 });
+    call("billing.document.cancel", { id: sold, reason: "Yanlış kesildi" });
+    // Only the money taken stays: the discount went with what it was on.
+    expect(books.state(ada)).toMatchObject({ balance: -108_000 });
+  });
+});
+
+describe("the lateness letter", () => {
+  test("lists the late debts of each cari, several in one print", () => {
+    const books = openSchedules();
+    const ada = books.account("Ada");
+    const can = books.account("Can");
+    books.invoice(ada, 100_000);
+    books.entry(can, 5_000, { due_date: TODAY });
+    const letter = (id: string) =>
+      books.answer<{ ok?: boolean; code?: string }>("outputs.render", {
+        output: "lateness-letter",
+        record: id,
+      });
+    expect(letter(ada.id)).toMatchObject({ code: "WRONG_STATUS" });
+    books.later(31);
+    const text = JSON.stringify(letter(ada.id));
+    expect(text).toContain("1.200,00");
+    expect(text).toContain("Gecikme mektubu");
+    expect(JSON.stringify(letter(can.id))).toContain("Cari hareketi");
+  });
+
+  // S20 of the engine document.
+  test("an old debt, an invoice, a transfer, and one print of three pages", () => {
+    const books = openSchedules();
+    const { call, invoice, save } = books;
+    save("treasury.account", { name: "Birinci banka", kind: "bank" });
+    const bank = save("treasury.account", { name: "İkinci", kind: "bank" });
+    const ada = books.account("Ada", { opening_balance: 150_000 });
+    const sold = invoice(ada, 0, {
+      dueDate: "2027-01-21",
+      lines: [
+        {
+          description: "Mal",
+          quantity: 10_000,
+          unitCode: "C62",
+          unitPrice: 20_000_000,
+          vatRate: 0,
+          exemptionCode: "351",
+        },
+      ],
+    });
+    call("billing.collect", {
+      account: ada.id,
+      amount: 180_000,
+      method: "wire_transfer",
+      place: bank.id,
+    });
+    expect(books.state(ada)).toMatchObject({ balance: 170_000 });
+    expect(call("billing.document.view", { id: sold })).toMatchObject({
+      openAmount: 170_000,
+    });
+    const others = ["Can", "Demir"].map((name) => {
+      const account = books.account(name);
+      books.entry(account, 5_000);
+      return account;
+    });
+    books.later(31);
+    const { html, title } = call<{ html: string; title: string }>(
+      "outputs.merge",
+      {
+        items: [ada, ...others].map(({ id }) => ({
+          output: "lateness-letter",
+          record: id,
+        })),
+      }
+    );
+    expect(title).toContain("Ada ve 2 belge daha");
+    expect(html.split("GECİKEN BORÇLARINIZ")).toHaveLength(4);
+    expect(html).toContain("1.700,00");
+  });
+});
+
+// S06 of the engine document.
+test("a program closed for forty days writes each missed day once", () => {
+  const books = openSchedules();
+  const { list, repeat, run, till } = books;
+  const ada = books.account("Ada");
+  repeat({ kind: "expense", place: till.id, start: "2027-01-01" });
+  repeat({
+    name: "Bakım",
+    kind: "invoice",
+    account: ada.id,
+    category: null,
+    start: "2026-12-30",
+  });
+  books.later(50);
+  expect(run()).toEqual({ written: 4, refused: [] });
+  expect(run()).toEqual({ written: 0, refused: [] });
+  expect(list("treasury.movement").map(({ date }) => date)).toEqual([
+    "2027-02-01",
+    "2027-01-01",
+  ]);
+  expect(list("billing.document")).toHaveLength(2);
+});

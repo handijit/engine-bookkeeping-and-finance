@@ -1,0 +1,210 @@
+import { RecordListSettings } from "@handijitcom/app-kit/program-react";
+import {
+  CATEGORY_KINDS,
+  DOCUMENT_TYPES,
+  MOVEMENT_SIDES,
+  QUICK_TEXT_SCOPES,
+  WAREHOUSE_KINDS,
+} from "@handijitcom/engine-bookkeeping-and-finance";
+import type { FC } from "react";
+
+import { moneyText } from "../kit";
+
+// The small lists the choice boxes are filled from, each a tab of the page it belongs to.
+
+const labelOf = (
+  options: readonly { readonly value: string; readonly label: string }[],
+  value: unknown
+): string => options.find((option) => option.value === value)?.label ?? "–";
+
+type Row = Readonly<Record<string, unknown>> & { readonly id: string };
+
+const nameColumn = (label: string) => ({
+  key: "name",
+  label,
+  isAlwaysVisible: true,
+  render: (row: Row) => row["name"] as string,
+});
+
+const AccountGroupList: FC = () => (
+  <RecordListSettings<Row>
+    record="party.group"
+    label="Cari grupları"
+    addLabel="Cari grubu ekle"
+    emptyMessage="Henüz cari grubu yok."
+    columns={[nameColumn("Grup adı")]}
+  />
+);
+
+const TagList: FC = () => (
+  <RecordListSettings<Row>
+    record="party.tag"
+    label="Etiketler"
+    addLabel="Etiket ekle"
+    emptyMessage="Henüz etiket yok."
+    columns={[nameColumn("Etiket")]}
+  />
+);
+
+const CashCategoryList: FC = () => (
+  <RecordListSettings<Row>
+    record="cash_category"
+    label="Gelir ve gider türleri"
+    addLabel="Gelir gider türü ekle"
+    emptyMessage="Henüz gelir gider türü yok."
+    fields={["name", "kind", "parent", "accounting_code"]}
+    columns={[
+      {
+        key: "path",
+        label: "Ad",
+        isAlwaysVisible: true,
+        render: (row) => row["path"] as string,
+      },
+      {
+        key: "kind",
+        label: "Tür",
+        render: (row) => labelOf(CATEGORY_KINDS, row["kind"]),
+      },
+      {
+        key: "accounting_code",
+        label: "Muhasebe hesap kodu",
+        render: (row) => (row["accounting_code"] as string | null) ?? "–",
+      },
+    ]}
+  />
+);
+
+/** The sentences the quick movement fills itself with. */
+const QuickTextList: FC = () => (
+  <RecordListSettings<Row>
+    record="quick_text"
+    label="Hazır açıklamalar"
+    addLabel="Hazır açıklama ekle"
+    emptyMessage="Henüz hazır açıklama yok."
+    fields={[
+      "text",
+      "shortcut",
+      "scope",
+      "side",
+      "default_amount",
+      "sort_order",
+    ]}
+    columns={[
+      {
+        key: "text",
+        label: "Açıklama",
+        isAlwaysVisible: true,
+        render: (row) => row["text"] as string,
+      },
+      {
+        key: "shortcut",
+        label: "Kısayol",
+        render: (row) => (row["shortcut"] as string | null) || "–",
+      },
+      {
+        key: "scope",
+        label: "Kullanıldığı yer",
+        render: (row) => labelOf(QUICK_TEXT_SCOPES, row["scope"]),
+      },
+      {
+        key: "side",
+        label: "Yön",
+        render: (row) => labelOf(MOVEMENT_SIDES, row["side"]),
+      },
+      {
+        key: "amount",
+        label: "Tutar",
+        isMoney: true,
+        render: (row) => moneyText(row["default_amount"] as number | null),
+      },
+    ]}
+  />
+);
+
+const ProductGroupList: FC = () => (
+  <RecordListSettings<Row>
+    record="catalog.group"
+    label="Ürün grupları"
+    addLabel="Ürün grubu ekle"
+    emptyMessage="Henüz ürün grubu yok."
+    fields={["name", "parent"]}
+    columns={[
+      nameColumn("Grup adı"),
+      {
+        key: "count",
+        label: "Ürün",
+        isNumeric: true,
+        render: (row) => String(row["product_count"]),
+      },
+    ]}
+  />
+);
+
+const WarehouseList: FC = () => (
+  <RecordListSettings<Row>
+    record="catalog.warehouse"
+    label="Depolar"
+    addLabel="Depo ekle"
+    emptyMessage="Henüz depo yok."
+    fields={["code", "name", "kind"]}
+    columns={[
+      nameColumn("Depo"),
+      { key: "code", label: "Kod", render: (row) => row["code"] as string },
+      {
+        key: "kind",
+        label: "Tür",
+        render: (row) => labelOf(WAREHOUSE_KINDS, row["kind"]),
+      },
+      {
+        key: "value",
+        label: "Stok değeri",
+        isMoney: true,
+        render: (row) => moneyText(row["value"] as number),
+      },
+    ]}
+  />
+);
+
+/** Ayarlar > Belge serileri: the letters a document's number starts with. */
+const SeriesList: FC = () => (
+  <RecordListSettings<Row>
+    record="series"
+    label="Belge serileri"
+    addLabel="Belge serisi ekle"
+    emptyMessage="Henüz belge serisi yok."
+    columns={[
+      {
+        key: "prefix",
+        label: "Seri",
+        isAlwaysVisible: true,
+        render: (row) => row["prefix"] as string,
+      },
+      nameColumn("Ad"),
+      {
+        key: "document_type",
+        label: "Belge türü",
+        render: (row) => labelOf(DOCUMENT_TYPES, row["document_type"]),
+      },
+      {
+        key: "is_default",
+        label: "Kullanımı",
+        render: (row) =>
+          row["is_active"] !== true
+            ? "Kullanımda değil"
+            : row["is_default"] === true
+              ? "Kendiliğinden seçilir"
+              : "–",
+      },
+    ]}
+  />
+);
+
+export {
+  AccountGroupList,
+  TagList,
+  CashCategoryList,
+  QuickTextList,
+  ProductGroupList,
+  WarehouseList,
+  SeriesList,
+};

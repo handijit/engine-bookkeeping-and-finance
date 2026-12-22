@@ -10,7 +10,7 @@ import {
 import { DataTable, formatDate, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import { useState } from "react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 
 import {
   countText,
@@ -24,6 +24,7 @@ import {
 import type { Page } from "../kit";
 import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
+import { CashCategoryList, QuickTextList } from "../parts/lists";
 import { EntryDialog, MoveDialog } from "../parts/MoneyDialogs";
 import type { MoneyAccount } from "../parts/MoneyDialogs";
 import type { Route, TreasuryTab } from "../routes";
@@ -141,6 +142,20 @@ const MOVEMENT_COLUMNS: DataTableColumn<MovementRow>[] = [
   },
 ];
 
+/** The small lists of the page, after its records (TASARIM section 2). */
+const PANELS: readonly {
+  readonly id: TreasuryTab;
+  readonly label: string;
+  readonly content: ReactNode;
+}[] = [
+  {
+    id: "categories",
+    label: "Gelir ve gider türleri",
+    content: <CashCategoryList />,
+  },
+  { id: "quick-texts", label: "Hazır açıklamalar", content: <QuickTextList /> },
+];
+
 type Dialog = "account" | "expense" | "income" | "transfer" | "filter";
 
 /** Kasa ve banka (ListPage): what stands where, and what came in and went out for what. */
@@ -154,6 +169,7 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
   const [filters, setFilters] = useState<Filters>({});
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [revision, reload] = useRevision();
+  const panel = PANELS.find(({ id }) => id === tab);
   const isAccounts = tab === "accounts";
   const counts = useLoad(async () => {
     const [accounts, movements] = await Promise.all([
@@ -172,7 +188,7 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
     revision
   );
   const movements = useList<MovementRow>(
-    isAccounts ? null : "treasury.movement:list",
+    tab === "movements" ? "treasury.movement:list" : null,
     { ...text, filters },
     revision
   );
@@ -237,6 +253,7 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
               label: "Gelir ve gider",
               count: counts.data?.movements ?? 0,
             },
+            ...PANELS.map(({ id, label }) => ({ id, label })),
           ],
           activeId: tab,
           onChange: (id) => {
@@ -245,6 +262,7 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
             navigation.replace({ view: "treasury", tab: id as TreasuryTab });
           },
         }}
+        {...(panel === undefined ? {} : { panel: panel.content })}
         search={{
           value: search,
           onChange: setSearch,

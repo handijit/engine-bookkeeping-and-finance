@@ -6,11 +6,16 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { ITEM_LABEL_SIZES } from "@handijitcom/domain-stock";
 import {
+  CHEQUE_PARTS,
+  CHEQUE_SIZE_MM,
   FORM_PARTS,
   FORM_SHIFT_LIMIT_MM,
   SETTING,
 } from "@handijitcom/engine-bookkeeping-and-finance";
-import type { FormPart } from "@handijitcom/engine-bookkeeping-and-finance";
+import type {
+  ChequePart,
+  FormPart,
+} from "@handijitcom/engine-bookkeeping-and-finance";
 import { z } from "zod";
 
 import { IN, refuse } from "../kit";
@@ -31,6 +36,11 @@ const mm = z
   .min(-FORM_SHIFT_LIMIT_MM, FAR_MESSAGE)
   .max(FORM_SHIFT_LIMIT_MM, FAR_MESSAGE);
 const shift = z.object({ xMm: mm, yMm: mm });
+const SIZE_MESSAGE = `${String(CHEQUE_SIZE_MM.min)} ile ${String(CHEQUE_SIZE_MM.max)} mm arasında bir ölçü yazın.`;
+const side = z
+  .number()
+  .min(CHEQUE_SIZE_MM.min, SIZE_MESSAGE)
+  .max(CHEQUE_SIZE_MM.max, SIZE_MESSAGE);
 
 const RULES: Readonly<Record<string, z.ZodType>> = {
   [SETTING.agingLimits]: z
@@ -48,6 +58,15 @@ const RULES: Readonly<Record<string, z.ZodType>> = {
     page: shift,
     parts: z.partialRecord(
       z.enum(FORM_PARTS.map(({ id }) => id) as [FormPart, ...FormPart[]]),
+      shift
+    ),
+  }),
+  [SETTING.chequeForm]: z.object({
+    widthMm: side,
+    heightMm: side,
+    page: shift,
+    parts: z.partialRecord(
+      z.enum(CHEQUE_PARTS.map(({ id }) => id) as [ChequePart, ...ChequePart[]]),
       shift
     ),
   }),

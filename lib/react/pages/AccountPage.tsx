@@ -18,6 +18,7 @@ import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
 import { agingBucketLabels, dueRuleLabel } from "@handijitcom/domain-party";
 import {
   ACCOUNT_KINDS,
+  CHEQUE_TARGET,
   OUTPUT,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
@@ -50,8 +51,12 @@ import {
 import type { Page } from "../kit";
 import { EditAccountDialog } from "../parts/AccountDialog";
 import type { AccountRow } from "../parts/AccountField";
+import { ChequeEntryDialog } from "../parts/ChequeDialogs";
+import { chequeColumns } from "../parts/cheques";
+import type { ChequeRow } from "../parts/cheques";
 import { documentColumns, TYPE_ACTIONS } from "../parts/documents";
 import type { DocumentRow } from "../parts/documents";
+import { LateChargeDialog } from "../parts/LateChargeDialog";
 import { LetterCard, LetterDialog } from "../parts/LetterCard";
 import { MergeDialog } from "../parts/MergeDialog";
 import { MovementDialog } from "../parts/MovementDialog";
@@ -126,7 +131,10 @@ type Dialog =
   | "card"
   | "invoice"
   | "terms"
-  | "opening";
+  | "opening"
+  | "late-charge"
+  | "cheque-in"
+  | "cheque-out";
 
 /** The line written by hand: the one a cari's own page takes back. */
 const ENTRY = "bookkeeping.entry";
@@ -160,7 +168,7 @@ type AgingCardProps = {
   readonly currency: string;
 };
 
-/** What is owed, split by how late it is (Ayarlar > Cari: the columns' days). */
+/** What is owed, split by how late it is (Cariler > Kurallar: the columns' days). */
 const AgingCard: FC<AgingCardProps> = ({ title, aged, limits, currency }) => (
   <TableCard title={title}>
     <DataTable<{ label: string; amount: number }>
@@ -421,6 +429,45 @@ const DocumentsCard: FC<{
   );
 };
 
+/** Çek ve senet: what was taken from the cari and given to it. */
+const ChequesCard: FC<{
+  readonly account: string;
+  readonly revision: number;
+}> = ({ account, revision }) => {
+  const { term } = useBooks();
+  const navigation = useNavigation<Route>();
+  const list = useList<ChequeRow>(
+    "cheques.cheque:list",
+    { filters: { account: [account] } },
+    revision
+  );
+  const rows = list.data?.rows ?? [];
+  const title = term("cheque.plural");
+  return (
+    <TableCard title={title}>
+      {rows.length === 0 && !list.isLoading ? (
+        <EmptyState
+          title="Henüz çek ya da senet yok."
+          description="Bu cariden aldığınız ve ona verdiğiniz evraklar burada listelenir."
+        />
+      ) : (
+        <DataTable<ChequeRow>
+          label={title}
+          rows={rows}
+          isLoading={list.isLoading && list.data === null}
+          error={list.error}
+          getRowKey={(row) => row.id}
+          onRowActivate={({ id }) =>
+            navigation.navigate({ view: "cheque", id })
+          }
+          columns={chequeColumns(true)}
+        />
+      )}
+      <MoreRows list={list} />
+    </TableCard>
+  );
+};
+
 const DOCUMENT_KINDS = [
   { value: "sozlesme", label: "Sözleşme" },
   { value: "mutabakat", label: "Mutabakat" },
@@ -511,6 +558,8 @@ const AccountPage: FC<AccountPageProps> = ({
     if (source === OPENING) setDialog("opening");
     if (source === DOCUMENT)
       navigation.navigate({ view: "document", id: documentId });
+    if (source === CHEQUE_TARGET)
+      navigation.navigate({ view: "cheque", id: documentId });
     if (source === CASH_MOVEMENT)
       navigation.navigate({ view: "cash-movement", id: documentId });
   };
@@ -596,12 +645,44 @@ const AccountPage: FC<AccountPageProps> = ({
                 },
               ]
             : []),
+          ...(has("cheques")
+            ? [
+                {
+                  id: "cheque-in",
+                  label: "Çek ya da senet al",
+                  onSelect: () => setDialog("cheque-in"),
+                  isWrite: true,
+                },
+                {
+                  id: "cheque-out",
+                  label: "Çek ya da senet ver",
+                  onSelect: () => setDialog("cheque-out"),
+                  isWrite: true,
+                },
+              ]
+            : []),
           {
             id: "letter",
             label: "Mutabakat mektubu",
             onSelect: () => setDialog("letter"),
             isWrite: true,
           },
+          ...(has("schedules")
+            ? [
+                {
+                  id: "lateness",
+                  label: "Gecikme mektubu yazdır",
+                  onSelect: () =>
+                    void print({ output: OUTPUT.lateness, record: id }),
+                },
+                {
+                  id: "late-charge",
+                  label: "Vade farkı faturası",
+                  onSelect: () => setDialog("late-charge"),
+                  isWrite: true,
+                },
+              ]
+            : []),
           {
             id: "card",
             label: `${term("account")} bilgilerini yazdır`,
@@ -781,6 +862,16 @@ const AccountPage: FC<AccountPageProps> = ({
                 },
               ]
             : []),
+          ...(has("cheques")
+            ? [
+                {
+                  id: "cheques",
+                  label: term("cheque.plural"),
+                  frame: "cards" as const,
+                  content: <ChequesCard account={id} revision={revision} />,
+                },
+              ]
+            : []),
           {
             id: "notes",
             label: "Notlar ve söz",
@@ -838,6 +929,14 @@ const AccountPage: FC<AccountPageProps> = ({
           onSaved={reload}
         />
       ) : null}
+      {dialog === "cheque-in" || dialog === "cheque-out" ? (
+        <ChequeEntryDialog
+          direction={dialog === "cheque-in" ? "received" : "issued"}
+          account={account}
+          onClose={close}
+          onSaved={reload}
+        />
+      ) : null}
       {dialog === "letter" ? (
         <LetterDialog
           account={account}
@@ -847,6 +946,9 @@ const AccountPage: FC<AccountPageProps> = ({
             navigation.replace({ view: "account", id, tab: "letters" });
           }}
         />
+      ) : null}
+      {dialog === "late-charge" ? (
+        <LateChargeDialog account={account} onClose={close} />
       ) : null}
       {dialog === "merge" ? (
         <MergeDialog keep={account} onClose={close} onMerged={saved} />

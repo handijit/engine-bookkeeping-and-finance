@@ -14,7 +14,7 @@ type BookkeepingProgramOptions = ReturnType<typeof engineProgramOptions> &
 
 /**
  * The engine's part of app-kit's `startProgram`: the page's channels, those the licence guard
- * refuses in read-only mode, the nightly look at the payment promises, the files kept beside a
+ * refuses in read-only mode, the nightly work, the files kept beside a
  * cari and the outputs' names.
  */
 const bookkeepingProgramOptions = (
@@ -29,6 +29,18 @@ const bookkeepingProgramOptions = (
         label: "Ödeme sözlerinin denetimi",
         schedule: { kind: "daily", at: "00:10" },
         module: "party",
+      },
+      {
+        channel: "billing.unbilled.scan",
+        label: "Faturası kesilmemiş irsaliyelerin denetimi",
+        schedule: { kind: "daily", at: "00:15" },
+        module: "billing",
+      },
+      {
+        channel: "schedules.recurring.run",
+        label: "Tekrarlayan kayıtların yazılması",
+        schedule: { kind: "daily", at: "00:20" },
+        module: "schedules",
       },
     ],
     modules: program.modules,

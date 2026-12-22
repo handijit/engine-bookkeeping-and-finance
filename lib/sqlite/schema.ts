@@ -42,7 +42,6 @@ const period: Column = {
   sql: "TEXT NOT NULL CHECK (length($) = 7)",
   spec: { type: "text" },
 };
-const anyId: Column = { sql: "TEXT NOT NULL", spec: { type: "id" } };
 const whole = (initial?: number): Column => ({
   sql: `INTEGER NOT NULL${initial === undefined ? "" : ` DEFAULT ${initial}`} CHECK ($ >= 0)`,
   spec: { type: "integer" },
@@ -82,10 +81,8 @@ const optionalChoice = (values: readonly string[]): Column =>
   optionalText(inList(values));
 
 type Table = {
-  readonly class: "main" | "ledger" | "derived";
+  readonly class: "main" | "ledger";
   readonly columns: Readonly<Record<string, Column>>;
-  /** The primary key of a table without the common columns (`derived`). */
-  readonly key?: readonly string[];
   readonly search?: readonly string[];
   /** Unique among live rows; `where` narrows it further. */
   readonly unique?: readonly {
@@ -148,49 +145,6 @@ const TABLES = {
       "response <> 'disagreed' OR response_amount IS NOT NULL",
     ],
   },
-  // schedules
-  due_item: {
-    class: "derived",
-    key: ["source_type", "source_id"],
-    columns: {
-      source_type: required(),
-      source_id: anyId,
-      direction: choice(["receivable", "payable"]),
-      kind: choice([
-        "invoice",
-        "movement",
-        "cheque",
-        "note",
-        "installment",
-        "credit",
-        "lease",
-        "card",
-        "tax",
-        "rent",
-        "planned",
-        "other",
-      ]),
-      account_id: optionalRef("party_account"),
-      contact_id: optionalRef("party_contact"),
-      reference: text,
-      description: text,
-      due_date: day,
-      effective_date: day,
-      amount: money,
-      currency,
-      amount_base: money,
-      open_amount: money,
-      open_base: money,
-      status: choice(["waiting", "partial", "closed", "overdue", "postponed"]),
-    },
-    index: [
-      ["effective_date"],
-      ["status", "effective_date"],
-      ["account_id"],
-      ["contact_id"],
-    ],
-    checks: ["open_amount <= amount", "open_base <= amount_base"],
-  },
   // accounting-export
   account_map: {
     class: "main",
@@ -229,14 +183,11 @@ const TABLES = {
 const sqlOf = (short: string, table: Table): string => {
   const name = `${ENGINE.prefix}${short}`;
   const lines = [
-    ...(table.key === undefined ? [COMMON_COLUMNS_SQL] : []),
+    COMMON_COLUMNS_SQL,
     ...Object.entries(table.columns).map(
       ([column, { sql }]) => `${column} ${sql.replaceAll("$", column)}`
     ),
     ...(table.search === undefined ? [] : [SEARCH_COLUMN_SQL]),
-    ...(table.key === undefined
-      ? []
-      : [`PRIMARY KEY (${table.key.join(", ")})`]),
     ...(table.checks ?? []).map((check) => `CHECK (${check})`),
   ];
   return [
@@ -262,7 +213,6 @@ const declared = (short: string, table: Table): TableDefinition =>
     columns: Object.fromEntries(
       Object.entries(table.columns).map(([column, { spec }]) => [column, spec])
     ),
-    ...(table.key === undefined ? {} : { key: table.key }),
     ...(table.search === undefined ? {} : { search: table.search }),
   });
 

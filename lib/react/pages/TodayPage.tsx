@@ -16,7 +16,14 @@ import { TYPE_ACTIONS } from "../parts/documents";
 import { MovementDialog } from "../parts/MovementDialog";
 import type { Route } from "../routes";
 
+type Side = {
+  readonly overdue: number;
+  readonly today: number;
+  readonly week: number;
+};
 type Today = {
+  /** What falls due on each side, in lira. */
+  readonly dues: { readonly receivable: Side; readonly payable: Side } | null;
   readonly today: string;
   readonly receivables: {
     readonly overdue: { readonly count: number };
@@ -89,6 +96,26 @@ const TodayPage: FC = () => {
                   tone: "danger" as const,
                   hint: "Borçluları aç",
                   onOpen: go({ view: "accounts", tab: "debtors" }),
+                },
+              ]),
+          ...(data.dues === null
+            ? []
+            : [
+                {
+                  id: "collect-today",
+                  label: "Bugün tahsil edilecek",
+                  count: moneyText(data.dues.receivable.today),
+                  tone: "info" as const,
+                  hint: "Vadeleri aç",
+                  onOpen: go({ view: "dues", tab: "all", day: data.today }),
+                },
+                {
+                  id: "pay-today",
+                  label: "Bugün ödenecek",
+                  count: moneyText(data.dues.payable.today),
+                  tone: "warning" as const,
+                  hint: "Vadeleri aç",
+                  onOpen: go({ view: "dues", tab: "all", day: data.today }),
                 },
               ]),
           {

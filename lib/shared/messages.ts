@@ -1,5 +1,6 @@
 import type { JsonValue } from "@handijitcom/data";
 
+import { FIRST_CHEQUE_FORM } from "./cheque-form";
 import { FIRST_FORM } from "./form";
 
 /** A ready text of Ayarlar › Mesaj metinleri, in app-kit's `MessageTextDefinition` shape. */
@@ -24,6 +25,8 @@ const SETTING = Object.freeze({
   labelSize: "catalog.labelSize",
   /** The pre-printed invoice form (`InvoiceForm`). */
   invoiceForm: "billing.invoiceForm",
+  /** The bank's cheque leaf (`ChequeForm`). */
+  chequeForm: "cheques.chequeForm",
 } as const);
 
 /** Every setting's value until the user changes it. */
@@ -31,6 +34,7 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   [SETTING.agingLimits]: [30, 60, 90],
   [SETTING.labelSize]: "40x30",
   [SETTING.invoiceForm]: FIRST_FORM,
+  [SETTING.chequeForm]: FIRST_CHEQUE_FORM,
 });
 
 export type { MessageText };

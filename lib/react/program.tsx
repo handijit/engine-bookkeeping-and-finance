@@ -19,7 +19,13 @@ import {
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import { useMemo, useState } from "react";
 import type { FC, ReactNode } from "react";
-import { BoxSeam, People, Receipt, Wallet2 } from "react-bootstrap-icons";
+import {
+  BoxSeam,
+  CreditCard2Front,
+  People,
+  Receipt,
+  Wallet2,
+} from "react-bootstrap-icons";
 
 import { HELP } from "./help";
 import { AttachmentsContext } from "./kit";
@@ -28,12 +34,18 @@ import { AccountPage } from "./pages/AccountPage";
 import type { CardSections } from "./pages/AccountPage";
 import { AccountsPage } from "./pages/AccountsPage";
 import { CashMovementPage } from "./pages/CashMovementPage";
+import { ChequeBordroPage } from "./pages/ChequeBordroPage";
+import { ChequePage } from "./pages/ChequePage";
+import { ChequesPage } from "./pages/ChequesPage";
 import { CountPage } from "./pages/CountPage";
 import { DayEndPage, DayEndsPage } from "./pages/DayEndPage";
 import { DocumentEditPage } from "./pages/DocumentEditPage";
 import { DocumentPage } from "./pages/DocumentPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
+import { DueCalendarPage } from "./pages/DueCalendarPage";
+import { DuesPage } from "./pages/DuesPage";
 import { MoneyAccountPage } from "./pages/MoneyAccountPage";
+import { PeriodPage } from "./pages/PeriodPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
@@ -69,7 +81,9 @@ const routeOf = ({ id: found, kind }: SearchHit): Route | null => {
         ? { view: "money-account", id }
         : kind === "document"
           ? { view: "document", id }
-          : null;
+          : kind === "cheque"
+            ? { view: "cheque", id }
+            : null;
 };
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
@@ -122,6 +136,22 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       case "document-edit":
         // Not keyed: a new draft's first save gives the route its id, on the same screen.
         return <DocumentEditPage route={route} />;
+      case "dues":
+        return (
+          <DuesPage
+            key={`${String(imports)}-${route.day ?? ""}`}
+            {...tabOf(route)}
+            {...(route.day === undefined ? {} : { day: route.day })}
+          />
+        );
+      case "due-calendar":
+        return <DueCalendarPage />;
+      case "cheques":
+        return <ChequesPage key={imports} {...tabOf(route)} />;
+      case "cheque":
+        return <ChequePage key={route.id} id={route.id} {...tabOf(route)} />;
+      case "cheque-bordro":
+        return <ChequeBordroPage />;
       case "products":
         return <ProductsPage key={imports} {...tabOf(route)} />;
       case "product":
@@ -146,6 +176,8 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
         return <ReportsScreen />;
       case "report":
         return <ReportDetailScreen key={route.id} id={route.id} />;
+      case "period":
+        return <PeriodPage />;
       case "import":
         return <ImportPage onDone={() => setImports((count) => count + 1)} />;
       case "settings":
@@ -174,12 +206,14 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
             product: <BoxSeam />,
             money_account: <Wallet2 />,
             document: <Receipt />,
+            cheque: <CreditCard2Front />,
           }}
           kindLabels={{
             account: program.term("account"),
             product: program.term("product"),
             money_account: program.term("moneyAccount"),
             document: program.term("document"),
+            cheque: program.term("cheque"),
           }}
           placeholder={`${[
             program.term("account"),

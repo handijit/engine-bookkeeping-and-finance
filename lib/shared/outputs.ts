@@ -2,24 +2,32 @@
 const OUTPUT = Object.freeze({
   statement: "account-statement",
   letter: "reconciliation-letter",
+  lateness: "lateness-letter",
   accountCard: "account-card",
   cashClose: "cash-close",
   invoice: "invoice",
   despatch: "despatch",
   offer: "proforma",
   receipt: "receipt",
+  cheque: "cheque-print",
+  note: "promissory-note",
+  bordro: "bordro",
 } as const);
 
 /** Each output's name, on screen and as a file. */
 const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   [OUTPUT.statement]: "Hesap dökümü",
   [OUTPUT.letter]: "Mutabakat mektubu",
+  [OUTPUT.lateness]: "Gecikme mektubu",
   [OUTPUT.accountCard]: "Cari bilgileri",
   [OUTPUT.cashClose]: "Gün sonu tutanağı",
   [OUTPUT.invoice]: "Fatura",
   [OUTPUT.despatch]: "İrsaliye",
   [OUTPUT.offer]: "Proforma fatura",
   [OUTPUT.receipt]: "Makbuz",
+  [OUTPUT.cheque]: "Çek yaprağı",
+  [OUTPUT.note]: "Senet",
+  [OUTPUT.bordro]: "Çek ve senet bordrosu",
 });
 
 /** The invoice's layout that prints only its values, on the company's own form. */

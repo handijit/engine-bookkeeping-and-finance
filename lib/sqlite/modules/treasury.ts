@@ -47,6 +47,22 @@ const LISTED_KINDS = ["income", "expense", "bank_charge", "adjustment"];
 const isCredit = (kind: string): boolean =>
   CREDIT_ACCOUNT_KINDS.includes(kind as AccountKind);
 
+/** Income or an expense as it is written: into which account, for what. */
+type CashEntry = {
+  readonly account: string;
+  readonly kind: string;
+  readonly category: string;
+  readonly amount: number;
+  readonly date: string;
+  readonly vatRate: number | null;
+  readonly rate: number | null;
+  readonly partyName: string | null;
+  readonly documentRef: string | null;
+  readonly description: string | null;
+  /** What it was written for (a planned payment); none by hand. */
+  readonly source?: { readonly type: string; readonly id: string };
+};
+
 /** What the other modules call inside their own transaction. */
 type TreasuryFaces = {
   /**
@@ -54,13 +70,26 @@ type TreasuryFaces = {
    * closed: money that moved while it was closed would show as a difference at its next count.
    */
   readonly openAccount: (id: string) => Account;
+  /** Writes income or an expense. */
+  readonly entryWithin: (entry: CashEntry) => Movement;
+  /** Takes a movement back with the discount it earned; the lines it wrote. */
+  readonly takeBackWithin: (
+    id: string,
+    options?: {
+      readonly reason?: string | null;
+      /** The money goes back from another till or bank. */
+      readonly account?: string | null;
+    }
+  ) => readonly Movement[];
 };
 
 const createTreasuryFaces = ({
+  billingSchedule,
   clock,
+  settle,
   treasury,
-}: BookkeepingWorld): TreasuryFaces => ({
-  openAccount: (id) => {
+}: BookkeepingWorld): TreasuryFaces => {
+  const openAccount = (id: string): Account => {
     const account =
       treasury
         .listAccounts({ includeInactive: true })
@@ -73,16 +102,70 @@ const createTreasuryFaces = ({
     if (account.kind === "cash" && treasury.currentSession(account.id) === null)
       treasury.openSession({ accountId: account.id, date: clock.today() });
     return account;
-  },
-});
+  };
+  const entryWithin = (entry: CashEntry): Movement => {
+    const account = openAccount(entry.account);
+    if (account.currency !== "TRY" && entry.rate === null)
+      refuse(
+        "INVALID",
+        `${account.currency} hesabında kur gerekir: 1 ${account.currency} kaç lira?`,
+        { field: "rate" }
+      );
+    const wanted = entry.kind === "income" ? "income" : "expense";
+    if (
+      !treasury
+        .listCategories({ kind: wanted })
+        .some(({ id }) => id === entry.category)
+    )
+      refuse(
+        "INVALID",
+        wanted === "income" ? "Bir gelir türü seçin." : "Bir gider türü seçin.",
+        { field: "category" }
+      );
+    return treasury.recordMovement({
+      accountId: account.id,
+      kind: entry.kind,
+      amount: entry.amount as Kurus,
+      date: entry.date,
+      categoryId: entry.category as CategoryId,
+      vatRate: entry.vatRate as Pct2 | null,
+      partyName: entry.partyName,
+      documentRef: entry.documentRef,
+      description: entry.description,
+      sourceType: entry.source?.type ?? null,
+      sourceId: entry.source?.id ?? null,
+      ...(account.currency === "TRY"
+        ? {}
+        : { rate: entry.rate as Rate6, rateDate: entry.date }),
+    });
+  };
+  const takeBackWithin: TreasuryFaces["takeBackWithin"] = (
+    id,
+    { account = null, reason = null } = {}
+  ) => {
+    const { partyAccountId, partyMovementId } = treasury.getMovement(
+      id as MovementId
+    );
+    // The discount it earned goes with it.
+    if (partyMovementId !== null)
+      billingSchedule.reverseCharges({ paymentId: partyMovementId });
+    const written = treasury.takeBack(id as MovementId, {
+      reason,
+      accountId: account as TreasuryAccountId | null,
+    });
+    // What it had closed is owed again; the cari's other money may close it.
+    if (partyAccountId !== null) settle(partyAccountId);
+    return written;
+  };
+  return { openAccount, entryWithin, takeBackWithin };
+};
 
 /** `treasury`: the tills, banks and cards, income and expense, transfers and the day end. */
 const treasuryModule = (
   world: BookkeepingWorld,
-  { openAccount }: TreasuryFaces
+  { entryWithin, openAccount, takeBackWithin }: TreasuryFaces
 ): OperationTable => {
-  const { clock, operations, outputs, record, registry, settle, treasury } =
-    world;
+  const { clock, operations, outputs, record, registry, treasury } = world;
 
   // --- Kasa ve banka ----------------------------------------------------------------------
   const base = accountRecord(treasury, {
@@ -276,52 +359,6 @@ const treasuryModule = (
   });
   const one = (id: string): MovementListRow | undefined =>
     treasury.movements({ ids: [id as MovementId] }).rows[0];
-  type Entry = {
-    readonly account: string;
-    readonly kind: string;
-    readonly category: string;
-    readonly amount: number;
-    readonly date: string;
-    readonly vatRate: number | null;
-    readonly rate: number | null;
-    readonly partyName: string | null;
-    readonly documentRef: string | null;
-    readonly description: string | null;
-  };
-  const write = (entry: Entry): Movement => {
-    const account = openAccount(entry.account);
-    if (account.currency !== "TRY" && entry.rate === null)
-      refuse(
-        "INVALID",
-        `${account.currency} hesabında kur gerekir: 1 ${account.currency} kaç lira?`,
-        { field: "rate" }
-      );
-    const wanted = entry.kind === "income" ? "income" : "expense";
-    if (
-      !treasury
-        .listCategories({ kind: wanted })
-        .some(({ id }) => id === entry.category)
-    )
-      refuse(
-        "INVALID",
-        wanted === "income" ? "Bir gelir türü seçin." : "Bir gider türü seçin.",
-        { field: "category" }
-      );
-    return treasury.recordMovement({
-      accountId: account.id,
-      kind: entry.kind,
-      amount: entry.amount as Kurus,
-      date: entry.date,
-      categoryId: entry.category as CategoryId,
-      vatRate: entry.vatRate as Pct2 | null,
-      partyName: entry.partyName,
-      documentRef: entry.documentRef,
-      description: entry.description,
-      ...(account.currency === "TRY"
-        ? {}
-        : { rate: entry.rate as Rate6, rateDate: entry.date }),
-    });
-  };
   const cashMovements: RecordService = {
     list: ({ filters, limit, offset, search }) => {
       const { from = null, to = null } = (filters.date ?? {}) as {
@@ -359,7 +396,7 @@ const treasuryModule = (
       const value = fieldOf(values, previous);
       const text = (name: string): string | null =>
         textOf(value(name)).trim() || null;
-      return write({
+      return entryWithin({
         account: value("account") as string,
         kind: value("kind") as string,
         category: value("category") as string,
@@ -451,7 +488,13 @@ const treasuryModule = (
           vat_rate: vatRate,
           ...entry
         }) => ({
-          id: write({ ...entry, date, documentRef, partyName, vatRate }).id,
+          id: entryWithin({
+            ...entry,
+            date,
+            documentRef,
+            partyName,
+            vatRate,
+          }).id,
         }),
       }),
       "treasury.transfer": operation({
@@ -535,16 +578,10 @@ const treasuryModule = (
           account: IN.id.nullable().default(null),
         }),
         write: true,
-        run: ({ account, id, reason }) => {
-          const { partyAccountId } = treasury.getMovement(id as MovementId);
-          const written = treasury.takeBack(id as MovementId, {
-            reason,
-            accountId: account as TreasuryAccountId | null,
-          });
-          // What it had closed is owed again; the cari's other money may close it.
-          if (partyAccountId !== null) settle(partyAccountId);
-          return written.map((movement) => ({ id: movement.id }));
-        },
+        run: ({ account, id, reason }) =>
+          takeBackWithin(id, { account, reason }).map((movement) => ({
+            id: movement.id,
+          })),
       }),
       "treasury.session.read": operation({
         input: IN.noInput,
@@ -646,5 +683,5 @@ const treasuryModule = (
   };
 };
 
-export type { TreasuryFaces };
+export type { CashEntry, TreasuryFaces };
 export { createTreasuryFaces, treasuryModule };

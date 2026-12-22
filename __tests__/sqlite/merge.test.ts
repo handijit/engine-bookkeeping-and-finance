@@ -13,7 +13,6 @@ const SOURCES = [
   "billingschedule_due_override.source_id",
   "billingschedule_plan.source_id",
   "billingschedule_schedule.source_id",
-  "bookkeeping_due_item.source_id",
   "commercialdocument_document.origin_id",
   "commercialdocument_line.origin_id",
   "stock_reservation.source_id",

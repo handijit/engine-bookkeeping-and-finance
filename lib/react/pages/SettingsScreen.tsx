@@ -14,36 +14,23 @@ import type { FC } from "react";
 
 import { useBooks } from "../kit";
 import type { Route, SettingsSection } from "../routes";
-import {
-  AccountGroupSettings,
-  CashCategorySettings,
-  PeriodSettings,
-  ProductGroupSettings,
-  QuickTextSettings,
-  SeriesSettings,
-  TagSettings,
-  useAgingSettings,
-  useInvoiceFormSettings,
-  useLabelSettings,
-  WarehouseSettings,
-} from "./settings-sections";
+import { useDeviceSettings } from "../parts/devices";
+import { SeriesList } from "../parts/lists";
 
 type SettingsScreenProps = {
   readonly bridge: ProgramBridge;
   readonly section?: SettingsSection;
 };
 
-/** Ayarlar (TASARIM section 3): app-kit's sections, the engine's own above İçe aktarma. */
+/** Ayarlar (TASARIM section 3): the closed list of what is the program's own. */
 const SettingsScreen: FC<SettingsScreenProps> = ({
   bridge,
   section = "company",
 }) => {
-  const { has, term } = useBooks();
+  const { has } = useBooks();
   const navigation = useNavigation<Route>();
   const company = useCompanySettings();
-  const aging = useAgingSettings();
-  const label = useLabelSettings();
-  const invoiceForm = useInvoiceFormSettings();
+  const devices = useDeviceSettings();
   const sections: SettingsPageSection<SettingsSection>[] = [
     {
       id: "company",
@@ -51,71 +38,20 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
       description: "Yazdırdığınız belgelerin başında görünür.",
       ...company,
     },
-    {
-      id: "accounts",
-      label: "Yaşlandırma",
-      description: "Geciken borçlar bu gün sayılarına göre sütunlara ayrılır.",
-      ...aging,
-    },
-    {
-      id: "quick-texts",
-      label: "Hazır açıklamalar",
-      description: "Hızlı harekette tek dokunuşla ya da kısayoluyla gelir.",
-      content: <QuickTextSettings />,
-    },
-    {
-      id: "groups",
-      label: "Cari grupları",
-      content: <AccountGroupSettings />,
-    },
-    { id: "tags", label: "Etiketler", content: <TagSettings /> },
-    ...(has("treasury")
-      ? ([
-          {
-            id: "cash-categories",
-            label: "Gelir ve gider türleri",
-            description:
-              "Giderlerin ve gelirlerin raporlarda toplandığı başlıklar.",
-            content: <CashCategorySettings />,
-          },
-        ] satisfies SettingsPageSection<SettingsSection>[])
-      : []),
     ...(has("billing")
       ? ([
           {
-            id: "documents",
+            id: "series",
             label: "Belge serileri",
             description:
               "Numara, serinin üç harfi, yıl ve sıradan oluşur; belge kesildiğinde verilir.",
-            content: <SeriesSettings />,
-          },
-          {
-            id: "invoice-form",
-            label: "Matbu fatura formu",
-            description:
-              "Bastırdığınız forma yazdırırken değerler kayıyorsa milimetre yazın; eksi değer sola ve yukarı kaydırır.",
-            ...invoiceForm,
+            content: <SeriesList />,
           },
         ] satisfies SettingsPageSection<SettingsSection>[])
       : []),
-    ...(has("catalog")
-      ? ([
-          {
-            id: "product-groups",
-            label: "Ürün grupları",
-            content: <ProductGroupSettings />,
-          },
-          {
-            id: "warehouses",
-            label: term("warehouse.plural"),
-            content: <WarehouseSettings />,
-          },
-          { id: "labels", label: "Barkod etiketi", ...label },
-        ] satisfies SettingsPageSection<SettingsSection>[])
-      : []),
-    { id: "period", label: "Dönem kilidi", content: <PeriodSettings /> },
+    { id: "devices", label: "Cihazlar", ...devices },
     {
-      id: "import",
+      id: "transfer",
       label: "İçe ve dışa aktarma",
       content: (
         <>

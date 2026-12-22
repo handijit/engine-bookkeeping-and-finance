@@ -7,7 +7,7 @@ import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
 import { DataTable, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import { useState } from "react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 
 import {
   countText,
@@ -20,6 +20,7 @@ import {
 import type { Page } from "../kit";
 import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
+import { ProductGroupList, WarehouseList } from "../parts/lists";
 import type { ProductsTab, Route } from "../routes";
 
 type ProductRow = {
@@ -47,6 +48,16 @@ const TABS: readonly {
   { id: "services", label: "Hizmetler", filters: { kind: ["service"] } },
   { id: "critical", label: "Kritik stok", filters: { critical: true } },
   { id: "all", label: "Tümü", filters: {} },
+];
+
+/** The small lists of the page, after the states (TASARIM section 2). */
+const PANELS: readonly {
+  readonly id: ProductsTab;
+  readonly label: string;
+  readonly content: ReactNode;
+}[] = [
+  { id: "groups", label: "Gruplar", content: <ProductGroupList /> },
+  { id: "warehouses", label: "Depolar", content: <WarehouseList /> },
 ];
 
 const FILTERS = ["group", "active"] as const;
@@ -81,6 +92,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
   const [dialog, setDialog] = useState<"new" | "filter" | null>(null);
   const [revision, reload] = useRevision();
   const isService = tab === "services";
+  const panel = PANELS.find(({ id }) => id === tab);
   const own = TABS.find(({ id }) => id === tab)?.filters ?? {};
   const counts = useLoad(async () => {
     const totals = await Promise.all(
@@ -93,7 +105,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
     ) as Record<ProductsTab, number>;
   }, [revision]);
   const list = useList<ProductRow>(
-    "catalog.product:list",
+    panel === undefined ? "catalog.product:list" : null,
     {
       ...(settled.trim() === "" ? {} : { search: settled.trim() }),
       filters: { ...filters, ...own },
@@ -194,17 +206,21 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
           },
         ]}
         tabs={{
-          items: TABS.map(({ id, label }) => ({
-            id,
-            label,
-            count: counts.data?.[id] ?? 0,
-          })),
+          items: [
+            ...TABS.map(({ id, label }) => ({
+              id,
+              label,
+              count: counts.data?.[id] ?? 0,
+            })),
+            ...PANELS.map(({ id, label }) => ({ id, label })),
+          ],
           activeId: tab,
           onChange: (id) => {
             setSearch("");
             navigation.replace({ view: "products", tab: id as ProductsTab });
           },
         }}
+        {...(panel === undefined ? {} : { panel: panel.content })}
         search={{
           value: search,
           onChange: setSearch,

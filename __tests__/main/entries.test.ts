@@ -44,12 +44,16 @@ it("gives startProgram the page's channels, the guarded writes and the outputs' 
   expect(titleOf?.("unknown")).toBeUndefined();
 });
 
-it("looks at the payment promises every night and at every start", () => {
+it("does the nightly work every night and at every start", () => {
   const jobsOf = (options: ReturnType<typeof bookkeepingProgramOptions>) =>
     options.jobs?.({ request: vi.fn() } as never) ?? [];
-  expect(jobsOf(bookkeepingProgramOptions(program))).toEqual([
-    expect.objectContaining({ id: "party.promise.scan", runAtStart: true }),
-  ]);
+  expect(jobsOf(bookkeepingProgramOptions(program))).toEqual(
+    [
+      "party.promise.scan",
+      "billing.unbilled.scan",
+      "schedules.recurring.run",
+    ].map((id) => expect.objectContaining({ id, runAtStart: true }) as unknown)
+  );
 });
 
 describe("the files kept beside a cari", () => {

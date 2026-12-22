@@ -225,7 +225,8 @@ test("a small company's books, from the first card to the count", async () => {
       await save(page);
       await expect(page.getByRole("heading", { name }).first()).toBeVisible();
     }
-    await settings(page, "Gelir ve gider türleri");
+    await menu(page, "Kasa ve banka");
+    await tab(page, "Gelir ve gider türleri");
     await page.getByRole("button", { name: "Gelir gider türü ekle" }).click();
     await dialog(page).getByRole("textbox", { name: "Ad" }).fill("Yakıt");
     await save(page);

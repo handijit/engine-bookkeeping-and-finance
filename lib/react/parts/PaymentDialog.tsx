@@ -3,6 +3,7 @@ import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
+  Checkbox,
   DateField,
   Field,
   FormGrid,
@@ -51,6 +52,14 @@ const HOW: Readonly<Record<string, string>> = {
   pos: "Kart",
   credit_card: "Kredi kartı",
 };
+/** What a debt costs when it is paid early. */
+type EarlyDebt = {
+  readonly document: string;
+  readonly discount: number;
+  readonly payable: number;
+  readonly reference: string;
+  readonly lastDay: string;
+};
 /** The debts named under the amount; the rest are said by their count. */
 const NAMED = 3;
 
@@ -75,7 +84,7 @@ const PaymentDialog: FC<PaymentDialogProps> = ({
   onClose,
   onSaved,
 }) => {
-  const { call, print } = useBooks();
+  const { call, has, print } = useBooks();
   const { balance, currency, id, name } = account;
   // A cari owes with a positive balance and is owed with a negative one.
   const owed = Math.max(way === "in" ? balance : -balance, 0);
@@ -86,6 +95,7 @@ const PaymentDialog: FC<PaymentDialogProps> = ({
   const [rate, setRate] = useState<number | null>(null);
   const [description, setDescription] = useState("");
   const [failure, setFailure] = useState<unknown>(null);
+  const [isDiscounted, setDiscounted] = useState(false);
   const [isTouched, setTouched] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const isForeign = currency !== "TRY";
@@ -110,6 +120,19 @@ const PaymentDialog: FC<PaymentDialogProps> = ({
           }),
     [asked, id, way]
   );
+  // The discount of an early payment is offered to who pays us, and given only when ticked.
+  const early = useLoad(async () => {
+    if (way === "out" || date === "" || !has("schedules")) return [];
+    const debts = await call<readonly EarlyDebt[]>(
+      "schedules.discount.preview",
+      { account: id, date }
+    );
+    return document === undefined
+      ? debts
+      : debts.filter((debt) => debt.document === document.id);
+  }, [date, document?.id, id, way]);
+  const debts = early.data ?? [];
+  const discount = debts.reduce((sum, debt) => sum + debt.discount, 0);
   const missing = {
     amount: amount === null || amount <= 0 ? "Tutarı yazın." : undefined,
     rate: isForeign && rate === null ? "Kuru yazın." : undefined,
@@ -142,6 +165,7 @@ const PaymentDialog: FC<PaymentDialogProps> = ({
           rate: isForeign ? rate : null,
           description: description.trim(),
           document: document?.id ?? null,
+          discount: isDiscounted && discount > 0,
         }
       );
       toast.success(
@@ -261,6 +285,28 @@ const PaymentDialog: FC<PaymentDialogProps> = ({
             </Field>
           </FormGridItem>
         ) : null}
+        {discount === 0 ? null : (
+          <FormGridItem span={12}>
+            <Checkbox
+              label={`Erken ödeme iskontosu ver: ${moneyText(discount, currency)}`}
+              hint={debts
+                .slice(0, NAMED)
+                .map(
+                  ({ lastDay, payable, reference }) =>
+                    `${reference || "Borç"}: ${formatDate(lastDay)} gününe kadar ${moneyText(payable, currency)}`
+                )
+                .join(" · ")}
+              checked={isDiscounted}
+              onChange={(event) => {
+                setDiscounted(event.target.checked);
+                if (offered !== null)
+                  setAmount(
+                    event.target.checked ? offered - discount : offered
+                  );
+              }}
+            />
+          </FormGridItem>
+        )}
         <FormGridItem span={12}>
           <Field label="Açıklama">
             {(field) => (

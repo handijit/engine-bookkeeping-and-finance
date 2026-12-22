@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import {
   BarChart,
   BoxSeam,
+  CalendarEvent,
+  CreditCard2Front,
   Gear,
   House,
   People,
@@ -48,6 +50,18 @@ const menuOf = (
     matches: ["money-account", "cash-movement", "day-end", "day-ends"],
     icon: <Wallet2 />,
   },
+  dues: {
+    label: term("due.plural"),
+    route: { view: "dues" },
+    matches: ["due-calendar"],
+    icon: <CalendarEvent />,
+  },
+  cheques: {
+    label: term("cheque.plural"),
+    route: { view: "cheques" },
+    matches: ["cheque", "cheque-bordro"],
+    icon: <CreditCard2Front />,
+  },
   products: {
     label: term("product.plural"),
     route: { view: "products" },
@@ -57,7 +71,7 @@ const menuOf = (
   reports: {
     label: "Raporlar",
     route: { view: "reports" },
-    matches: ["report"],
+    matches: ["report", "period"],
     icon: <BarChart />,
   },
 });

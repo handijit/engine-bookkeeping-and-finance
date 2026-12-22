@@ -5,7 +5,14 @@ export {
   BOOKKEEPING_OPERATIONS,
   BOOKKEEPING_OUTPUT_CHANNELS,
 } from "./shared/channels";
+export {
+  CHEQUE_PARTS,
+  CHEQUE_SIZE_MM,
+  FIRST_CHEQUE_FORM,
+} from "./shared/cheque-form";
+export type { ChequeForm, ChequePart } from "./shared/cheque-form";
 export { DISPATCH_INVOICED, DOCUMENT_VOID } from "./shared/document-sql";
+export { DUE_DAY, DUE_SQL } from "./shared/due-sql";
 export {
   FIRST_FORM,
   FORM_PAPERS,

@@ -16,7 +16,8 @@ import type {
   Movement,
   MovementId,
 } from "@handijitcom/domain-party";
-import { computeDueDate, dueDaySql } from "@handijitcom/domain-party";
+import { computeDueDate } from "@handijitcom/domain-party";
+import type { EarlyDiscountLine } from "@handijitcom/domain-billing-schedule";
 import type { TreasuryAccountId } from "@handijitcom/domain-treasury";
 import { TREASURY_RECORD_TYPES } from "@handijitcom/domain-treasury";
 import {
@@ -27,6 +28,7 @@ import {
   DOCUMENT,
   DOCUMENT_TYPES,
   DOCUMENT_VOID,
+  DUE_DAY,
   INVOICE_WITHIN,
   MONEY_TEXTS,
   PRODUCT,
@@ -125,6 +127,8 @@ type CashInput = {
   readonly description?: string;
   /** The document it is paid for, closed first. */
   readonly document?: string | null;
+  /** Whether the early payment discount of the debts it closes is given. */
+  readonly discount?: boolean;
 };
 
 /** What the other modules and a sector call inside their own transaction. */
@@ -145,11 +149,56 @@ const numberOf = ({
   (isOneOf(SUPPLIER_TYPES, type) ? (externalRef ?? number) : number) ??
   "Taslak";
 
+/** A debt money closes, before the oldest of the others. */
+type Target = {
+  readonly movementId: MovementId;
+  readonly amount: number;
+  /** Paid early in full: what its discount leaves closes it. */
+  readonly isEarly: boolean;
+};
+
+/** Which debts an amount goes to: the document it is paid for, then those with a discount. */
+const targetsOf = ({
+  amount,
+  bill,
+  early,
+  open,
+}: {
+  readonly amount: number;
+  readonly bill: string | null;
+  readonly early: readonly EarlyDiscountLine[];
+  readonly open: number;
+}): readonly Target[] => {
+  const targets: Target[] = [];
+  let left = amount;
+  const own = early.find(({ movementId }) => movementId === bill);
+  if (open > 0 && (own === undefined || own.payable > amount)) {
+    targets.push({
+      movementId: bill as MovementId,
+      amount: Math.min(open, amount),
+      isEarly: false,
+    });
+    left -= Math.min(open, amount);
+  }
+  for (const line of own === undefined
+    ? early
+    : [own, ...early.filter((each) => each !== own)])
+    if (line.payable <= left) {
+      targets.push({
+        movementId: line.movementId,
+        amount: line.payable,
+        isEarly: true,
+      });
+      left -= line.payable;
+    }
+  return targets;
+};
+
 const createBillingFaces = (
   world: BookkeepingWorld,
   { openAccount }: TreasuryFaces
 ): BillingFaces => {
-  const { documents, party, settle, treasury } = world;
+  const { billingSchedule, documents, party, settle, treasury } = world;
   return {
     numberOf,
     moneyWithin: ({
@@ -157,6 +206,7 @@ const createBillingFaces = (
       amount,
       date,
       description = "",
+      discount = false,
       document = null,
       method,
       place = null,
@@ -179,7 +229,18 @@ const createBillingFaces = (
       const bill = document === null ? null : documents.get(document);
       if (document !== null && bill?.accountId !== owner.id)
         refuse("NOT_FOUND", "Belge bulunamadı.", { field: "document" });
-      const open = bill?.openAmount ?? 0;
+      const debts = targetsOf({
+        amount,
+        bill: bill?.movementId ?? null,
+        early: discount
+          ? billingSchedule.previewEarlyDiscounts({
+              accountId: owner.id,
+              paidOn: date,
+              scope: "account",
+            })
+          : [],
+        open: bill?.openAmount ?? 0,
+      });
       const { cash: source } = party.ledger[way === "in" ? "collect" : "pay"]({
         accountId: owner.id,
         date,
@@ -191,15 +252,22 @@ const createBillingFaces = (
           ? {}
           : { rate: rate as Rate6, rateDate: date }),
         allocate:
-          open === 0
+          debts.length === 0
             ? "none"
-            : [
-                {
-                  movementId: bill?.movementId as MovementId,
-                  amount: Math.min(open, amount) as Kurus,
-                },
-              ],
+            : debts.map(({ amount: closed, movementId }) => ({
+                movementId,
+                amount: closed as Kurus,
+              })),
       });
+      const { partyMovementId } = treasury.getMovement(
+        source.sourceId as never
+      );
+      for (const { isEarly, movementId } of debts)
+        if (isEarly)
+          billingSchedule.applyEarlyDiscount({
+            movementId,
+            paymentId: partyMovementId as MovementId,
+          });
       // What is left of it closes the oldest of the other open debts.
       settle(owner.id);
       return {
@@ -218,7 +286,7 @@ const stateSql = (today: string): string => `CASE
     CASE WHEN ${DISPATCH_INVOICED} THEN 'invoiced' ELSE 'issued' END
   WHEN doc.type NOT IN (${quoted(DEBT_TYPES)}) THEN 'issued'
   WHEN o.open_amount IS NULL THEN 'paid'
-  WHEN ${dueDaySql("terms")} < '${today}' THEN 'overdue'
+  WHEN ${DUE_DAY} < '${today}' THEN 'overdue'
   WHEN o.open_amount < m.amount THEN 'partial'
   ELSE 'open' END`;
 const DOCUMENT_FROM = `commercialdocument_document doc
@@ -232,7 +300,7 @@ const NUMBER = `CASE WHEN doc.type IN (${quoted(SUPPLIER_TYPES)})
   THEN COALESCE(doc.external_ref, doc.number) ELSE doc.number END`;
 const documentSelect = (today: string): string => `doc.id, doc.version,
   doc.created_at, doc.updated_at, doc.deleted_at, ${NUMBER} AS number,
-  doc.type AS document_type, doc.date, COALESCE(d.due_on, doc.due_date) AS due_date,
+  doc.type AS document_type, doc.date, COALESCE(${DUE_DAY}, doc.due_date) AS due_date,
   doc.account_id AS account, doc.party_name, doc.note, doc.currency, doc.subtotal,
   doc.vat_total, doc.payable_amount AS payable, COALESCE(o.open_amount, 0) AS open_amount,
   ${stateSql(today)} AS state, doc.edocument_number AS e_document_number,
@@ -329,6 +397,7 @@ const cashInput = z.object({
   rate,
   description: IN.note,
   document: IN.id.nullable().default(null),
+  discount: z.boolean().default(false),
 });
 
 /** `billing`: the invoices, dispatches and returns, and the money taken and paid for them. */
@@ -337,6 +406,7 @@ const billingModule = (
   { moneyWithin }: BillingFaces
 ): OperationTable => {
   const {
+    billingSchedule,
     clock,
     data,
     documents,
@@ -422,6 +492,10 @@ const billingModule = (
     },
     remove: ({ id, version }) => {
       draftOf(id);
+      // A late charge's invoice given up: its days may be charged again.
+      billingSchedule.reverseCharges({
+        document: { type: DOCUMENT_SOURCE, id },
+      });
       documents.removeDraft(id, version);
     },
   };
@@ -718,6 +792,19 @@ const billingModule = (
         // A document is taken back by its cancellation, which the books keep.
         write: true,
         run: ({ date = clock.today(), id, reason }) => {
+          // What was charged by it may be charged again; the discount on it is no discount now.
+          billingSchedule.reverseCharges({
+            document: { type: DOCUMENT_SOURCE, id },
+          });
+          billingSchedule.reverseCharges({
+            chargeIds: billingSchedule
+              .listCharges({
+                baseType: DOCUMENT_SOURCE,
+                baseId: id,
+                kind: "discount",
+              })
+              .map((charge) => charge.id),
+          });
           const { accountId } = documents.cancel(id, { reason, date });
           if (accountId !== null) settle(accountId);
           return view(id);

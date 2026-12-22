@@ -19,6 +19,7 @@ import {
 import type { BillingFaces } from "./modules/billing";
 import { catalogModule, createCatalogFaces } from "./modules/catalog";
 import type { CatalogFaces } from "./modules/catalog";
+import { chequesModule } from "./modules/cheques";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
 import {
@@ -27,8 +28,10 @@ import {
   partyModule,
 } from "./modules/party";
 import type { PartyFaces } from "./modules/party";
+import { reconciliationModule } from "./modules/reconciliation";
 import { remindersModule } from "./modules/reminders";
 import { sampleModule } from "./modules/sample";
+import { schedulesModule } from "./modules/schedules";
 import { settingsModule } from "./modules/settings";
 import { shellModule } from "./modules/shell";
 import { transferModule } from "./modules/transfer";
@@ -44,6 +47,7 @@ const LOCKED_TABLES = {
   party_movement: "date",
   stock_movement: "date",
   treasury_movement: ["date", "value_date"],
+  treasury_cheque_event: "date",
   commercialdocument_document: "date",
 } as const;
 
@@ -109,6 +113,9 @@ const createBookkeepingDataHost = ({
         ...catalogModule(world, faces),
         ...treasuryModule(world, faces),
         ...billingModule(world, faces),
+        ...schedulesModule(world, faces),
+        ...chequesModule(world, faces),
+        ...reconciliationModule(world, faces),
         ...shellModule(world, {
           sources: world.registry.sources,
           hasRecords: () =>

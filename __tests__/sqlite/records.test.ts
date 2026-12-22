@@ -47,14 +47,10 @@ describe("a card whose account went", () => {
 });
 
 describe("the points another module holds on to", () => {
-  it("writes a line inside its transaction and hears of every changed debt", () => {
-    const heard: string[] = [];
-    const books = openBooks({
+  it("writes a line inside its transaction", () => {
+    openBooks({
       sector: {
-        operations: (world, { movementWithin }) => {
-          world.registry.dueListeners.push((account) => {
-            heard.push(account);
-          });
+        operations: (_world, { movementWithin }) => {
           expect(() =>
             movementWithin({
               account: newId(),
@@ -68,14 +64,5 @@ describe("the points another module holds on to", () => {
         },
       },
     });
-    const [keep, gone] = [books.account("Bir"), books.account("İki")];
-    books.entry(gone, 1_000);
-    const line = books.list("party.movement")[0] as {
-      id: string;
-      version: number;
-    };
-    books.call("party.movement:remove", { id: line.id, version: line.version });
-    books.call("party.duplicates.merge", { keep: keep.id, merge: gone.id });
-    expect(heard).toEqual([gone.id, gone.id, keep.id]);
   });
 });

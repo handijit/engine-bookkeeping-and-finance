@@ -1,3 +1,4 @@
+import { daysBetween } from "@handijitcom/date";
 import {
   accountStatementData,
   accountStatementFile,
@@ -23,15 +24,27 @@ import {
 import {
   ACCOUNT_KINDS,
   COLLECTED_TYPES,
+  DUE_KINDS,
+  FORM_LAYOUT,
+  FORM_TRIAL,
   MONEY_TEXTS,
   OUTPUT,
   OUTPUT_NAMES,
+  SETTING,
 } from "@handijitcom/engine-bookkeeping-and-finance";
+import type { InvoiceForm } from "@handijitcom/engine-bookkeeping-and-finance";
 
+import { drawCalibration, drawForm } from "./form";
 import { refuse } from "./kit";
 import { numberOf, TYPE_LABELS } from "./modules/billing";
+import { lateDuesOf } from "./modules/schedules";
 import type { StatementReader } from "./modules/party";
+import { registerChequeOutputs } from "./outputs-cheques";
 import type { BookkeepingWorld } from "./world";
+
+const DUE_NAMES: ReadonlyMap<string, string> = new Map(
+  DUE_KINDS.map(({ label, value }) => [value, label])
+);
 
 type Params = Readonly<Record<string, unknown>>;
 
@@ -107,11 +120,53 @@ ${field("Risk limiti", '{{limit | default:"–"}}')}
 {{> footer}}`,
 };
 
+/** Gecikme mektubu: the debts whose day has passed, and the request to pay them. */
+const LATENESS_TEMPLATE: TemplateDefinition = {
+  key: "bookkeeping.lateness-letter",
+  name: "Gecikme mektubu",
+  kind: "letter",
+  paper: "A4",
+  source: `{{> letterhead}}
+<div class="hd-section">01 · SAYIN</div>
+${PARTY_BOXES}
+<div class="hd-section">02 · GECİKEN BORÇLARINIZ</div>
+<p>Kayıtlarımıza göre ödeme günü geçen borçlarınız aşağıdadır.</p>
+<table class="hd-table">
+<thead><tr><th>Tarih</th><th>Belge no</th><th>Açıklama</th><th>Ödeme günü</th><th>Geciken gün</th><th class="num">Kalan</th></tr></thead>
+<tbody>
+{{#each debts as debt}}
+<tr><td>{{debt.date | day}}</td><td>{{debt.reference}}</td><td>{{debt.description}}</td><td>{{debt.dueDate | day}}</td><td>{{debt.daysLate}}</td><td class="num">{{debt.open | money:currency}}</td></tr>
+{{/each}}
+</tbody>
+</table>
+<div class="hd-boxes">
+${field("Mektup tarihi", "{{today | day}}")}
+${field("Geciken toplam", "{{total | money:currency}}", " hd-field--key hd-field--2")}
+</div>
+<p>Bu tutarı en kısa sürede ödemenizi rica ederiz. Ödemenizi yaptıysanız bu mektubu dikkate almayınız.</p>
+<div class="hd-boxes">
+${field("Kaşe ve imza", "&nbsp;", " hd-field--2")}
+</div>
+{{> footer}}`,
+};
+
 /** The printed outputs of the modules: the statement, the letter and the cari's card. */
 const registerOutputs = (
-  { clock, documents, outputs, party, read, treasury }: BookkeepingWorld,
+  world: BookkeepingWorld,
   statementOf: StatementReader
 ): void => {
+  const {
+    clock,
+    documents,
+    outputs,
+    party,
+    read,
+    registry,
+    settings,
+    stylesheet,
+    treasury,
+  } = world;
+  registerChequeOutputs(world);
   const accountOf = (id: string) => {
     const account =
       party.accounts.get(id as AccountId) ??
@@ -213,6 +268,35 @@ const registerOutputs = (
   });
 
   outputs.register({
+    code: OUTPUT.lateness,
+    layouts: { A4: LATENESS_TEMPLATE },
+    title: (record) => titled(OUTPUT.lateness, accountOf(record).card.name),
+    data: (record, company) => {
+      const { account } = accountOf(record);
+      const today = clock.today();
+      const debts = lateDuesOf(read, record, today);
+      if (debts.length === 0)
+        refuse("WRONG_STATUS", "Bu carinin geciken borcu yok.");
+      return {
+        company,
+        document: heading(OUTPUT.lateness, ""),
+        party: partyOf(record),
+        today,
+        currency: account.currency,
+        debts: debts.map((debt) => ({
+          date: debt.date,
+          reference: debt.reference || "–",
+          description: debt.description || DUE_NAMES.get(debt.kind),
+          dueDate: debt.due_date,
+          daysLate: daysBetween(debt.due_date, today),
+          open: debt.open_amount,
+        })),
+        total: debts.reduce((sum, { open_amount: open }) => sum + open, 0),
+      };
+    },
+  });
+
+  outputs.register({
     code: OUTPUT.accountCard,
     layouts: { A4: CARD_TEMPLATE },
     title: (record) => titled(OUTPUT.accountCard, accountOf(record).card.name),
@@ -305,6 +389,14 @@ const registerOutputs = (
       },
     });
   };
+  // The invoice on the company's own pre-printed form: only its values are printed.
+  registry.drawings.set(OUTPUT.invoice, ({ layout, record }) => {
+    if (layout !== FORM_LAYOUT) return null;
+    const form = settings.read(SETTING.invoiceForm) as unknown as InvoiceForm;
+    return record === FORM_TRIAL
+      ? drawCalibration(form, stylesheet)
+      : drawForm(form, documentOf(record), stylesheet);
+  });
   documentOutput(OUTPUT.invoice, {
     A4: templates.invoice,
     A5: onSmallPaper(templates.invoice),

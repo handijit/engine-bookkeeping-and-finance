@@ -11,6 +11,9 @@ const MODULE_LIST = [
   "catalog",
   "treasury",
   "billing",
+  "schedules",
+  "cheques",
+  "reconciliation",
   "shell",
   "sample",
   "transfer",
@@ -28,6 +31,9 @@ const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
   catalog: "core",
   treasury: "party",
   billing: "treasury",
+  schedules: "billing",
+  cheques: "schedules",
+  reconciliation: "schedules",
   dashboard: "core",
 });
 

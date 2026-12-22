@@ -1,4 +1,4 @@
-/** The parts of a pre-printed invoice form, each moved on its own (Ayarlar › Matbu form). */
+/** The parts of a pre-printed invoice form, each moved on its own (Ayarlar › Cihazlar). */
 const FORM_PARTS = Object.freeze([
   { id: "party", label: "Cari adı ve adresi" },
   { id: "tax", label: "Vergi dairesi ve numarası" },

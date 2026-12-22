@@ -15,6 +15,7 @@ import {
 import { IN } from "../kit";
 import { PROMISE_TASK } from "../world";
 import type { BookkeepingWorld } from "../world";
+import { dueTotals } from "./schedules";
 
 /** `dashboard`: Raporlar, each report as a page, a printout and an Excel file. */
 const dashboardModule = ({
@@ -26,6 +27,7 @@ const dashboardModule = ({
   outputs,
   party,
   program,
+  read,
   tasks,
   treasury,
 }: BookkeepingWorld): OperationTable => {
@@ -65,6 +67,8 @@ const dashboardModule = ({
                 limit: 1,
               }).total
             : 0,
+          // What is to be collected and paid: late, today and in the next seven days, in lira.
+          dues: has("schedules") ? dueTotals(read, today) : null,
           // What the tills, the banks and the POS hold together, in lira accounts.
           money: has("treasury")
             ? treasury

@@ -1,3 +1,4 @@
+import { BILLING_SCHEDULE_RECORD_TYPES } from "@handijitcom/domain-billing-schedule";
 import type { Rate6 } from "@handijitcom/decimal";
 import type { Kurus } from "@handijitcom/decimal";
 import type {
@@ -6,6 +7,7 @@ import type {
   CustomerStatement,
   Movement,
   MovementId,
+  StatementSource,
 } from "@handijitcom/domain-party";
 import { dueDaySql } from "@handijitcom/domain-party";
 import {
@@ -138,20 +140,25 @@ const createStatementReader = ({
   read,
   registry,
 }: BookkeepingWorld): StatementReader => {
-  registry.statementSources.set(ENTRY_SOURCE, (documentId, { id }) => {
-    const { description } = read.one<{ description: string }>(
-      "SELECT description FROM party_movement WHERE id = ?",
-      id
-    ) as { description: string };
-    return description === ""
-      ? null
-      : {
-          document: ENTRY_SOURCE,
-          documentId,
-          number: description,
-          label: description,
-        };
-  });
+  /** A line named by what is written on it. */
+  const byItsWords =
+    (document: string): StatementSource =>
+    (documentId, { id }) => {
+      const { description } = read.one<{ description: string }>(
+        "SELECT description FROM party_movement WHERE id = ?",
+        id
+      ) as { description: string };
+      return description === ""
+        ? null
+        : {
+            document,
+            documentId,
+            number: description,
+            label: description,
+          };
+    };
+  for (const type of [ENTRY_SOURCE, BILLING_SCHEDULE_RECORD_TYPES.accrual])
+    registry.statementSources.set(type, byItsWords(type));
   return (account, range) =>
     customerStatement(
       { ledger: party.ledger, sources: registry.statementSources },
@@ -179,11 +186,13 @@ const partyModule = (
     operations,
     outputs,
     party,
+    program,
     read,
     record,
     registry,
     settle,
     tasks,
+    treasury,
   } = world;
   const { ledger } = party;
 
@@ -572,8 +581,16 @@ const partyModule = (
   });
 
   // --- Operations -------------------------------------------------------------------------
-  const riskOf = (account: string, amount: number) =>
-    ledger.checkRisk(accountOf(account).id, { amount: amount as Kurus });
+  const riskOf = (account: string, amount: number) => {
+    const { currency, id } = accountOf(account);
+    return ledger.checkRisk(id, {
+      amount: amount as Kurus,
+      // A cheque closes the debt it was given for, not the risk: it may still bounce.
+      ...(program.isModuleOn("cheques") && currency === BASE_CURRENCY
+        ? { chequeRisk: treasury.chequeRisk(id).total }
+        : {}),
+    });
+  };
   const side = z.enum(["debit", "credit"]);
   const accountInput = z.object({ account: IN.id });
   const contactOf = (account: string): ContactId =>

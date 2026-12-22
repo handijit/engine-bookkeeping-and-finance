@@ -100,6 +100,15 @@ const section = (name: string, dialogs: string[] = []) => ({
   open: (page: QaPage) => settings(asPage(page), name),
   dialogs: dialogs.map((label) => ({ name: label, open: button(label) })),
 });
+/** A small list or the rules of a page: a tab after its states. */
+const listTab = (of: string, name: string, dialogs: string[] = []) => ({
+  name: `${of}: ${name}`,
+  open: async (page: QaPage) => {
+    await menu(asPage(page), of);
+    await asPage(page).getByRole("tab", { name, exact: true }).click();
+  },
+  dialogs: dialogs.map((label) => ({ name: label, open: button(label) })),
+});
 const menuDialog = (name: string) => ({ name, open: more(name) });
 
 /**
@@ -373,7 +382,20 @@ test("QA gates", async () => {
           await more("Geçmiş gün sonları")(page);
         },
       },
+      listTab("Cariler", "Gruplar", ["Cari grubu ekle"]),
+      listTab("Cariler", "Etiketler", ["Etiket ekle"]),
+      listTab("Cariler", "Kurallar"),
+      listTab("Ürünler", "Gruplar", ["Ürün grubu ekle"]),
+      listTab("Ürünler", "Depolar", ["Depo ekle"]),
+      listTab("Kasa ve banka", "Gelir ve gider türleri", [
+        "Gelir gider türü ekle",
+      ]),
+      listTab("Kasa ve banka", "Hazır açıklamalar", ["Hazır açıklama ekle"]),
       { name: "Raporlar", open: { menu: "Raporlar" } },
+      {
+        ...report("Dönem kapanışı"),
+        dialogs: [{ name: "Dönemi kilitle", open: button("Dönemi kilitle") }],
+      },
       ...[
         "Günlük özet",
         "Borçlular ve yaşlandırma",
@@ -399,17 +421,8 @@ test("QA gates", async () => {
         },
       },
       section("Firma"),
-      section("Yaşlandırma"),
-      section("Hazır açıklamalar", ["Hazır açıklama ekle"]),
-      section("Cari grupları", ["Cari grubu ekle"]),
-      section("Etiketler", ["Etiket ekle"]),
-      section("Gelir ve gider türleri", ["Gelir gider türü ekle"]),
       section("Belge serileri", ["Belge serisi ekle"]),
-      section("Matbu fatura formu"),
-      section("Ürün grupları", ["Ürün grubu ekle"]),
-      section("Depolar", ["Depo ekle"]),
-      section("Barkod etiketi"),
-      section("Dönem kilidi", ["Dönemi kilitle"]),
+      section("Cihazlar"),
       ...["Örnek veri", "Yedekleme", "Lisans"].map((name) => section(name)),
     ],
     tasks: [

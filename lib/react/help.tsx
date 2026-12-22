@@ -78,10 +78,10 @@ const HELP: readonly HelpArticle<Route>[] = [
     body: (
       <p>
         Hızlı hareket&apos;e basın, cariyi seçin, borç mu alacak mı olduğunu
-        belirtin ve tutarı yazın. Sık yazdığınız açıklamaları Ayarlar &gt; Hazır
-        açıklamalar&apos;a ekleyin; kısayolunu yazınca açıklama, yön ve tutar
-        kendiliğinden gelir. Yanlış yazdığınız hareketi çıkan bildirimdeki Geri
-        al ile ya da carinin hesap dökümünden silebilirsiniz.
+        belirtin ve tutarı yazın. Sık yazdığınız açıklamaları Kasa ve banka &gt;
+        Hazır açıklamalar&apos;a ekleyin; kısayolunu yazınca açıklama, yön ve
+        tutar kendiliğinden gelir. Yanlış yazdığınız hareketi çıkan bildirimdeki
+        Geri al ile ya da carinin hesap dökümünden silebilirsiniz.
       </p>
     ),
     keywords: ["borç", "alacak", "veresiye", "hareket", "kısayol"],
@@ -110,13 +110,81 @@ const HELP: readonly HelpArticle<Route>[] = [
       <p>
         Borçlular sekmesi borcu olanları en çok gecikenden başlayarak gösterir.
         Borçların kaç gün geciktiğini sütun sütun görmek için Raporlar&apos;daki
-        borçlular raporunu açın; sütunların gün sayısı Ayarlar &gt;
-        Yaşlandırma&apos;da değişir.
+        borçlular raporunu açın; sütunların gün sayısı Cariler &gt;
+        Kurallar&apos;da değişir.
       </p>
     ),
     keywords: ["geciken", "vade", "yaşlandırma", "borçlu"],
     screens: ["accounts", "reports"],
     route: { view: "accounts", tab: "debtors" },
+  },
+  {
+    id: "dues",
+    title: "Vadeleri izlemek ve ertelemek",
+    summary: "Vadeler: bu hafta, geciken, yaklaşan.",
+    body: (
+      <p>
+        Vadeler&apos;de alınacak ve ödenecek ne varsa gününe göre listelenir;
+        satırdan Tahsil et ya da Öde ile kapatın. Yeni bir gün için
+        anlaştıysanız Ertele&apos;ye basıp nedenini yazın. Geciken sekmesinde
+        carileri işaretleyip Gecikme mektubu yazdır ile hepsinin mektubunu
+        birlikte basın.
+      </p>
+    ),
+    keywords: ["vade", "ertelemek", "geciken", "takvim", "mektup"],
+    screens: ["dues", "due-calendar", "today"],
+    route: { view: "dues" },
+  },
+  {
+    id: "cheques",
+    title: "Çek ve senet almak, tahsile vermek",
+    summary: "Çek ve senet: evrakın yeri, vadesi ve sıradaki adımı.",
+    body: (
+      <p>
+        Çek ve senet&apos;te Çek ya da senet al ile evrakı girin; carinin borcu
+        hemen düşer. Satırdaki düğme sıradaki adımı yapar: tahsile verin, tahsil
+        edilince Tahsil et&apos;e, karşılıksız çıkarsa Karşılıksız&apos;a basın;
+        borç kendiliğinden geri yazılır. Birden çok evrak için Diğer işlemler
+        &gt; Bordro hazırla&apos;yı kullanın. Yanlış adımı evrakın sayfasından
+        Son adımı geri al ile düzeltin.
+      </p>
+    ),
+    keywords: ["çek", "senet", "bordro", "ciro", "karşılıksız", "tahsil"],
+    screens: ["cheques", "cheque", "cheque-bordro"],
+    route: { view: "cheques" },
+  },
+  {
+    id: "recurring",
+    title: "Kira gibi tekrarlayan kayıtlar",
+    summary:
+      "Vadeler > Tekrarlayanlar: bir kez yazın, günü gelince hazırlansın.",
+    body: (
+      <p>
+        Planlı ödeme günü gelince Vadeler&apos;de bekler, ödeyince gider
+        yazılır. Gider seçerseniz para kasadan ya da bankadan kendiliğinden
+        düşer. Fatura taslağı carinin faturasını hazırlar; siz kontrol edip
+        kesersiniz. Program kapalıyken geçen günler açılışta tamamlanır.
+      </p>
+    ),
+    keywords: ["kira", "abonelik", "aylık", "tekrar", "planlı ödeme"],
+    screens: ["dues"],
+    route: { view: "dues", tab: "recurring" },
+  },
+  {
+    id: "early-late",
+    title: "Erken ödeme iskontosu ve vade farkı",
+    summary: "Cariler > Kurallar: oranları yazın.",
+    body: (
+      <p>
+        Erken ödeyene verilecek iskonto, Tahsil et penceresinde işaretlenince
+        düşülür. Geciken borcun faizi için carinin sayfasında Diğer işlemler
+        &gt; Vade farkı faturası&apos;nı açın; hesabı görür, taslağını
+        hazırlarsınız. Faturayı siz kesmeden cariye borç yazılmaz.
+      </p>
+    ),
+    keywords: ["iskonto", "gecikme faizi", "vade farkı", "erken ödeme"],
+    screens: ["accounts", "account"],
+    route: { view: "accounts", tab: "rules" },
   },
   {
     id: "promise",
@@ -188,7 +256,7 @@ const HELP: readonly HelpArticle<Route>[] = [
         çıktığı kasayı, bankayı ya da kartı seçin. Kaydettikten sonra
         bildirimdeki Fişini ekle ile fişin fotoğrafını yanına koyabilirsiniz.
         Yanlış yazdığınız gideri Gelir ve gider sekmesinden açıp geri alın.
-        Türleri Ayarlar&apos;da düzenlersiniz.
+        Türleri aynı sayfadaki Gelir ve gider türleri sekmesinde düzenlersiniz.
       </p>
     ),
     keywords: ["gider", "masraf", "gelir", "fiş", "kira", "fatura"],
@@ -225,6 +293,21 @@ const HELP: readonly HelpArticle<Route>[] = [
     keywords: ["gün sonu", "kasa sayımı", "kapanış", "fark", "devir"],
     screens: ["treasury"],
     route: { view: "day-end" },
+  },
+  {
+    id: "period",
+    title: "Dönemi kapatmak",
+    summary: "Raporlar > Dönem kapanışı: ayı kilitleyin.",
+    body: (
+      <p>
+        Muhasebecinize verdiğiniz ayın son gününü seçip kilitleyin. O güne
+        kadarki kayıtlar eklenemez, değişmez ve silinemez. Gerekirse kilidi aynı
+        sayfadan açarsınız.
+      </p>
+    ),
+    keywords: ["dönem", "kilit", "ay sonu", "muhasebeci", "mali müşavir"],
+    screens: ["reports"],
+    route: { view: "period" },
   },
   {
     id: "import",

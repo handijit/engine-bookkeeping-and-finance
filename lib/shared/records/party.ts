@@ -423,7 +423,7 @@ const QUICK_TEXT = defineRecord({
   },
 });
 
-/** Cari grubu (`party.group`): Ayarlar › Cari grupları. */
+/** Cari grubu (`party.group`): Cariler › Gruplar. */
 const CONTACT_GROUP = defineRecord({
   id: "contact_group",
   module: "party",
@@ -453,7 +453,7 @@ const TAG_TONES = Object.freeze([
   { value: "danger", label: "Kırmızı" },
 ] as const);
 
-/** Etiket (`party.tag`): Ayarlar › Etiketler. */
+/** Etiket (`party.tag`): Cariler › Etiketler. */
 const TAG = defineRecord({
   id: "tag",
   module: "party",
