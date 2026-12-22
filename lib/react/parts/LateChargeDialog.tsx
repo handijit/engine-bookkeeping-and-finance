@@ -78,7 +78,7 @@ const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
       {isEmpty ? (
         <EmptyState
           title="Faiz işleyecek geciken borç yok."
-          description="Aylık gecikme faizini Cariler › Kurallar'da yazın; borç geciktikçe hesap burada görünür."
+          description="Aylık gecikme faizini Cariler › Kurallar'da yazın; borç geciktikçe vade farkı burada görünür."
         />
       ) : (
         <FormGrid>

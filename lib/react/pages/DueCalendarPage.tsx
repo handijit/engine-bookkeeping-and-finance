@@ -5,7 +5,7 @@ import { CalendarBoard, Page, useNavigation } from "@handijitcom/app-kit/react";
 import { useState } from "react";
 import type { FC } from "react";
 
-import { useBooks } from "../kit";
+import { moneyText, useBooks } from "../kit";
 import type { Route } from "../routes";
 
 type Day = {
@@ -13,9 +13,11 @@ type Day = {
   readonly receivable: number;
   readonly payable: number;
 };
-/** A day's sum without its kuruş: the cell of a month has room for no more. */
-const wholeLira = (kurus: number): string =>
-  `${Math.round(kurus / 100).toLocaleString("tr-TR")} TL`;
+/** A day's sum without its currency, which the page's title says: a cell has room for no more. */
+const plainMoney = (amount: number): string =>
+  moneyText(amount).replace(/ TL$/u, "");
+/** "2026-12", of a day. */
+const MONTH_LENGTH = "2026-12".length;
 /** An event's id: its day, then its side. */
 const DAY_LENGTH = "2026-12-22".length;
 
@@ -36,13 +38,13 @@ const DueCalendarPage: FC = () => {
     [
       {
         side: "receivable",
-        title: `Tahsil: ${wholeLira(receivable)}`,
+        title: `Tahsil ${plainMoney(receivable)}`,
         amount: receivable,
         tone: "info" as const,
       },
       {
         side: "payable",
-        title: `Öde: ${wholeLira(payable)}`,
+        title: `Öde ${plainMoney(payable)}`,
         amount: payable,
         tone: "warning" as const,
       },
@@ -57,7 +59,9 @@ const DueCalendarPage: FC = () => {
         isAllDay: true,
       }))
   );
-  const title = `${term("due")} takvimi`;
+  const title = `${term("due")} takvimi (TL)`;
+  const openDay = (day: string): void =>
+    navigation.navigate({ view: "dues", tab: "all", day });
   return (
     <Page title={title} testId="due-calendar">
       <CalendarBoard
@@ -66,17 +70,16 @@ const DueCalendarPage: FC = () => {
         view="month"
         onViewChange={() => undefined}
         date={date}
-        onDateChange={setDate}
+        // A day of the month on view opens its list; any other goes to its month.
+        onDateChange={(next) =>
+          next.slice(0, MONTH_LENGTH) === date.slice(0, MONTH_LENGTH)
+            ? openDay(next)
+            : setDate(next)
+        }
         today={today}
         events={events}
         showConflicts={false}
-        onEventOpen={(id) =>
-          navigation.navigate({
-            view: "dues",
-            tab: "all",
-            day: id.slice(0, DAY_LENGTH),
-          })
-        }
+        onEventOpen={(id) => openDay(id.slice(0, DAY_LENGTH))}
         isLoading={load.isLoading && load.data === null}
         error={load.error}
         onRetry={load.reload}

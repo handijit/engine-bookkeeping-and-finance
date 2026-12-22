@@ -29,7 +29,7 @@ const CODE_GROUPS: Readonly<Record<CodeSourceType, string>> = Object.freeze({
   product_group: "Ürün grupları (isteğe bağlı)",
   vat_rate: "KDV",
   withholding: "Tevkifat ve stopaj",
-  other: "Öteki hesaplar",
+  other: "Öteki kodlar",
 });
 
 /** The documents that write a cari's account. */

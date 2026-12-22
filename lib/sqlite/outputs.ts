@@ -100,7 +100,7 @@ ${field("Telefon", '{{party.phone | phone | default:"–"}}')}
 ${field("E-posta", '{{party.email | default:"–"}}', " hd-field--2")}
 ${field("Adres", '{{party.address | default:"–"}}', " hd-field--2")}
 </div>
-<div class="hd-section">03 · HESAP</div>
+<div class="hd-section">03 · BAKİYE VE LİMİT</div>
 <div class="hd-boxes">
 ${field("Tür", "{{kind}}")}
 ${field("Güncel bakiye", "{{balance}}", " hd-field--key")}

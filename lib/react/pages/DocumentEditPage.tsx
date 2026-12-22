@@ -520,7 +520,11 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
           </FormGridItem>
         ) : null}
         <FormGridItem span={12}>
-          <Disclosure summary="Diğer bilgiler" isDefaultOpen={isDispatch(type)}>
+          <Disclosure
+            variant="plain"
+            summary="Diğer bilgiler"
+            isDefaultOpen={isDispatch(type)}
+          >
             <FormGrid>
               {isDispatch(type) ? (
                 <>

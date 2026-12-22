@@ -11,6 +11,7 @@ import {
   formatDate,
   FormGrid,
   FormGridItem,
+  Heading,
   ReadOnlyValue,
   Select,
 } from "@handijitcom/ui";
@@ -167,7 +168,9 @@ const PeriodClosePage: FC = () => {
               )}
               {groupsOf(missing).map(([group, lines]) => (
                 <section key={group}>
-                  <h3>{group}</h3>
+                  <Heading level={3} size="xs">
+                    {group}
+                  </Heading>
                   <CodeFields
                     lines={lines}
                     valueOf={valueOf}
