@@ -444,6 +444,27 @@ describe("tills and banks from a file", () => {
     expect(named(books)).toMatchObject([{ balance: 75_000 }]);
   });
 
+  it("are in use when the file leaves the yes or no columns empty", () => {
+    const books = openBooks();
+    const importing = (name: string, kind: string) =>
+      books.call("treasury.account:import-commit", {
+        fileName: "kasalar.xlsx",
+        rows: [[name, kind, "", ""]],
+        mapping: { name: 0, kind: 1, is_active: 2, allow_negative: 3 },
+      });
+    importing("Çarşı kasası", "Kasa");
+    importing("Çarşı bankası", "Banka");
+    const accounts = books.list("treasury.account");
+    expect(accounts.find(({ name }) => name === "Çarşı kasası")).toMatchObject({
+      is_active: true,
+      allow_negative: false,
+    });
+    // The program sees only what is written into it: a bank may hold more than it knows.
+    expect(accounts.find(({ name }) => name === "Çarşı bankası")).toMatchObject(
+      { is_active: true, allow_negative: true }
+    );
+  });
+
   it("stay when a record that repeats pays from them", () => {
     const books = openBooks();
     const { batchId } = bring(books);
