@@ -5,7 +5,12 @@ import { DatabaseSync } from "node:sqlite";
 
 import { serviceErrorFrom } from "@handijitcom/data";
 import type { DataReply, DataRequest } from "@handijitcom/data";
-import type { DataHost } from "@handijitcom/data/node";
+import { createBackupService } from "@handijitcom/data/node";
+import type {
+  BackupService,
+  BackupSettings,
+  DataHost,
+} from "@handijitcom/data/node";
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
 import type { Refusal } from "@handijitcom/engine-kit";
 import { defineBookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -45,8 +50,10 @@ type TestWorld = {
     sql: string,
     ...params: (string | number | null)[]
   ) => R[];
-  /** The attachment files the database names, as a backup asks for them. */
-  readonly attachments: () => readonly string[];
+  /** The program's backups over this file and its attachments. */
+  readonly backups: BackupService<Record<string, unknown>>;
+  /** The folder the attached files stand in. */
+  readonly attachmentDirectory: string;
   /** Closes the data process and opens it again over the same folder. */
   readonly restart: () => void;
   readonly close: () => void;
@@ -115,8 +122,32 @@ const createTestWorld = ({
     return given?.ok === false ? given.code : undefined;
   };
   call(COMPANY_CHANNELS.ensure, { name: company });
+  const attachmentDirectory = join(directory, "attachments");
+  const settings: BackupSettings = {
+    autoEnabled: false,
+    keepAuto: 1,
+    extraFolder: null,
+    lastAutoAt: null,
+    extraFolderError: null,
+  };
+  const backups = createBackupService<Record<string, unknown>>({
+    data: {
+      request: <T>(request: DataRequest) =>
+        Promise.resolve().then(() => ask(request) as T),
+    },
+    backupDirectory: join(directory, "backups"),
+    program: { slug: program.id, productName: program.name, version: "0.0.0" },
+    extension: "zip",
+    settings: {
+      get: () => settings,
+      set: (patch) => Promise.resolve(Object.assign(settings, patch)),
+    },
+    attachments: { directory: attachmentDirectory },
+  });
   return {
     directory,
+    attachmentDirectory,
+    backups,
     answer,
     call,
     refusal,
@@ -133,7 +164,6 @@ const createTestWorld = ({
         reader.close();
       }
     },
-    attachments: () => ask({ type: "attachments" }) as readonly string[],
     restart: (): void => {
       host.close();
       host = open();

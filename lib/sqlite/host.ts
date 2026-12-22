@@ -1,7 +1,6 @@
 import type { DataHost } from "@handijitcom/data/node";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import { RECORDS } from "@handijitcom/engine-bookkeeping-and-finance";
-import { attachmentFileNames } from "@handijitcom/domain-attachment/sqlite";
 import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
@@ -67,7 +66,6 @@ const createBookkeepingDataHost = ({
     records: RECORDS,
     isModuleOn: program.isModuleOn,
     text: program.text,
-    attachments: (db) => attachmentFileNames(db.raw),
     ...(now === undefined ? {} : { now }),
     ...(sector.modules === undefined
       ? {}

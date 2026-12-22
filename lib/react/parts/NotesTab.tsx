@@ -11,7 +11,6 @@ import {
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
-  Button,
   DataTable,
   EmptyState,
   Field,
@@ -261,7 +260,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
                 align: "end",
                 isAlwaysVisible: true,
                 render: (row) => (
-                  <Button
+                  <WriteButton
                     variant={UIVariant.GHOST}
                     size={UISize.SMALL}
                     onClick={() =>
@@ -273,7 +272,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
                     }
                   >
                     Sil
-                  </Button>
+                  </WriteButton>
                 ),
               },
             ]}

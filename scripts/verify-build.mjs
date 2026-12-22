@@ -36,6 +36,8 @@ const RULES = {
       PURE,
       /^node:(crypto|fs|os|path|sqlite)$/,
       /^@handijitcom\/[a-z][a-z-]*\/(sqlite|testing)$/,
+      // A test takes real backups of its world.
+      /^@handijitcom\/data\/node$/,
     ],
     deny: [NO_PAGE_KIT],
   },

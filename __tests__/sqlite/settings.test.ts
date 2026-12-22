@@ -83,10 +83,6 @@ describe("the tasks", () => {
 });
 
 describe("the attachments", () => {
-  it("are named to a backup", () => {
-    expect(openBooks().attachments()).toEqual([]);
-  });
-
   it("are kept only by a program that has them", () => {
     const { answer } = openBooks();
     expect(() => answer(ATTACHMENT_RECORDS_CHANNEL, {})).not.toThrow(/Unknown/);

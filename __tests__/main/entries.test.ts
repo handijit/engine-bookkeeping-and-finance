@@ -1,5 +1,10 @@
-import { readFileSync } from "node:fs";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -51,9 +56,20 @@ describe("the files kept beside a cari", () => {
   it("are kept by main, their records by the data process; a read-only program only opens them", async () => {
     const books = openBooks();
     const ali = books.account("Ali Demir");
-    const folder = mkdtempSync(join(tmpdir(), "files-"));
-    const paper = join(folder, "sozlesme.pdf");
-    writeFileSync(paper, "%PDF-1.4\n%%EOF\n");
+    const desk = mkdtempSync(join(tmpdir(), "files-"));
+    const folder = books.attachmentDirectory;
+    const papers = Object.entries({
+      pdf: "%PDF-1.4\n%%EOF\n",
+      jpg: "\u00ff\u00d8\u00ff\u00e0 photo",
+      docx: "PK\u0003\u0004 word",
+      xlsx: "PK\u0003\u0004 sheet",
+      txt: "note",
+      xml: '<?xml version="1.0"?><fatura/>',
+    }).map(([extension, content]) => {
+      const path = join(desk, `belge.${extension}`);
+      writeFileSync(path, content, "latin1");
+      return path;
+    });
     let isReadOnly = false;
     const options = bookkeepingProgramOptions(program);
     const handlers = options.extension?.handlers({
@@ -63,7 +79,7 @@ describe("the files kept beside a cari", () => {
       },
       dialog: {
         showOpenDialog: () =>
-          Promise.resolve({ canceled: false, filePaths: [paper] }),
+          Promise.resolve({ canceled: false, filePaths: papers }),
       },
       folders: { folder, attachments: folder, backups: folder },
       guard: {
@@ -85,12 +101,30 @@ describe("the files kept beside a cari", () => {
       ok: true,
     });
     const list = { method: "list", args: [entity] };
-    expect((await call(list)).value).toHaveLength(1);
-    const [name] = books.attachments();
-    expect(readFileSync(join(folder, name as string), "utf8")).toContain("PDF");
-    expect(options.backupAttachments?.(folder)).toBeDefined();
+    expect((await call(list)).value).toHaveLength(papers.length);
+    // A backup carries every one of them, whatever its type, and a restore puts them back.
+    const kept = () =>
+      readdirSync(folder, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map(({ name, parentPath }) => [
+          name,
+          readFileSync(join(parentPath, name), "latin1"),
+        ])
+        .sort();
+    const before = kept();
+    expect(before.length).toBeGreaterThanOrEqual(papers.length);
+    const taken = await books.backups.create("manual");
+    expect(taken.missing ?? []).toEqual([]);
+    rmSync(folder, { recursive: true });
+    await books.backups.restore(taken.path);
+    expect(kept()).toEqual(before);
+    // A file gone from the folder is named as the user knows it.
+    for (const [name] of before)
+      if (name?.endsWith(".docx") === true) rmSync(join(folder, name));
+    const short = await books.backups.create("manual");
+    expect(JSON.stringify(short.missing)).toContain("belge.docx");
     isReadOnly = true;
-    expect((await call(list)).value).toHaveLength(1);
+    expect((await call(list)).value).toHaveLength(papers.length);
     expect(await call({ method: "pick", args: [{ entity }] })).toMatchObject({
       ok: false,
       error: { code: "READ_ONLY" },
@@ -105,7 +139,6 @@ describe("the files kept beside a cari", () => {
       })
     );
     expect(options.extension).toBeUndefined();
-    expect(options.backupAttachments).toBeUndefined();
   });
 });
 

@@ -1,6 +1,6 @@
 // The engine's own work, driven in the built host as a user does: a card opened, a list brought
 // in and taken back, lines of the notebook, a statement, two cards made one, a stock count.
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,12 +12,12 @@ import { launchHost, passFirstStart } from "./launch";
 
 const folder = mkdtempSync(join(tmpdir(), "books-"));
 const LIST = join(folder, "cariler.csv");
-const PAPER = join(folder, "sozlesme.pdf");
+const PAPER = join(folder, "sozlesme.docx");
 writeFileSync(
   LIST,
   "\uFEFFCari adı;Cari türü;Cep telefonu;Devir borç\nAli Demir Ticaret;Müşteri;0532 555 02 02;1.500,00\nVeli Gıda;Müşteri;0532 555 03 03;0\nOva Süt;Tedarikçi;;\n"
 );
-writeFileSync(PAPER, "%PDF-1.4\n%%EOF\n");
+writeFileSync(PAPER, "PK\u0003\u0004 word");
 
 const tab = (page: Page, name: string) =>
   page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
@@ -37,7 +37,7 @@ const openCard = async (page: Page, name: string): Promise<void> => {
 };
 
 test("a small company's books, from the first card to the count", async () => {
-  const { app, page } = await launchHost();
+  const { app, page, folder: appData } = await launchHost();
   page.setDefaultTimeout(10_000);
   await passFirstStart(page, { company: "Demir Ticaret", isSample: false });
 
@@ -88,10 +88,13 @@ test("a small company's books, from the first card to the count", async () => {
   });
 
   await test.step("a paper is kept beside the cari", async () => {
-    await answerDialogs(app, { open: PAPER, save: join(folder, "kopya.pdf") });
+    await answerDialogs(app, { open: PAPER, save: join(folder, "kopya.docx") });
     await tab(page, "Belgeler");
     await page.getByRole("button", { name: "Dosya ekle" }).first().click();
     await expect(page.getByText("sozlesme").first()).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Aç: sozlesme" })
+    ).toBeVisible();
   });
 
   await test.step("a list is brought in and taken back whole", async () => {
@@ -173,5 +176,19 @@ test("a small company's books, from the first card to the count", async () => {
       page.getByRole("row", { name: /Çay 1 kg/ }).getByText("7 adet")
     ).toBeVisible();
   });
-  await app.close();
+
+  await test.step("closing takes a backup with the paper in it", async () => {
+    const backups = (): string[] =>
+      readdirSync(appData, { recursive: true, encoding: "utf8" })
+        .filter((name) => /\.(?:yedek|zip)$/u.test(name))
+        .map((name) => join(appData, name));
+    const before = backups();
+    await app.close();
+    const [taken] = backups().filter((name) => !before.includes(name));
+    expect(taken).toBeDefined();
+    // The archive's directory names the paper, a Word file, beside the data.
+    expect(readFileSync(taken as string, "latin1")).toMatch(
+      /[0-9a-f]{64}\.docx/u
+    );
+  });
 });

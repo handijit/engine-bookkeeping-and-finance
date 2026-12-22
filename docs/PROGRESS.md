@@ -36,6 +36,8 @@ notebook was written took 0.8-2.6 s (its limit is 1 s): the cold read is open, i
 
 ## Pitfalls
 
+- A write's button is `WriteButton` or carries `isWrite`; `host/tests/shell.e2e.ts` lists them all in
+  a program without a valid license: add the new ones there.
 - `ledger.aging({ accountIds })` and `ledger.balance(id)` of domain-party walk every open item
   (0.5 s each at this volume): a cari's page reads its own items.
 - A record's `:list` pages by `cursor`; the engine's own list operations page by `offset`.

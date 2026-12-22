@@ -1,6 +1,5 @@
 import { engineProgramOptions } from "@handijitcom/app-kit/program";
 import type { ProgramOptions } from "@handijitcom/app-kit/program";
-import { backupAttachments } from "@handijitcom/domain-attachment/node";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   BOOKKEEPING_CHANNELS,
@@ -11,12 +10,12 @@ import { ATTACHMENTS_WRITE, attachmentsExtension } from "./attachments";
 
 type BookkeepingProgramOptions = ReturnType<typeof engineProgramOptions> &
   Required<Pick<ProgramOptions, "outputs">> &
-  Pick<ProgramOptions, "backupAttachments" | "extension">;
+  Pick<ProgramOptions, "extension">;
 
 /**
  * The engine's part of app-kit's `startProgram`: the page's channels, those the licence guard
  * refuses in read-only mode, the nightly look at the payment promises, the files kept beside a
- * cari (in the backup too) and the outputs' names.
+ * cari and the outputs' names.
  */
 const bookkeepingProgramOptions = (
   program: BookkeepingProgramDefinition
@@ -35,11 +34,7 @@ const bookkeepingProgramOptions = (
     modules: program.modules,
   }),
   ...(program.isModuleOn("attachments")
-    ? {
-        extension: attachmentsExtension,
-        backupAttachments: (folder: string) =>
-          backupAttachments({ directory: folder }),
-      }
+    ? { extension: attachmentsExtension }
     : {}),
   outputs: () => ({ titleOf: (output: string) => OUTPUT_NAMES[output] }),
 });

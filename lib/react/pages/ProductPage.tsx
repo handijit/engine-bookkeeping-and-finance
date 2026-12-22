@@ -6,6 +6,7 @@ import {
 import {
   RecordPage,
   useNavigation,
+  useReadOnly,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import type { ProductId } from "@handijitcom/domain-product";
@@ -199,6 +200,7 @@ type ProductPageProps = { readonly id: string; readonly tab?: string };
 const ProductPage: FC<ProductPageProps> = ({ id, tab = "summary" }) => {
   const { call, show, term } = useBooks();
   const act = useAct();
+  const readOnly = useReadOnly();
   const navigation = useNavigation<Route>();
   const [revision, reload] = useRevision();
   const [dialog, setDialog] = useState<
@@ -266,7 +268,7 @@ const ProductPage: FC<ProductPageProps> = ({ id, tab = "summary" }) => {
         onEdit={() => setDialog("card")}
         onShowLabel={(label: StockLabel) => show(label)}
         onOpenDocument={(source) => {
-          if (source.canReverse) setUndoing(source);
+          if (source.canReverse && readOnly === null) setUndoing(source);
           else
             toast.info(
               `${source.label} satırı buradan geri alınmaz; gerekirse sayımla düzeltin.`

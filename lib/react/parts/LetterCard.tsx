@@ -10,7 +10,6 @@ import {
 } from "@handijitcom/app-kit/react";
 import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
-  Button,
   ConfirmDialog,
   DataTable,
   DateField,
@@ -326,13 +325,13 @@ const LetterCard: FC<LetterCardProps> = ({ account, revision, onWrite }) => {
                       >
                         Yanıtı yaz
                       </WriteButton>{" "}
-                      <Button
+                      <WriteButton
                         variant={UIVariant.GHOST}
                         size={UISize.SMALL}
                         onClick={() => setRemoving(row)}
                       >
                         Sil
-                      </Button>
+                      </WriteButton>
                     </>
                   ),
               },

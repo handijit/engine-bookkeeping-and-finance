@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 import { menu, settings } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 test("the shared parts work in the built host", async () => {
   const { app, page } = await launchHost();
@@ -30,5 +30,82 @@ test("the shared parts work in the built host", async () => {
       page.getByRole("heading", { name: "Bugün" }).first()
     ).toBeVisible();
   });
+  await app.close();
+});
+
+// ORTAK section 11: without a valid license every write is greyed and says why; reading, printing,
+// exports and backups stay open. The engine adds its own writes here: a write without `isWrite`
+// on a page's action, or a dialog that is not `WriteFormDialog`, stays open and fails.
+test("the program is read-only while its license is not valid", async () => {
+  const { app, page } = await launchReadOnlyHost("Demir Ticaret");
+  page.setDefaultTimeout(10_000);
+  // By its words: a greyed button may draw its reason beside them, which joins its name.
+  const greyed = (name: string) =>
+    expect(
+      page.getByRole("button").filter({ hasText: name }).first(),
+      name
+    ).toBeDisabled();
+  const open = (name: string) =>
+    expect(page.getByRole("button", { name }).first(), name).toBeEnabled();
+  const tab = (name: string) =>
+    page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+  await greyed("Hızlı hareket");
+  await page.getByRole("button", { name: "Tümü" }).first().click();
+  for (const name of ["Görev ekle", "İptal et", "Tamamla"]) await greyed(name);
+  await menu(page, "Cariler");
+  await greyed("Yeni cari");
+  await tab("Tümü");
+  await page.getByRole("row", { name: /Bereket Lokantası/ }).click();
+  await greyed("Hızlı hareket");
+  await open("Hesap dökümünü yazdır");
+  await page.getByRole("button", { name: "Diğer işlemler" }).click();
+  for (const name of [
+    "Mutabakat mektubu",
+    "Bilgileri düzenle",
+    "Fatura bilgileri",
+    "Limit, vade ve grup",
+    "Önceki borç",
+    "Başka cari ile birleştir",
+    "Sil",
+  ])
+    await expect(
+      page.getByRole("menuitem").filter({ hasText: name }).first(),
+      name
+    ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await tab("Hesap dökümü");
+  await page.getByRole("button", { name: "Nakit ödeme" }).click();
+  await expect(
+    page.getByRole("dialog").getByText("6.000,00 TL").first()
+  ).toBeVisible();
+  await greyed("Hareketi sil");
+  await page.keyboard.press("Escape");
+  await tab("Notlar ve söz");
+  for (const name of ["Ödeme sözü ekle", "Sil", "Görev ekle", "Not ekle"])
+    await greyed(name);
+  await tab("Mutabakat");
+  await greyed("Mutabakat mektubu yaz");
+  await tab("Belgeler");
+  await greyed("Dosya ekle");
+  await menu(page, "Ürünler");
+  await greyed("Yeni ürün");
+  await page.getByRole("row", { name: /Bulgur 5 kg/ }).click();
+  await greyed("Stok girişi");
+  await settings(page, "Firma");
+  const save = page.getByRole("button", { name: "Kaydet" }).first();
+  await expect(save).toBeDisabled();
+  await save.locator('xpath=ancestor::*[@tabindex="0"][1]').focus();
+  await expect(page.getByRole("tooltip")).toBeVisible();
+  for (const name of [
+    "Hazır açıklama ekle",
+    "Cari grubu ekle",
+    "Etiket ekle",
+    "Ürün grubu ekle",
+    "Depo ekle",
+    "Dönemi kilitle",
+  ])
+    await greyed(name);
+  await settings(page, "Yedekleme");
+  await open("Şimdi yedek al");
   await app.close();
 });

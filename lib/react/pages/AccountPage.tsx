@@ -8,7 +8,9 @@ import {
   RecordPage,
   TableCard,
   useNavigation,
+  useReadOnly,
   WriteButton,
+  WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import type { RecordTab } from "@handijitcom/app-kit/react";
 import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
@@ -19,7 +21,6 @@ import {
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   Badge,
-  Button,
   ConfirmDialog,
   DataTable,
   EmptyState,
@@ -193,11 +194,51 @@ type LineDialogProps = {
 const LineDialog: FC<LineDialogProps> = ({ line, onClose, onReversed }) => {
   const { call } = useBooks();
   const act = useAct();
+  const readOnly = useReadOnly();
   const load = useLoad(
     () => call<Movement>("party.movement:get", line),
     [line]
   );
   const movement = load.data;
+  const content =
+    movement === null ? null : (
+      <FormGrid>
+        <Value label="Tarih" value={formatDate(movement.date)} />
+        <Value
+          label={movement.side === "debit" ? "Borç" : "Alacak"}
+          value={moneyText(movement.amount, movement.currency)}
+        />
+        <Value
+          label="Kalan"
+          value={moneyText(movement.open_amount, movement.currency)}
+        />
+        <Value
+          label="Vade"
+          value={
+            movement.due_date === null ? "–" : formatDate(movement.due_date)
+          }
+        />
+        {movement.currency === "TRY" ? null : (
+          <Value label="Kur" value={formatRate(movement.rate as never)} />
+        )}
+        <FormGridItem span={12}>
+          <ReadOnlyValue label="Açıklama" value={movement.description ?? "–"} />
+        </FormGridItem>
+      </FormGrid>
+    );
+  // Read-only, the line is still looked at; its button is greyed and says why.
+  if (readOnly !== null)
+    return (
+      <WriteFormDialog
+        isOpen
+        onClose={onClose}
+        title="Cari hareketi"
+        submitLabel="Hareketi sil"
+        onSubmit={onClose}
+      >
+        {content}
+      </WriteFormDialog>
+    );
   return (
     <ConfirmDialog
       isOpen
@@ -219,34 +260,7 @@ const LineDialog: FC<LineDialogProps> = ({ line, onClose, onReversed }) => {
           onReversed();
       }}
     >
-      {movement === null ? null : (
-        <FormGrid>
-          <Value label="Tarih" value={formatDate(movement.date)} />
-          <Value
-            label={movement.side === "debit" ? "Borç" : "Alacak"}
-            value={moneyText(movement.amount, movement.currency)}
-          />
-          <Value
-            label="Kalan"
-            value={moneyText(movement.open_amount, movement.currency)}
-          />
-          <Value
-            label="Vade"
-            value={
-              movement.due_date === null ? "–" : formatDate(movement.due_date)
-            }
-          />
-          {movement.currency === "TRY" ? null : (
-            <Value label="Kur" value={formatRate(movement.rate as never)} />
-          )}
-          <FormGridItem span={12}>
-            <ReadOnlyValue
-              label="Açıklama"
-              value={movement.description ?? "–"}
-            />
-          </FormGridItem>
-        </FormGrid>
-      )}
+      {content}
     </ConfirmDialog>
   );
 };
@@ -320,7 +334,7 @@ const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
               align: "end",
               isAlwaysVisible: true,
               render: (row) => (
-                <Button
+                <WriteButton
                   variant={UIVariant.GHOST}
                   size={UISize.SMALL}
                   onClick={() =>
@@ -332,7 +346,7 @@ const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
                   }
                 >
                   Sil
-                </Button>
+                </WriteButton>
               ),
             },
           ]}
@@ -713,6 +727,7 @@ const AccountPage: FC<AccountPageProps> = ({
                       entity={{ type: "party.account", id }}
                       categories={DOCUMENT_KINDS}
                       title="Belgeler"
+                      hasOpenButton
                       today={state.today}
                     />
                   ),
