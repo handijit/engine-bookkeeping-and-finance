@@ -260,10 +260,13 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
       for (const { source } of legs) needed.set(keyOf(source), source);
     const all = linesOf([...needed.values()]);
     const valueOf = new Map(all.map((line) => [keyOf(line), line.value]));
+    // A leg's finer source (a product group) counts when it has a code of its own.
     const codeOf = ({ finer, source }: Leg): string | null =>
-      (finer === undefined ? null : (valueOf.get(keyOf(finer)) ?? null)) ??
-      valueOf.get(keyOf(source)) ??
-      null;
+      [finer, source]
+        .map((each) =>
+          each === undefined ? null : (valueOf.get(keyOf(each)) ?? null)
+        )
+        .find((value) => value !== null) ?? null;
     const lines: BookLine[] = [];
     const missing = new Set<string>();
     vouchers.forEach(({ date, legs, reference, text }: Voucher, index) => {
