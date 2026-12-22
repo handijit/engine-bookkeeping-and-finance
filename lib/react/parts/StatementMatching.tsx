@@ -8,6 +8,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import {
   ChipGroup,
+  ConfirmDialog,
   DataTable,
   EmptyState,
   formatDate,
@@ -85,6 +86,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
   const [view, setView] = useState<View>("waiting");
   const [open, setOpen] = useState<Open | null>(null);
   const [isConfirming, setConfirming] = useState(false);
+  const [isAsking, setAsking] = useState(false);
   const [revision, reload] = useRevision();
   const state = useLoad(
     () => call<State>("reconciliation.state", { account: account.id }),
@@ -120,9 +122,9 @@ const StatementMatching: FC<StatementMatchingProps> = ({
   // A foreign line asks its rate in the dialog, unless its money is written already.
   const isReady = ({ target }: Offer): boolean =>
     account.currency === "TRY" || target.kind === "movement";
-  const sure = (offers.data ?? []).filter(
-    (offer) => offer.isSure && isReady(offer)
-  );
+  const ready = (offers.data ?? []).filter(isReady);
+  const sure = ready.filter(({ isSure }) => isSure);
+  const guesses = ready.length - sure.length;
   const saved = (): void => {
     reload();
     onChanged();
@@ -347,6 +349,17 @@ const StatementMatching: FC<StatementMatchingProps> = ({
                 {`Kesin önerileri onayla (${String(sure.length)})`}
               </WriteButton>
             ) : null}
+            {view === "waiting" && guesses > 0 ? (
+              <WriteButton
+                type="button"
+                variant={UIVariant.SECONDARY}
+                size={UISize.SMALL}
+                disabled={isConfirming}
+                onClick={() => setAsking(true)}
+              >
+                {`Hepsini onayla (${String(ready.length)})`}
+              </WriteButton>
+            ) : null}
             {account.is_active ? load : null}
           </>
         }
@@ -371,6 +384,18 @@ const StatementMatching: FC<StatementMatchingProps> = ({
           />
         )}
       </TableCard>
+      <ConfirmDialog
+        isOpen={isAsking}
+        onClose={() => setAsking(false)}
+        kind="neutral"
+        title={`${String(ready.length)} önerinin hepsi onaylansın mı?`}
+        description={`${String(guesses)} öneri kesin değil: carisi yalnız açıklamadan ya da tutardan tahmin edildi. Listede gözden geçirdiyseniz onaylayın; yanlış çıkan satırın eşleşmesini sonra kaldırabilirsiniz.`}
+        confirmLabel="Hepsini onayla"
+        onConfirm={async () => {
+          setAsking(false);
+          await confirm(ready);
+        }}
+      />
       {dialog !== null && open?.kind === "match" ? (
         <MatchDialog
           {...dialog}

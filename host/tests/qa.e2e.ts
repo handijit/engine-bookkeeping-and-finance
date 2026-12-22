@@ -69,16 +69,34 @@ const moneyAccount =
     await p.getByRole("heading", { name }).first().waitFor();
   };
 
-/** Opens a document from every document, by what its row says. */
+/** Opens a document from every document, by what its row says; `ready` is what its page shows. */
 const document =
-  (row: RegExp) =>
+  (row: RegExp, ready = "Tutar") =>
   async (page: QaPage): Promise<void> => {
     const p = asPage(page);
     await menu(p, "Faturalar");
     await tab(page, "Tümü");
     await p.getByRole("row", { name: row }).first().click();
-    await p.getByRole("tab", { name: /^Belge/ }).waitFor();
+    await p.getByRole("heading", { name: ready }).first().waitFor();
   };
+
+/** What GİB's file asks of the company, typed once in Ayarlar. */
+const companyOf = async (p: Page): Promise<void> => {
+  await settings(p, "Firma");
+  for (const [name, value] of [
+    ["Vergi dairesi", "Kadıköy"],
+    ["Vergi no", "1234567890"],
+    ["Adres", "Bağdat Caddesi 1"],
+    ["İlçe", "Kadıköy"],
+    ["İl", "İstanbul"],
+  ] as const)
+    await p.getByRole("textbox", { name, exact: true }).fill(value);
+  await p.getByRole("button", { name: "Kaydet" }).first().click();
+  await p
+    .getByText(/kaydedildi/)
+    .first()
+    .waitFor();
+};
 
 /** Opens a cheque from all of them, by its number. */
 const cheque =
@@ -182,18 +200,18 @@ const ALLOW = [
 
 const folder = mkdtempSync(join(tmpdir(), "qa-files-"));
 const SAVED = join(folder, "kaydedilen.xlsx");
-/** Five lines the program is sure of: the names of the sample's cari. */
+/** Five lines the program is sure of: a cari's name and what one of its debts still owes. */
 const STATEMENT = join(folder, "ekstre.csv");
 writeFileSync(
   STATEMENT,
   [
     "\uFEFFTarih;Açıklama;Tutar",
     ...[
-      ["BEREKET LOKANTASI", "310,00"],
-      ["AYDIN MARKET", "320,00"],
-      ["NIL PASTANESI", "330,00"],
-      ["CINAR KAFE", "340,00"],
-      ["MARMARA OTEL", "350,00"],
+      ["BEREKET LOKANTASI", "9.150,00"],
+      ["AYDIN MARKET", "12.750,00"],
+      ["NIL PASTANESI", "4.540,96"],
+      ["CINAR KAFE", "1.302,90"],
+      ["MARMARA OTEL", "3.632,10"],
     ].map(([name, amount]) => `20.12.2026;HAVALE ${name};${amount}`),
     "",
   ].join("\n")
@@ -331,7 +349,10 @@ test("QA gates", async () => {
       { name: "İrsaliye", open: document(/Marmara Otel.*irsaliye/i) },
       { name: "İptal fatura", open: document(/Güneş Büfe.*İptal/) },
       { name: "Yeni fatura", open: newDocument },
-      { name: "Taslak fatura", open: document(/Aydın Market.*Taslak/) },
+      {
+        name: "Taslak fatura",
+        open: document(/Aydın Market.*Taslak/, "Bilgiler"),
+      },
       ...[
         "Alış faturası gir",
         "İrsaliye kes",
@@ -509,10 +530,18 @@ test("QA gates", async () => {
           await moneyAccount("Ziraat Bankası")(page);
           await tab(page, "Ekstre eşleştirme");
         },
-        dialogs: ["Eşleştir", "Değiştir", "Yok say"].map((name) => ({
-          name,
-          open: button(name),
-        })),
+        dialogs: ["Eşleştir", "Değiştir", "Yok say"]
+          .map((name) => ({
+            name,
+            open: button(name),
+          }))
+          .concat({
+            name: "Hepsini onayla",
+            open: (page) =>
+              asPage(page)
+                .getByRole("button", { name: /^Hepsini onayla/ })
+                .click(),
+          }),
       },
       {
         name: "Ekstre yükleme",
@@ -708,10 +737,14 @@ test("QA gates", async () => {
           await p.getByText("Sütunlar").first().waitFor();
           await button("İleri")(page);
           await button("Satırları al")(page);
+          // The file's five and the sample's four; the one of no cari stays.
+          await p.getByRole("button", { name: /^Hepsini onayla/ }).click();
           await p
-            .getByRole("button", { name: /^Kesin önerileri onayla/ })
+            .getByRole("alertdialog")
+            .or(p.getByRole("dialog"))
+            .getByRole("button", { name: "Hepsini onayla" })
             .click();
-          await p.getByRole("button", { name: /^Eşleşen \([1-9]/ }).waitFor();
+          await p.getByText(/^9 satır eşleşti/).waitFor();
         },
       },
       {
@@ -734,7 +767,8 @@ test("QA gates", async () => {
         budget: { clicks: 3 },
         start: async (page) => {
           await answerDialogs(app, { open: STATEMENT, save: SAVED });
-          await document(/Marmara Otel.*SFT/)(page);
+          await companyOf(asPage(page));
+          await document(/SFT.*Marmara Otel/)(page);
         },
         run: async (page) => {
           await more("e-Fatura XML olarak kaydet")(page);

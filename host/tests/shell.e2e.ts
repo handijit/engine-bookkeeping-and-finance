@@ -57,7 +57,7 @@ test("the program is read-only while its license is not valid", async () => {
   await tab("Tümü");
   await page.getByRole("row", { name: /Bereket Lokantası/ }).click();
   await greyed("Tahsil et");
-  await open("Gecikme mektubu yazdır");
+  await open("Hesap dökümünü yazdır");
   await page.getByRole("button", { name: "Diğer işlemler" }).click();
   for (const name of [
     "Hızlı hareket",
@@ -199,6 +199,7 @@ test("the program is read-only while its license is not valid", async () => {
   await tab("Ekstre eşleştirme");
   for (const name of [
     "Kesin önerileri onayla",
+    "Hepsini onayla",
     "Ekstre yükle",
     "Onayla",
     "Eşleştir",

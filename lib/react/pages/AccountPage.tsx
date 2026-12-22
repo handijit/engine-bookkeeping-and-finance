@@ -598,7 +598,8 @@ const AccountPage: FC<AccountPageProps> = ({
                 isWrite: true,
               }
         }
-        secondaryActions={[
+        // The prints stand beside the step in this order: the statement is the first of them.
+        actions={[
           {
             id: "print",
             label: "Hesap dökümünü yazdır",
@@ -612,8 +613,6 @@ const AccountPage: FC<AccountPageProps> = ({
                 },
               }),
           },
-        ]}
-        actions={[
           ...(has("billing")
             ? [
                 {
