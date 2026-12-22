@@ -1,15 +1,105 @@
-// S16: a notebook of 20,000 cariler and 300,000 movements, written through the engine. Run by
-// hand (`VOLUME=1 npx vitest run volume`), its figures are kept in docs/PROGRESS.md.
+// S16: a notebook of 20,000 cariler, 500,000 documents and 2,000,000 movements. A company of 200
+// cariler is written through the engine, then its rows are copied under new ids a hundred times:
+// what the lists read is what the engine wrote. Run by hand (`VOLUME=1 npx vitest run volume`);
+// its figures are kept in docs/PROGRESS.md.
 import { performance } from "node:perf_hooks";
 
+import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
 import { expect, it } from "vitest";
 
 import { openBooks } from "../support/books";
 
-const ACCOUNTS = Number(process.env["VOLUME_ACCOUNTS"] ?? 20_000);
-const PER_ACCOUNT = 15;
+const COMPANY = Number(process.env["VOLUME_COMPANY"] ?? 200);
+const COPIES = Number(process.env["VOLUME_COPIES"] ?? 100);
+const DOCUMENTS = 25;
+const ENTRIES = 65;
+const PAYMENTS = 10;
 const NAMES = ["Aydın", "Bereket", "Çınar", "Demir", "Güneş", "İpek", "Şahin"];
 const TRADES = ["Market", "Lokanta", "Kafe", "Otel", "Gıda", "Ticaret"];
+
+type Db = BookkeepingWorld["data"]["db"];
+
+/** The tables whose rows are a cari's own; the rest (goods, tills, series) stay one. */
+const COPIED = [
+  "party_contact",
+  "party_account",
+  "party_movement",
+  "party_allocation",
+  "party_balance",
+  "party_open_item",
+  "party_item_due",
+  "commercialdocument_document",
+  "commercialdocument_line",
+  "commercialdocument_tax",
+  "treasury_movement",
+  "stock_movement",
+];
+/** What must differ in each copy beside the ids: names, their search and the numbers. */
+const NAMED: Readonly<Record<string, readonly string[]>> = {
+  party_contact: [
+    "code",
+    "code_key",
+    "name",
+    "name_key",
+    "name_sort",
+    "search",
+  ],
+  party_account: ["code", "code_key"],
+  commercialdocument_document: [
+    "number",
+    "party_name",
+    "search",
+    "external_ref",
+  ],
+  treasury_movement: ["number"],
+};
+
+/** Copies the company's rows `COPIES - 1` times; an id's first eight digits name the copy. */
+const copyCompany = (db: Db): void => {
+  db.exec("CREATE TEMP TABLE own_id (id TEXT PRIMARY KEY) WITHOUT ROWID");
+  const columnsOf = (table: string): string[] =>
+    (
+      db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as {
+        name: string;
+      }[]
+    ).map(({ name }) => name);
+  for (const table of COPIED)
+    if (columnsOf(table).includes("id"))
+      db.exec(`INSERT INTO own_id SELECT id FROM ${table}`);
+  const copies = COPIED.filter(
+    (table) => db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get() !== undefined
+  ).map((table) => {
+    const columns = columnsOf(table);
+    const values = columns.map((column) => {
+      const isId = db
+        .prepare(
+          `SELECT 1 FROM ${table} WHERE ${column} IN (SELECT id FROM own_id) LIMIT 1`
+        )
+        .get();
+      if (isId !== undefined)
+        return `CASE WHEN ${column} IN (SELECT id FROM own_id)
+          THEN printf('%08x', ?1) || substr(${column}, 9) ELSE ${column} END`;
+      return NAMED[table]?.includes(column) === true
+        ? `${column} || ' ' || ?1`
+        : column;
+    });
+    db.exec(`CREATE TEMP TABLE of_${table} AS SELECT * FROM ${table}`);
+    return db.prepare(
+      `INSERT INTO ${table} (${columns.join(", ")}) SELECT ${values.join(", ")} FROM of_${table}`
+    );
+  });
+  for (let copy = 1; copy < COPIES; copy += 1) {
+    db.exec("BEGIN");
+    for (const insert of copies) insert.run(copy);
+    db.exec("COMMIT");
+  }
+  // The one stock and the one bank hold what every copy moved.
+  db.exec(`UPDATE treasury_balance SET (balance, balance_base) = (SELECT SUM(amount), SUM(amount_base)
+    FROM treasury_movement m WHERE m.account_id = treasury_balance.account_id)`);
+  db.exec(`UPDATE stock_summary SET quantity = (SELECT SUM(m.direction * m.quantity)
+    FROM stock_movement m WHERE m.variant_id = stock_summary.variant_id
+      AND m.warehouse_id = stock_summary.warehouse_id)`);
+};
 
 it.runIf(process.env["VOLUME"] === "1")(
   "answers the lists, the search, a card and the aging of a large notebook in time",
@@ -18,39 +108,101 @@ it.runIf(process.env["VOLUME"] === "1")(
       new Date(Date.UTC(2026, 11, 20 - (index % 360)))
         .toISOString()
         .slice(0, 10);
-    let busiest = "";
+    const say = (words: string): void => {
+      process.stdout.write(`${words}\n`);
+    };
     const started = performance.now();
+    let engine: BookkeepingWorld | undefined;
     const books = openBooks({
       sector: {
-        sample: (call) => {
-          for (let index = 0; index < ACCOUNTS; index += 1) {
-            const { row } = call<{ row: { id: string } }>(
-              "party.account:save",
-              {
-                name: `${NAMES[index % 7] ?? ""} ${TRADES[index % 6] ?? ""} ${String(index)}`,
-                kind: index % 5 === 0 ? "supplier" : "customer",
-                phone: `0533${String(index).padStart(7, "0")}`,
-              }
-            );
-            if (index === 0) busiest = row.id;
-            // The first is the busy one: a statement of a thousand lines.
-            const lines = index === 0 ? 1_000 : PER_ACCOUNT;
-            for (let line = 0; line < lines; line += 1)
-              call("party.quickMovement", {
-                account: row.id,
-                amount: 1_000 + ((index + line) % 900) * 100,
-                side: line % 3 === 2 ? "credit" : "debit",
-                date: dayOf(index + line * 24),
-                description: "Toptan gıda",
-              });
-          }
+        operations: (world) => {
+          engine = world;
+          return {};
         },
       },
     });
-    books.call("sample.load");
-    process.stdout.write(
-      `written in ${String(Math.round((performance.now() - started) / 1_000))} s\n`
+    const { call, save } = books;
+    const bank = save("treasury.account", { name: "Halkbank", kind: "bank" });
+    for (let index = 0; index < 40; index += 1)
+      save("catalog.product", {
+        name: `Ürün ${String(index)}`,
+        opening_stock: 900_000_000,
+        sale_price: 1_000_000,
+      });
+    const goods = call<{ variant: string; itemType: string; name: string }[]>(
+      "billing.goods.find",
+      { limit: 40 }
     );
+    for (let index = 0; index < COMPANY; index += 1) {
+      const isSupplier = index % 5 === 0;
+      const { id: account } = books.account(
+        `${NAMES[index % 7] ?? ""} ${TRADES[index % 6] ?? ""} ${String(index)}`,
+        {
+          kind: isSupplier ? "supplier" : "customer",
+          phone: `0533${String(index).padStart(7, "0")}`,
+        }
+      );
+      for (let line = 0; line < DOCUMENTS; line += 1) {
+        const item = goods[(index + line) % goods.length];
+        const date = dayOf(index + line * 14);
+        const draft = call<object>("billing.document.write", {
+          type: isSupplier ? "purchase_invoice" : "sales_invoice",
+          date,
+          dueDate: date,
+          accountId: account,
+          ...(isSupplier ? { externalRef: `T-${String(line)}` } : {}),
+          lines: [
+            {
+              ...(line % 2 === 0
+                ? { item: { type: item?.itemType, id: item?.variant } }
+                : {}),
+              description: item?.name ?? "",
+              quantity: 10_000 * (1 + (line % 5)),
+              unitCode: "C62",
+              unitPrice: 1_000_000,
+              vatRate: 2_000,
+            },
+          ],
+        });
+        call("billing.invoice.issue", draft);
+      }
+      const side = isSupplier ? "credit" : "debit";
+      for (let line = 0; line < ENTRIES; line += 1)
+        call("party.quickMovement", {
+          account,
+          amount: 1_000 + ((index + line) % 900) * 100,
+          side,
+          date: dayOf(index + line * 5),
+          description: "Toptan gıda",
+        });
+      // Nine tenths of it is settled, the oldest first.
+      const { balance } = call<{ balance: number }>("party.account.state", {
+        account,
+      });
+      for (let line = 0; line < PAYMENTS; line += 1)
+        call(isSupplier ? "billing.pay" : "billing.collect", {
+          account,
+          amount: Math.floor(Math.abs(balance) * 0.09),
+          method: "wire_transfer",
+          place: bank.id,
+          date: dayOf(line * 30),
+        });
+    }
+    const { db } = (engine as BookkeepingWorld).data;
+    copyCompany(db);
+    // One cari is the busy one: a statement of a thousand lines, written into the full file.
+    const busiest = books.account("Yoğun Market").id;
+    for (let line = 0; line < 1_000; line += 1)
+      books.entry(busiest, 1_000 + line, { date: dayOf(line) });
+    say(
+      `written in ${String(Math.round((performance.now() - started) / 1_000))} s`
+    );
+    for (const table of COPIED) {
+      const { rows } = db
+        .prepare(`SELECT COUNT(*) AS rows FROM ${table}`)
+        .get() as { rows: number };
+      say(`${table}: ${String(rows)}`);
+    }
     const limits: readonly [string, number, string, object][] = [
       ["general search", 150, "shell.search", { text: "çınar kafe" }],
       ["search by phone", 150, "shell.search", { text: "05330012345" }],
@@ -79,6 +231,50 @@ it.runIf(process.env["VOLUME"] === "1")(
         1_000,
         "party.account.statement",
         { account: busiest, from: "2026-01-01", to: "2026-12-31" },
+      ],
+      ["dues", 300, "schedules.due:list", { limit: 100 }],
+      [
+        "dues, searched",
+        300,
+        "schedules.due:list",
+        { search: "bereket", limit: 100 },
+      ],
+      [
+        "dues of a month",
+        300,
+        "schedules.due.days",
+        { from: "2026-12-01", to: "2026-12-31" },
+      ],
+      ["documents", 300, "billing.document:list", { limit: 100 }],
+      [
+        "documents, searched",
+        300,
+        "billing.document:list",
+        { search: "bereket", limit: 100 },
+      ],
+      [
+        "overdue documents",
+        300,
+        "billing.document:list",
+        { filters: { state: ["overdue"] }, limit: 100 },
+      ],
+      [
+        "money",
+        300,
+        "treasury.movement:list",
+        { filters: { account: [bank.id] }, limit: 100 },
+      ],
+      [
+        "VAT report",
+        2_000,
+        "dashboard.report.page",
+        { id: "billing.vat", request: {} },
+      ],
+      [
+        "a month's books",
+        5_000,
+        "accountingExport.check",
+        { period: "2026-11" },
       ],
       ["debtors", 1_000, "party.account.debtors", { limit: 100 }],
       ["today", 1_000, "dashboard.today", {}],
@@ -112,8 +308,8 @@ it.runIf(process.env["VOLUME"] === "1")(
         books.call(channel, input);
         return performance.now() - at;
       });
-      process.stdout.write(
-        `${name}: ${times.map((time) => time.toFixed(1)).join(" / ")} ms (${String(limit)})\n`
+      say(
+        `${name}: ${times.map((time) => time.toFixed(1)).join(" / ")} ms (${String(limit)})`
       );
       // The first read too: it is the one a person waits for.
       return Math.max(...times) > limit;

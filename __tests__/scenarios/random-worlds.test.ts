@@ -423,7 +423,10 @@ const STEPS: Readonly<
     return answer;
   },
   undo: (world) => {
+    const last = world.host.call<{ label: string } | null>("core.undo.peek");
     const answer = ask(world, "core.undo", {});
+    // A month whose codes are taken away is another month: it is handed over again.
+    if (last?.label === "Hesap kodları") world.handed = null;
     // What was undone may be the lock itself, or a new account.
     const [lock] = world.host.call<{ lockedThrough: string }[]>(
       "settings.period.list"
