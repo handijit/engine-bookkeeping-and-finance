@@ -83,7 +83,7 @@ const openMonth = () => {
     issue: (
       type: string,
       account: Id,
-      line: object,
+      line: object = {},
       more: object = {}
     ): string => {
       const start = call<object>("billing.document.start", {

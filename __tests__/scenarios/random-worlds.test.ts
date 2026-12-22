@@ -1,5 +1,6 @@
 import { checkWorlds, runWorld } from "@handijitcom/engine-kit/testing";
 import type { Invariant, WorldStep } from "@handijitcom/engine-kit/testing";
+import { checkStatements } from "@handijitcom/matching/testing";
 import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
 import { createTestWorld } from "@handijitcom/engine-bookkeeping-and-finance/testing";
 import type { TestWorld } from "@handijitcom/engine-bookkeeping-and-finance/testing";
@@ -17,6 +18,8 @@ type World = {
   readonly spending: string;
   /** What the locked days held when they were locked (invariant 7). */
   locked: { readonly to: string; readonly lines: string } | null;
+  /** The month handed to the accountant, with the file as it was that day. */
+  handed: { readonly id: string; readonly file: string } | null;
 };
 
 const START = Date.parse("2026-11-02T09:00:00Z");
@@ -36,10 +39,32 @@ const setup = (): World => {
   });
   const save = (channel: string, values: object): string =>
     host.call<{ id: string }>(`${channel}:save`, values).id;
+  host.call("accountingExport.codes.save", {
+    items: host
+      .call<{ type: string; code: string; side: string }[]>(
+        "accountingExport.codes",
+        {}
+      )
+      .map(({ code, side, type }) => ({ type, code, side, value: type })),
+  });
   const second = save("catalog.warehouse", {
     code: "D2",
     name: "Depo 2",
     kind: "warehouse",
+  });
+  const money = [
+    { name: "Merkez kasa", kind: "cash", opening_balance: 200_000 },
+    { name: "Şube kasası", kind: "cash" },
+    { name: "Banka", kind: "bank", opening_balance: 500_000 },
+  ].map((account) => save("treasury.account", account));
+  const spending = save("treasury.category", { name: "Yakıt" });
+  save("schedules.recurring", {
+    name: "Kira",
+    kind: "payment",
+    category: spending,
+    amount: 30_000,
+    frequency: "weekly",
+    start: "2026-10-20",
   });
   return {
     host,
@@ -57,13 +82,10 @@ const setup = (): World => {
       save("catalog.product", { name, opening_stock: 100_000 })
     ),
     warehouses: [(engine as BookkeepingWorld).warehouse(), second],
-    money: [
-      { name: "Merkez kasa", kind: "cash", opening_balance: 200_000 },
-      { name: "Şube kasası", kind: "cash" },
-      { name: "Banka", kind: "bank", opening_balance: 500_000 },
-    ].map((account) => save("treasury.account", account)),
-    spending: save("treasury.category", { name: "Yakıt" }),
+    money,
+    spending,
     locked: null,
+    handed: null,
   };
 };
 
@@ -104,6 +126,52 @@ const linesTo = (world: World, to: string): string =>
       to
     ),
   ]);
+
+const chequesOf = (world: World) =>
+  all<{ id: string; kind: string }>(
+    world,
+    "SELECT id, kind FROM treasury_cheque WHERE deleted_at IS NULL ORDER BY id"
+  );
+
+const duesOf = ({ host }: World) =>
+  host.call<{
+    rows: { id: string; kind: string; open_amount: number; account: string }[];
+  }>("schedules.due:list", { limit: 200 }).rows;
+
+const waitingLine = (world: World, draw: number) => {
+  const lines = all<{ id: string; version: number; amount: number }>(
+    world,
+    `SELECT id, version, amount FROM matching_statement_line
+      WHERE deleted_at IS NULL AND ignored = 0 ORDER BY id`
+  );
+  return lines.length === 0 ? undefined : pick(lines, draw);
+};
+
+/** What is settled against the statement lines (invariant 9). */
+const SETTLED = `SELECT statement_line_id AS line_id, amount FROM treasury_movement
+  WHERE statement_line_id IS NOT NULL AND deleted_at IS NULL
+    AND reversed_by IS NULL AND reversal_of IS NULL`;
+
+/** The file of a handed month; a refusal when the month has changed since. */
+const fileOf = (world: World, id: string): string =>
+  JSON.stringify(
+    world.host.answer("outputs.excel", {
+      output: "accounting-export",
+      record: id,
+    })
+  );
+
+/** The accountant's codes know what the world has added since: every line has one. */
+const giveCodes = (world: World): void => {
+  world.host.call("accountingExport.codes.save", {
+    items: world.host
+      .call<
+        { type: string; code: string; side: string; value: string | null }[]
+      >("accountingExport.codes", {})
+      .filter(({ value }) => value === null)
+      .map(({ code, side, type }) => ({ type, code, side, value: type })),
+  });
+};
 
 const STEPS: Readonly<
   Record<string, (world: World, draws: readonly number[]) => unknown>
@@ -205,8 +273,11 @@ const STEPS: Readonly<
       keep: pick(world.accounts, keep),
       merge: merged,
     });
-    if (answer === "ok")
+    if (answer === "ok") {
       world.accounts.splice(world.accounts.indexOf(merged), 1);
+      // The month's lines carry another cari's name now: it is handed over again.
+      world.handed = null;
+    }
     return answer;
   },
   spend: (world, [from = 0, amount = 0, back = 0]) =>
@@ -351,6 +422,196 @@ const STEPS: Readonly<
     if (answer === "ok") world.locked = { to, lines: linesTo(world, to) };
     return answer;
   },
+  handOver: (world) => {
+    if (world.handed !== null) return "handed";
+    giveCodes(world);
+    const answer = world.host.answer<{ ok: boolean; value?: { id: string } }>(
+      "accountingExport.build",
+      { period: "2026-10" }
+    );
+    if (answer.value === undefined) return "refused";
+    done.add("accountingExport.build");
+    const { id } = answer.value;
+    world.handed = { id, file: fileOf(world, id) };
+    // A later lock the user had put stays; an earlier one moves to the month's end.
+    if (world.locked === null || world.locked.to < "2026-10-31")
+      world.locked = { to: "2026-10-31", lines: linesTo(world, "2026-10-31") };
+    return "ok";
+  },
+  cheque: (world, [who = 0, way = 0, amount = 0, ahead = 0, back = 0]) =>
+    ask(world, way < 0.7 ? "cheques.receive" : "cheques.issue", {
+      account: pick(world.accounts, who),
+      date: dayOf(world, Math.floor(back * 5)),
+      items: [
+        {
+          kind: amount < 0.8 ? "cheque" : "promissory_note",
+          number: String(Math.floor(amount * 1e9)),
+          due_date: dayOf(world, -Math.floor(ahead * 30)),
+          amount: 1 + Math.floor(amount * 60_000),
+          bank: "Banka",
+        },
+      ],
+    }),
+  moveCheque: (world, [which = 0, way = 0, where = 0, who = 0, fee = 0]) => {
+    const cheques = chequesOf(world);
+    if (cheques.length === 0) return "none";
+    const { id, kind } = pick(cheques, which);
+    const { next } = world.host.call<{ next: string[] }>("cheques.view", {
+      id,
+    });
+    if (next.length === 0) return "closed";
+    const to = pick(next, way);
+    const isParty = to === "endorsed";
+    const isPlaced = [
+      "sent_for_collection",
+      "pledged",
+      "collected",
+      "paid",
+    ].includes(to);
+    return ask(world, "cheques.move", {
+      ids: [id],
+      to,
+      place: isPlaced ? pick(world.money, where) : null,
+      account: isParty ? pick(world.accounts, who) : null,
+      ...(to === "bounced" && fee < 0.5 ? { fee: 250 } : {}),
+      ...(to === "bounced" && kind === "cheque"
+        ? { bank_note: "Karşılığı yoktur", bank_liability: 0 }
+        : {}),
+    });
+  },
+  takeBackCheque: (world, [which = 0]) => {
+    const cheques = chequesOf(world);
+    return cheques.length === 0
+      ? "none"
+      : ask(world, "cheques.takeBack", { id: pick(cheques, which).id });
+  },
+  recur: (world) => ask(world, "schedules.recurring.run", {}),
+  postpone: (world, [which = 0, ahead = 0]) => {
+    const dues = duesOf(world);
+    if (dues.length === 0) return "none";
+    const due = pick(dues, which);
+    return ask(world, "schedules.postpone", {
+      id: due.id,
+      dueDate: dayOf(world, -Math.floor(ahead * 40)),
+      reason: "Anlaştık",
+    });
+  },
+  payPlanned: (world, [which = 0, from = 0, way = 0]) => {
+    const planned = duesOf(world).filter(({ kind }) => kind === "planned");
+    if (planned.length === 0) return "none";
+    const { id } = pick(planned, which);
+    return way < 0.7
+      ? ask(world, "schedules.planned.pay", {
+          id,
+          place: pick(world.money, from),
+        })
+      : ask(world, "schedules.planned.skip", { id });
+  },
+  lateCharge: (world, [pct = 0, who = 0]) => {
+    const { version } = world.host.call<{ version: number | null }>(
+      "schedules.rule.get",
+      {}
+    );
+    ask(world, "schedules.rule.save", {
+      version,
+      earlyPct: 0,
+      earlyMinDays: 0,
+      latePct: Math.floor(pct * 500),
+      graceDays: 0,
+    });
+    return ask(world, "schedules.lateCharge.draft", {
+      account: pick(world.accounts, who),
+    });
+  },
+  statement: (world, [first = 0, second = 0, back = 0]) => {
+    // One line is money the program may know, the other is the bank's own.
+    const known = all<{ amount: number; date: string }>(
+      world,
+      "SELECT amount, date FROM treasury_movement WHERE account_id = ? ORDER BY id",
+      world.money[2] as string
+    );
+    const like = pick(known, first);
+    return ask(world, "reconciliation.file.import", {
+      account: world.money[2],
+      fileName: "ekstre.xlsx",
+      rows: [
+        [like.date, "HAVALE", like.amount],
+        [
+          dayOf(world, Math.floor(back * 5)),
+          `EFT ${String(Math.floor(second * 1e6))}`,
+          Math.floor((second - 0.5) * 40_000) + 0.5,
+        ],
+      ],
+      mapping: { date: 0, description: 1, amount: 2 },
+    });
+  },
+  matchLine: (world, [which = 0, way = 0, who = 0, where = 0]) => {
+    const line = waitingLine(world, which);
+    if (line === undefined) return "none";
+    const money = all<{ id: string }>(
+      world,
+      "SELECT id FROM treasury_movement WHERE account_id = ? AND amount = ? ORDER BY id",
+      world.money[2] as string,
+      String(line.amount)
+    );
+    const target =
+      way < 0.4 && money.length > 0
+        ? { kind: "movement", movement: pick(money, who).id }
+        : way < 0.6
+          ? { kind: "account", account: pick(world.accounts, who) }
+          : way < 0.8
+            ? { kind: "transfer", place: pick(world.money, where) }
+            : { kind: "category", category: world.spending };
+    return ask(world, "reconciliation.match", {
+      items: [{ line: line.id, target }],
+    });
+  },
+  confirmSure: (world) => {
+    const sure = world.host
+      .call<{ line: string; isSure: boolean; target: object }[]>(
+        "reconciliation.suggest",
+        { account: world.money[2] }
+      )
+      .filter(({ isSure }) => isSure);
+    return sure.length === 0
+      ? "none"
+      : ask(world, "reconciliation.match", {
+          items: sure.map(({ line, target }) => ({ line, target })),
+        });
+  },
+  unmatch: (world, [which = 0, way = 0]) => {
+    const lines = all<{ id: string }>(
+      world,
+      "SELECT id FROM matching_statement_line WHERE deleted_at IS NULL ORDER BY id"
+    );
+    return lines.length === 0
+      ? "none"
+      : ask(world, "reconciliation.unmatch", {
+          line: pick(lines, which).id,
+          takeBack: way < 0.5,
+        });
+  },
+  ignoreLine: (world, [which = 0]) => {
+    const line = waitingLine(world, which);
+    return line === undefined
+      ? "none"
+      : ask(world, "reconciliation.ignore", {
+          line: line.id,
+          version: line.version,
+          reason: "Bizim değil",
+        });
+  },
+  undoFile: (world, [which = 0]) => {
+    const files = all<{ id: string }>(
+      world,
+      "SELECT id FROM matching_statement_import WHERE deleted_at IS NULL ORDER BY id"
+    );
+    return files.length === 0
+      ? "none"
+      : ask(world, "reconciliation.file.undo", {
+          batchId: pick(files, which).id,
+        });
+  },
   day: (world) => {
     world.clock.now += DAY_MS;
   },
@@ -458,6 +719,55 @@ const INVARIANTS: readonly Invariant<World>[] = [
         : [world.locked.to],
   },
   {
+    name: "a handed month stays as it was handed",
+    check: (world) =>
+      world.handed === null ||
+      fileOf(world, world.handed.id) === world.handed.file
+        ? []
+        : [world.handed.id],
+  },
+  {
+    // 4: a due is what is still open of its debt; a closed one is in no list.
+    name: "nothing closed falls due",
+    check: (world) =>
+      duesOf(world).flatMap(({ id, kind, open_amount: open }) => {
+        if (
+          kind === "planned" ||
+          kind === "cheque" ||
+          kind === "promissory_note"
+        )
+          return open > 0 ? [] : [id];
+        const [item] = all<{ open: number }>(
+          world,
+          "SELECT open_amount AS open FROM party_open_item WHERE movement_id = ?",
+          id
+        );
+        return open > 0 && item?.open === open ? [] : [id];
+      }),
+  },
+  {
+    // A cheque's money is where its state says: in once collected, out once paid, else nowhere.
+    name: "a cheque and its money are one",
+    check: (world) =>
+      all<{ id: string }>(
+        world,
+        `SELECT q.id FROM treasury_cheque q WHERE q.deleted_at IS NULL
+          AND COALESCE((SELECT SUM(m.amount) FROM treasury_cheque_event e
+              JOIN treasury_movement m ON m.id = e.movement_id AND m.reversed_by IS NULL
+                AND m.reversal_of IS NULL WHERE e.cheque_id = q.id), 0)
+            <> CASE WHEN q.status = 'collected' THEN q.amount
+              WHEN q.direction = 'issued' AND q.status = 'paid' THEN -q.amount ELSE 0 END`
+      ).map(({ id }) => id),
+  },
+  {
+    // 9: a statement line is met once, whole, by live money.
+    name: "a statement line is met once",
+    check: ({ engine }) =>
+      checkStatements(engine.data.db, SETTLED).map(
+        ({ ids, rule }) => `${rule}: ${ids.join(", ")}`
+      ),
+  },
+  {
     name: "an account has one open promise task at most",
     check: (world) =>
       all<{ id: string }>(
@@ -481,18 +791,22 @@ const run = (steps: readonly WorldStep[], log?: (line: string) => void) =>
     ...(log === undefined ? {} : { log }),
   });
 
-// S17 over what this version has: the cariler, their promises, the stock and the locked days.
+// S17: every module's writes, in any order.
 describe("S17: random worlds keep section 3.5's promises", () => {
   it("keeps every invariant over 200 seeds", () => {
     expect(
       checkWorlds({
-        seeds: Array.from({ length: 200 }, (_, index) => index + 1),
-        length: 40,
+        seeds: Array.from(
+          { length: Number(process.env.SEEDS ?? 200) },
+          (_, index) => index + 1
+        ),
+        length: 60,
         ops: ["entry", "entry", "entry", ...Object.keys(STEPS)],
         run,
       })
     ).toEqual([]);
     expect([...done].sort()).toEqual([
+      "accountingExport.build",
       "billing.collect",
       "billing.document.cancel",
       "billing.invoice.issue",
@@ -503,6 +817,10 @@ describe("S17: random worlds keep section 3.5's promises", () => {
       "catalog.stock.out",
       "catalog.stock.reverse",
       "catalog.stock.transfer",
+      "cheques.issue",
+      "cheques.move",
+      "cheques.receive",
+      "cheques.takeBack",
       "party.account:save",
       "party.duplicates.merge",
       "party.letter:save",
@@ -510,6 +828,17 @@ describe("S17: random worlds keep section 3.5's promises", () => {
       "party.promise.scan",
       "party.promise:save",
       "party.quickMovement",
+      "reconciliation.file.import",
+      "reconciliation.file.undo",
+      "reconciliation.ignore",
+      "reconciliation.match",
+      "reconciliation.unmatch",
+      "schedules.lateCharge.draft",
+      "schedules.planned.pay",
+      "schedules.planned.skip",
+      "schedules.postpone",
+      "schedules.recurring.run",
+      "schedules.rule.save",
       "settings.period.lock",
       "treasury.movement.takeBack",
       "treasury.quickExpense",
