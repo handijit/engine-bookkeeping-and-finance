@@ -45,6 +45,34 @@ describe("a locked period", () => {
   });
 });
 
+describe("what a form is refused with", () => {
+  it("is Turkish, whichever rule of the input it breaks", () => {
+    const books = openBooks();
+    const ali = books.account("Ali");
+    const said = (input: object): (string | undefined)[] =>
+      (
+        books.refused("party.quickMovement", {
+          account: ali.id,
+          amount: 100,
+          ...input,
+        })?.fields ?? []
+      ).map(({ message }) => message);
+    const refusals = [
+      said({ amount: 2e13 }),
+      said({ amount: 0 }),
+      said({ amount: "on" }),
+      said({ date: "dün" }),
+      said({ side: "left" }),
+      said({ description: "a".repeat(2_000) }),
+    ];
+    for (const [message = "", ...more] of refusals) {
+      expect(more).toEqual([]);
+      expect(message).not.toBe("");
+      expect(message).not.toMatch(/invalid|expected|too|must|input/iu);
+    }
+  });
+});
+
 describe("the undo", () => {
   it("takes the last change back and says when there is none", () => {
     const books = openBooks();
