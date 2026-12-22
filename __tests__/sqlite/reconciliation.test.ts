@@ -268,6 +268,10 @@ describe("the matching desk", () => {
         ],
       })
     ).toMatchObject({ code: "INVALID", fields: [{ field: "target" }] });
+    // The user may point at money the two date further apart.
+    expect(
+      call("reconciliation.candidates", { line: lineOf("BIR").id })
+    ).toEqual([{ id: one, date: "2026-12-10", words: "Ada" }]);
     match(lineOf("BIR"), { kind: "movement", movement: one });
     expect(moneyIn(bank)).toBe(70_000);
     expect(lineOf("BIR").state).toBe("matched");
@@ -481,15 +485,21 @@ describe("the matching desk", () => {
         category: rent.id,
       })
     ).toMatchObject({ fields: [{ field: "party" }] });
+    expect(books.get("reconciliation.rule", rule.id)).toMatchObject({
+      target_name: "Ova",
+      account_name: "",
+    });
     const changed = save(
       "reconciliation.rule",
-      { party: null, category: rent.id, note: "Aylık" },
+      { party: null, category: rent.id, account: bank.id, note: "Aylık" },
       rule
     );
     expect(books.get("reconciliation.rule", rule.id)).toMatchObject({
       party: null,
       category: rent.id,
       note: "Aylık",
+      target_name: "Kira",
+      account_name: "Halkbank",
     });
     expect(list("reconciliation.rule", { search: "aylik" })).toHaveLength(1);
     call("reconciliation.rule:remove", {

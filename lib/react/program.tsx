@@ -50,6 +50,7 @@ import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
 import { SettingsScreen } from "./pages/SettingsScreen";
+import { StatementImportPage } from "./pages/StatementImportPage";
 import { TasksPage } from "./pages/TasksPage";
 import { TodayPage } from "./pages/TodayPage";
 import { TreasuryPage } from "./pages/TreasuryPage";
@@ -160,7 +161,18 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
         return <TreasuryPage key={imports} {...tabOf(route)} />;
       case "money-account":
         return (
-          <MoneyAccountPage key={route.id} id={route.id} {...tabOf(route)} />
+          <MoneyAccountPage
+            key={`${String(imports)}-${route.id}`}
+            id={route.id}
+            {...tabOf(route)}
+          />
+        );
+      case "statement-import":
+        return (
+          <StatementImportPage
+            account={route.account}
+            onUndone={() => setImports((count) => count + 1)}
+          />
         );
       case "cash-movement":
         return (

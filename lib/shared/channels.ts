@@ -98,6 +98,7 @@ const BOOKKEEPING_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "reconciliation.file.undo": "write",
     "reconciliation.state": "read",
     "reconciliation.suggest": "read",
+    "reconciliation.candidates": "read",
     "reconciliation.match": "write",
     "reconciliation.unmatch": "write",
     "reconciliation.ignore": "write",

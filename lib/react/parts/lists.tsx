@@ -121,6 +121,41 @@ const QuickTextList: FC = () => (
   />
 );
 
+/** What a line of the bank's statement is by the words it says. */
+const MatchRuleList: FC = () => (
+  <RecordListSettings<Row>
+    record="match_rule"
+    label="Eşleştirme kuralları"
+    addLabel="Eşleştirme kuralı ekle"
+    emptyMessage="Henüz eşleştirme kuralı yok. Ekstre satırını bir gelir gider türüyle eşleştirirken de kural yazabilirsiniz."
+    fields={["pattern", "account", "party", "category", "note"]}
+    columns={[
+      {
+        key: "pattern",
+        label: "Açıklamada geçen",
+        isAlwaysVisible: true,
+        render: (row) => row["pattern"] as string,
+      },
+      {
+        key: "target",
+        label: "Ne sayılır",
+        isAlwaysVisible: true,
+        render: (row) => (row["target_name"] as string) || "–",
+      },
+      {
+        key: "account",
+        label: "Banka",
+        render: (row) => (row["account_name"] as string) || "Hepsi",
+      },
+      {
+        key: "note",
+        label: "Not",
+        render: (row) => (row["note"] as string | null) || "–",
+      },
+    ]}
+  />
+);
+
 const ProductGroupList: FC = () => (
   <RecordListSettings<Row>
     record="catalog.group"
@@ -204,6 +239,7 @@ export {
   TagList,
   CashCategoryList,
   QuickTextList,
+  MatchRuleList,
   ProductGroupList,
   WarehouseList,
   SeriesList,

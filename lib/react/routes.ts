@@ -33,7 +33,8 @@ type DuesTab = "week" | "overdue" | "upcoming" | "recurring" | "all";
 type ChequesTab = "portfolio" | "collection" | "issued" | "dishonoured" | "all";
 
 /** The tabs of Kasa ve banka. */
-type TreasuryTab = "accounts" | "movements" | "categories" | "quick-texts";
+type TreasuryTab =
+  "accounts" | "movements" | "categories" | "quick-texts" | "match-rules";
 
 /** The tabs of Ürünler. */
 type ProductsTab =
@@ -73,6 +74,7 @@ type Route =
       readonly id: string;
       readonly tab?: string;
     }
+  | { readonly view: "statement-import"; readonly account: string }
   | {
       readonly view: "cash-movement";
       readonly id: string;

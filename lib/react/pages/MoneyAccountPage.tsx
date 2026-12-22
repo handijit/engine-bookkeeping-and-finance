@@ -36,6 +36,7 @@ import {
   useRevision,
 } from "../kit";
 import { EntryDialog, MoveDialog } from "../parts/MoneyDialogs";
+import { StatementMatching } from "../parts/StatementMatching";
 import type { MoneyAccount } from "../parts/MoneyDialogs";
 import type { Route } from "../routes";
 import { kindOf, owes } from "./TreasuryPage";
@@ -99,7 +100,7 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
   id,
   tab = "movements",
 }) => {
-  const { call, term } = useBooks();
+  const { call, has, term } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
   const [revision, reload] = useRevision();
@@ -355,6 +356,18 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
               </TableCard>
             ),
           },
+          ...(kind !== "cash" && has("reconciliation")
+            ? [
+                {
+                  id: "matching",
+                  label: "Ekstre eşleştirme",
+                  frame: "cards" as const,
+                  content: (
+                    <StatementMatching account={account} onChanged={reload} />
+                  ),
+                },
+              ]
+            : []),
           {
             id: "details",
             label: "Bilgiler",

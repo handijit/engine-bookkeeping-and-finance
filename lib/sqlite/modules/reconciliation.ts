@@ -45,6 +45,8 @@ import type { TreasuryFaces } from "./treasury";
 const DOCUMENT_SOURCE = "commercialdocument.document";
 /** How far apart the bank and the program may date the same money. */
 const DAYS_APART = 5;
+/** How far apart they may be when the user points at the money. */
+const DAYS_ASKED = 45;
 const BASE_CURRENCY = "TRY";
 
 /** What a line of the statement is in the program. */
@@ -100,6 +102,13 @@ const fileInput = z.object({
   mapping: z.record(z.string(), z.number().int().min(0).nullable()),
   firstRow: z.number().int().min(1).default(2),
 });
+
+/** Money of the program that may be a line: its day and whose it was. */
+type LineCandidate = {
+  readonly id: string;
+  readonly date: string;
+  readonly words: string;
+};
 
 /** `reconciliation`: the bank's statement read from its file and matched with the program. */
 const reconciliationModule = (
@@ -167,6 +176,23 @@ const reconciliationModule = (
     remove: readOnly,
   };
 
+  // --- Adlar ------------------------------------------------------------------------------
+  const pathsOf = (): ReadonlyMap<string, string> =>
+    new Map(
+      treasury
+        .listCategories({ includeInactive: true })
+        .map(({ id, path }) => [id as string, path])
+    );
+  const nameOfAccount = (
+    id: string
+  ): { readonly name: string; readonly currency: string } | undefined => {
+    const owner = party.accounts.get(id as AccountId);
+    const contact = owner && party.contacts.get(owner.contactId);
+    return owner && contact
+      ? { name: contact.name, currency: owner.currency }
+      : undefined;
+  };
+
   // --- Eşleştirme kuralı ------------------------------------------------------------------
   const ruleRow = (rule: MatchRuleRecord) => ({
     id: rule.id,
@@ -179,6 +205,13 @@ const reconciliationModule = (
     party: rule.party ?? null,
     category: rule.category ?? null,
     note: rule.note,
+    target_name: rule.party
+      ? (nameOfAccount(rule.party)?.name ?? "")
+      : (pathsOf().get(rule.category ?? "") ?? ""),
+    account_name:
+      rule.account === null || rule.account === undefined
+        ? ""
+        : bankOf(rule.account).name,
   });
   const rules: RecordService = {
     list: ({ limit, offset, search }) => {
@@ -322,7 +355,31 @@ const reconciliationModule = (
         ),
       }));
 
-  /** The money the program already has in this bank and has matched with no line. */
+  /** The money of this bank no line names, as much as the line, the nearest day first. */
+  const moneyLike = (
+    { accountId, date, remaining }: StatementLine,
+    days: number
+  ): readonly LineCandidate[] =>
+    read
+      .all<LineCandidate>(
+        `SELECT m.id, m.date,
+            COALESCE(m.party_name, m.description, m.number, '') AS words
+          FROM treasury_movement m WHERE m.account_id = ? AND m.amount = ?
+            AND m.date BETWEEN ? AND ? AND m.statement_line_id IS NULL
+            AND m.deleted_at IS NULL AND m.reversed_by IS NULL AND m.reversal_of IS NULL
+            AND m.kind <> 'opening'`,
+        accountId,
+        remaining,
+        addDays(date, -days),
+        addDays(date, days)
+      )
+      .sort(
+        (one, other) =>
+          Math.abs(daysBetween(one.date, date)) -
+          Math.abs(daysBetween(other.date, date))
+      );
+
+  /** What the program already has of the waiting lines. */
   const writtenFor = (
     waiting: readonly StatementLine[]
   ): ReadonlyMap<string, LineOffer> => {
@@ -330,27 +387,7 @@ const reconciliationModule = (
     const taken = new Set<string>();
     const found = waiting.map((line) => ({
       line,
-      movements: read
-        .all<{
-          id: string;
-          date: string;
-          words: string;
-        }>(
-          `SELECT m.id, m.date, COALESCE(m.party_name, m.description, m.number, '') AS words
-            FROM treasury_movement m WHERE m.account_id = ? AND m.amount = ?
-              AND m.date BETWEEN ? AND ? AND m.statement_line_id IS NULL
-              AND m.deleted_at IS NULL AND m.reversed_by IS NULL AND m.reversal_of IS NULL
-              AND m.kind <> 'opening'`,
-          line.accountId,
-          line.remaining,
-          addDays(line.date, -DAYS_APART),
-          addDays(line.date, DAYS_APART)
-        )
-        .map((movement) => ({
-          ...movement,
-          apart: Math.abs(daysBetween(movement.date, line.date)),
-        }))
-        .sort((one, other) => one.apart - other.apart),
+      movements: moneyLike(line, DAYS_APART),
     }));
     /** How many lines want each movement: one wanted twice is nobody's for sure. */
     const wanted = new Map<string, number>();
@@ -396,10 +433,8 @@ const reconciliationModule = (
       treasury.listCategories().map(({ id, path }) => [id as string, path])
     );
     const nameOf = (id: string): string | undefined => {
-      const owner = party.accounts.get(id as AccountId);
-      return owner?.currency === account.currency
-        ? party.contacts.get(owner.contactId)?.name
-        : undefined;
+      const owner = nameOfAccount(id);
+      return owner?.currency === account.currency ? owner.name : undefined;
     };
     const offerOf = ({
       category,
@@ -615,6 +650,10 @@ const reconciliationModule = (
         input: z.object({ account: IN.id }),
         run: ({ account }) => offersFor(bankOf(account)),
       }),
+      "reconciliation.candidates": operation({
+        input: z.object({ line: IN.id }),
+        run: ({ line }) => moneyLike(matching.lines.get(line), DAYS_ASKED),
+      }),
       "reconciliation.match": operation({
         input: z.object({
           items: z
@@ -713,5 +752,5 @@ const reconciliationModule = (
   };
 };
 
-export type { LineOffer, LineTarget };
+export type { LineCandidate, LineOffer, LineTarget };
 export { reconciliationModule };

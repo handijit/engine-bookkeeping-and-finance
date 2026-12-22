@@ -24,7 +24,7 @@ import {
 import type { Page } from "../kit";
 import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
-import { CashCategoryList, QuickTextList } from "../parts/lists";
+import { CashCategoryList, MatchRuleList, QuickTextList } from "../parts/lists";
 import { EntryDialog, MoveDialog } from "../parts/MoneyDialogs";
 import type { MoneyAccount } from "../parts/MoneyDialogs";
 import type { Route, TreasuryTab } from "../routes";
@@ -147,6 +147,8 @@ const PANELS: readonly {
   readonly id: TreasuryTab;
   readonly label: string;
   readonly content: ReactNode;
+  /** The module it is part of, when the page's own is not enough. */
+  readonly module?: "reconciliation";
 }[] = [
   {
     id: "categories",
@@ -154,6 +156,12 @@ const PANELS: readonly {
     content: <CashCategoryList />,
   },
   { id: "quick-texts", label: "Hazır açıklamalar", content: <QuickTextList /> },
+  {
+    id: "match-rules",
+    label: "Eşleştirme kuralları",
+    content: <MatchRuleList />,
+    module: "reconciliation",
+  },
 ];
 
 type Dialog = "account" | "expense" | "income" | "transfer" | "filter";
@@ -162,7 +170,7 @@ type Dialog = "account" | "expense" | "income" | "transfer" | "filter";
 const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
   tab = "accounts",
 }) => {
-  const { call, recordOf, term } = useBooks();
+  const { call, has, recordOf, term } = useBooks();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const settled = useSettled(search).trim();
@@ -253,7 +261,9 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
               label: "Gelir ve gider",
               count: counts.data?.movements ?? 0,
             },
-            ...PANELS.map(({ id, label }) => ({ id, label })),
+            ...PANELS.filter(
+              ({ module }) => module === undefined || has(module)
+            ).map(({ id, label }) => ({ id, label })),
           ],
           activeId: tab,
           onChange: (id) => {

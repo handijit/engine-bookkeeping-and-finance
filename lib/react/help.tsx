@@ -279,6 +279,23 @@ const HELP: readonly HelpArticle<Route>[] = [
     route: { view: "treasury" },
   },
   {
+    id: "statement",
+    title: "Banka ekstresini eşleştirmek",
+    summary: "Kasa ve banka > bankanız > Ekstre eşleştirme.",
+    body: (
+      <p>
+        Bankanızdan indirdiğiniz Excel ya da CSV ekstresini yükleyin. Program
+        her satırın hangi cariye, faturaya ya da gidere ait olduğunu önerir;
+        kesin olanları tek düğmeyle onaylarsınız. Programda zaten yazılı olan
+        para ikinci kez yazılmaz. Sık gelen masraflar için Eşleştirme
+        kuralları&apos;na sözcük ekleyebilirsiniz.
+      </p>
+    ),
+    keywords: ["ekstre", "banka", "eşleştirme", "mutabakat", "havale", "eft"],
+    screens: ["treasury"],
+    route: { view: "treasury" },
+  },
+  {
     id: "day-end",
     title: "Gün sonu yapmak",
     summary: "Kasa ve banka > Gün sonu: kasayı sayın, farkı yazın, kapatın.",

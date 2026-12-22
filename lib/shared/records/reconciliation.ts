@@ -107,10 +107,16 @@ const MATCH_RULE = defineRecord({
       table: "treasury_category",
     },
     note: { kind: "text", label: "Not", maxLength: 300 },
+    target_name: text("Ne sayılır"),
+    account_name: text("Banka"),
   },
   title: "pattern",
   list: {
-    columns: [{ field: "pattern" }, { field: "note", sortable: false }],
+    columns: [
+      { field: "pattern" },
+      { field: "target_name", sortable: false },
+      { field: "note", sortable: false },
+    ],
     defaultSort: { field: "pattern", direction: "asc" },
     filters: [],
   },
