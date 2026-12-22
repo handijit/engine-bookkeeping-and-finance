@@ -165,7 +165,8 @@ const treasuryModule = (
   world: BookkeepingWorld,
   { entryWithin, openAccount, takeBackWithin }: TreasuryFaces
 ): OperationTable => {
-  const { clock, operations, outputs, record, registry, treasury } = world;
+  const { clock, operations, outputs, read, record, registry, treasury } =
+    world;
 
   // --- Kasa ve banka ----------------------------------------------------------------------
   const base = accountRecord(treasury, {
@@ -190,6 +191,18 @@ const treasuryModule = (
           : limit + (row["balance"] as number),
     };
   };
+  /** Whether a record of another package names the account. */
+  const isNamed = (id: string): boolean =>
+    read.one(
+      `SELECT 1 FROM billingschedule_recurring_task
+          WHERE deleted_at IS NULL AND json_extract(template, '$.place') = ?
+        UNION ALL SELECT 1 FROM matching_statement_import
+          WHERE deleted_at IS NULL AND account_id = ?
+        UNION ALL SELECT 1 FROM matching_rule WHERE deleted_at IS NULL AND account_id = ?`,
+      id,
+      id,
+      id
+    ) !== undefined;
   const accounts: RecordService = {
     ...base,
     list: (query) => {
@@ -199,6 +212,15 @@ const treasuryModule = (
     get: (id) => {
       const row = base.get(id);
       return row === null ? null : withCredit(row);
+    },
+    // An import taken back removes the account whole, unless something else names it by now.
+    undoInsert: (row) => {
+      if (isNamed(row.id))
+        refuse(
+          "CONFLICT",
+          "Bu hesabı tekrarlayan bir kayıt, bir ekstre ya da bir eşleştirme kuralı kullanıyor."
+        );
+      base.undoInsert(row);
     },
     save: ({ id, values, version }, previous) => {
       const {

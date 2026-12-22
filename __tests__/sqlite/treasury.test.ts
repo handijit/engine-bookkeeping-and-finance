@@ -414,3 +414,50 @@ describe("the day end", () => {
     ).toMatchObject([{ category: "Kira", expense: 0, net: 0 }]);
   });
 });
+
+describe("tills and banks from a file", () => {
+  const request = {
+    fileName: "kasalar.xlsx",
+    rows: [["Çarşı kasası", "Kasa", 750]],
+    mapping: { name: 0, kind: 1, opening_balance: 2 },
+  };
+  const bring = (books: ReturnType<typeof openBooks>) =>
+    books.call<{ batchId: string; report: { createCount: number } }>(
+      "treasury.account:import-commit",
+      request
+    );
+  const takeBack = (books: ReturnType<typeof openBooks>, batch: string) =>
+    books.answer<{ done: number; skipped: unknown[] }>(
+      "treasury.account:import-undo",
+      batch
+    );
+  const named = (books: ReturnType<typeof openBooks>) =>
+    books
+      .list("treasury.account")
+      .filter(({ name }) => String(name) === "Çarşı kasası");
+
+  it("are taken back whole, and the same file comes in again", () => {
+    const books = openBooks();
+    takeBack(books, bring(books).batchId);
+    expect(named(books)).toEqual([]);
+    expect(bring(books)).toMatchObject({ report: { createCount: 1 } });
+    expect(named(books)).toMatchObject([{ balance: 75_000 }]);
+  });
+
+  it("stay when a record that repeats pays from them", () => {
+    const books = openBooks();
+    const { batchId } = bring(books);
+    const [till] = named(books);
+    books.save("schedules.recurring", {
+      name: "Kira",
+      kind: "expense",
+      category: books.save("treasury.category", { name: "Kira" }).id,
+      amount: 30_000,
+      frequency: "monthly",
+      start: "2027-01-05",
+      place: till?.id,
+    });
+    expect(takeBack(books, batchId)).toMatchObject({ done: 0 });
+    expect(named(books)).toHaveLength(1);
+  });
+});

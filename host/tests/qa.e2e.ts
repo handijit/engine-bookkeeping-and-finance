@@ -18,7 +18,13 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
-import { answerDialogs, menu as clickMenu, settings } from "./drive";
+import {
+  answerDialogs,
+  daysAgo,
+  menu as clickMenu,
+  settings,
+  typedDay,
+} from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 /** Goes to a menu item, leaving what the screen on view was given: a wizard filled in asks first. */
@@ -242,7 +248,9 @@ writeFileSync(
       ["NIL PASTANESI", "4.540,96"],
       ["CINAR KAFE", "1.302,90"],
       ["MARMARA OTEL", "3.632,10"],
-    ].map(([name, amount]) => `20.12.2026;HAVALE ${name};${amount}`),
+    ].map(
+      ([name, amount]) => `${typedDay(daysAgo(2))};HAVALE ${name};${amount}`
+    ),
     "",
   ].join("\n")
 );
@@ -647,6 +655,39 @@ test("QA gates", async () => {
     tours: {
       open: (page) =>
         asPage(page).getByText("Yardım", { exact: true }).first().click(),
+    },
+    // Every kind of file the program takes, written, found in its list and taken back.
+    imports: {
+      open: async (page) => {
+        await settings(asPage(page), "İçe ve dışa aktarma");
+        await button("İçe aktarmayı başlat")(page);
+      },
+      values: {
+        "party.movement": {
+          account: "Aydın Market",
+          date: typedDay(daysAgo(0)),
+        },
+        "treasury.movement": {
+          account: "Merkez kasa",
+          category: "Yakıt",
+          date: typedDay(daysAgo(0)),
+          description: "Şoförün yakıtı",
+        },
+      },
+      names: { "treasury.movement": "description" },
+      lists: {
+        "party.account": async (page) => {
+          await menu(asPage(page), "Cariler");
+          await tab(page, "Tümü");
+        },
+        "party.movement": card("Cariler", "Aydın Market", "Hesap dökümü"),
+        "treasury.movement": async (page) => {
+          await menu(asPage(page), "Kasa ve banka");
+          await asPage(page)
+            .getByRole("tab", { name: /^Gelir ve gider( [\d.+]+)?$/ })
+            .click();
+        },
+      },
     },
     tasks: [
       {

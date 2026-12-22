@@ -1,6 +1,21 @@
 // What every host test does: go to a menu item or a settings section, answer the file dialogs.
 import type { ElectronApplication, Page } from "@playwright/test";
 
+/** The day `days` before today, as the program's own clock has it. */
+export const daysAgo = (days: number): readonly [number, number, number] => {
+  const day = new Date();
+  day.setDate(day.getDate() - days);
+  return [day.getFullYear(), day.getMonth() + 1, day.getDate()];
+};
+
+/** A day as people type it: "05.03.2027". */
+export const typedDay = ([year, month, day]: readonly [
+  number,
+  number,
+  number,
+]): string =>
+  `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${String(year)}`;
+
 /** Answers the system's file dialogs, which no test can click. */
 export const answerDialogs = (
   app: ElectronApplication,
