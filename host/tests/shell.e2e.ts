@@ -57,7 +57,7 @@ test("the program is read-only while its license is not valid", async () => {
   await tab("Tümü");
   await page.getByRole("row", { name: /Bereket Lokantası/ }).click();
   await greyed("Tahsil et");
-  await open("Hesap dökümünü yazdır");
+  await open("Gecikme mektubu yazdır");
   await page.getByRole("button", { name: "Diğer işlemler" }).click();
   for (const name of [
     "Hızlı hareket",
@@ -167,17 +167,50 @@ test("the program is read-only while its license is not valid", async () => {
   await expect(save).toBeDisabled();
   await save.locator('xpath=ancestor::*[@tabindex="0"][1]').focus();
   await expect(page.getByRole("tooltip")).toBeVisible();
+  await settings(page, "Belge serileri");
+  await greyed("Belge serisi ekle");
+  for (const [of, list, name] of [
+    ["Cariler", "Gruplar", "Cari grubu ekle"],
+    ["Cariler", "Etiketler", "Etiket ekle"],
+    ["Ürünler", "Gruplar", "Ürün grubu ekle"],
+    ["Ürünler", "Depolar", "Depo ekle"],
+    ["Kasa ve banka", "Gelir ve gider türleri", "Gelir gider türü ekle"],
+    ["Kasa ve banka", "Hazır açıklamalar", "Hazır açıklama ekle"],
+    ["Kasa ve banka", "Eşleştirme kuralları", "Eşleştirme kuralı ekle"],
+  ] as const) {
+    await menu(page, of);
+    await page.getByRole("tab", { name: list, exact: true }).click();
+    await greyed(name);
+  }
+  await menu(page, "Vadeler");
+  await greyed("Yeni tekrarlayan kayıt");
+  await tab("Geciken");
+  for (const name of ["Tahsil et", "Ertele"]) await greyed(name);
+  await tab("Tekrarlayanlar");
+  for (const name of ["Durdur", "Sil"]) await greyed(name);
+  await menu(page, "Çek ve senet");
+  for (const name of ["Çek ya da senet al", "Tahsile ver"]) await greyed(name);
+  await page.getByRole("row", { name: /4471833/ }).click();
+  await greyed("Tahsile ver");
+  await tab("Evrak görseli");
+  await greyed("Dosya ekle");
+  await menu(page, "Kasa ve banka");
+  await page.getByRole("row", { name: /Ziraat Bankası/ }).click();
+  await tab("Ekstre eşleştirme");
   for (const name of [
-    "Hazır açıklama ekle",
-    "Cari grubu ekle",
-    "Etiket ekle",
-    "Ürün grubu ekle",
-    "Depo ekle",
-    "Gelir gider türü ekle",
-    "Belge serisi ekle",
-    "Dönemi kilitle",
+    "Kesin önerileri onayla",
+    "Ekstre yükle",
+    "Onayla",
+    "Eşleştir",
+    "Yok say",
   ])
     await greyed(name);
+  await menu(page, "Raporlar");
+  await page
+    .getByRole("main")
+    .getByText("Dönem kapanışı", { exact: true })
+    .click();
+  await greyed("Dönemi kapat ve aktar");
   await settings(page, "Yedekleme");
   await open("Şimdi yedek al");
   await app.close();

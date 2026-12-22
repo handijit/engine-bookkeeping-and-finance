@@ -131,10 +131,10 @@ const TodayPage: FC = () => {
             : [
                 {
                   id: "money",
-                  label: "Kasa ve bankadaki para",
+                  label: "Kasa ve banka",
                   count: moneyText(data.money),
                   tone: "info" as const,
-                  hint: "Kasa ve bankayı aç",
+                  hint: "Kasaları aç",
                   onOpen: go({ view: "treasury" }),
                 },
               ]),
@@ -145,7 +145,7 @@ const TodayPage: FC = () => {
                   label: "Kritik stok",
                   count: data.critical,
                   tone: "warning" as const,
-                  hint: "Azalan ürünleri aç",
+                  hint: "Ürünleri aç",
                   onOpen: go({ view: "products", tab: "critical" }),
                 },
               ]

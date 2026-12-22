@@ -379,6 +379,105 @@ const BILLS: readonly Bill[] = [
   },
 ];
 
+/** Cheques and notes: when, whose, whose paper, due from today, and the steps it took since. */
+type Paper = {
+  readonly days: number;
+  readonly name: string;
+  readonly way: "receive" | "issue";
+  readonly kind?: "promissory_note";
+  readonly number: string;
+  readonly lira: number;
+  readonly due: number;
+  readonly bank?: string;
+  readonly steps?: readonly {
+    readonly days: number;
+    readonly to: "sent_for_collection" | "collected" | "bounced";
+  }[];
+};
+const PAPERS: readonly Paper[] = [
+  {
+    days: 34,
+    name: "Marmara Otel",
+    way: "receive",
+    number: "4471820",
+    lira: 28_000,
+    due: -10,
+    bank: "Garanti BBVA",
+    steps: [
+      { days: 12, to: "sent_for_collection" },
+      { days: 9, to: "collected" },
+    ],
+  },
+  {
+    days: 31,
+    name: "Güneş Büfe",
+    way: "receive",
+    number: "0093114",
+    lira: 2_800,
+    due: -6,
+    bank: "Halkbank",
+    steps: [
+      { days: 8, to: "sent_for_collection" },
+      { days: 5, to: "bounced" },
+    ],
+  },
+  {
+    days: 19,
+    name: "Aydın Market",
+    way: "receive",
+    number: "7720145",
+    lira: 9_800,
+    due: 3,
+    bank: "Akbank",
+    steps: [{ days: 2, to: "sent_for_collection" }],
+  },
+  {
+    days: 17,
+    name: "Aydın Market",
+    way: "receive",
+    number: "7720146",
+    lira: 12_000,
+    due: 33,
+    bank: "Akbank",
+  },
+  {
+    days: 13,
+    name: "Marmara Otel",
+    way: "receive",
+    number: "4471833",
+    lira: 45_000,
+    due: 20,
+    bank: "Garanti BBVA",
+  },
+  {
+    days: 10,
+    name: "Bereket Lokantası",
+    way: "receive",
+    kind: "promissory_note",
+    number: "S-12",
+    lira: 6_000,
+    due: 40,
+  },
+  {
+    days: 11,
+    name: "Ova Un Sanayi",
+    way: "issue",
+    number: "1180021",
+    lira: 22_000,
+    due: 18,
+    bank: "Ziraat Bankası",
+  },
+  {
+    days: 6,
+    name: "Yıldız Ambalaj",
+    way: "issue",
+    kind: "promissory_note",
+    number: "V-03",
+    lira: 4_000,
+    due: 45,
+  },
+];
+
 const shift = (day: string, days: number): string =>
   new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -634,6 +733,51 @@ export const SAMPLE: SampleScript = (call, { has, on, today }) => {
             },
           });
       }
+    if (has("cheques"))
+      for (const {
+        bank,
+        kind,
+        lira,
+        name,
+        number,
+        steps,
+        ...paper
+      } of PAPERS) {
+        let ids: readonly string[] = [];
+        events.push({
+          days: paper.days,
+          run: () => {
+            ({ ids } = call<{ ids: string[] }>(`cheques.${paper.way}`, {
+              account: idOf(name),
+              items: [
+                {
+                  kind: kind ?? "cheque",
+                  number,
+                  bank: bank ?? null,
+                  due_date: shift(today, paper.due),
+                  issue_date: shift(today, -paper.days),
+                  amount: lira * LIRA,
+                },
+              ],
+            }));
+          },
+        });
+        for (const { days, to } of steps ?? [])
+          events.push({
+            days,
+            run: () =>
+              call("cheques.move", {
+                ids,
+                to,
+                ...(to === "bounced"
+                  ? {
+                      bank_note: "Karşılığı yoktur",
+                      bank_liability: lira * LIRA,
+                    }
+                  : { place: accountOf("Ziraat Bankası") }),
+              }),
+          });
+      }
     for (const { days, run } of events.sort((a, b) => b.days - a.days))
       on(shift(today, -days), run);
     if (has("billing")) call("billing.unbilled.scan", {});
@@ -663,5 +807,55 @@ export const SAMPLE: SampleScript = (call, { has, on, today }) => {
         ),
       });
     });
+    if (has("schedules")) {
+      const start = shift(today, 5);
+      for (const repeated of [
+        {
+          name: "Dükkân kirası",
+          kind: "payment",
+          category: categoryOf.get("Dükkân kirası"),
+          amount: 24_000 * LIRA,
+          start,
+        },
+        {
+          name: "Telefon ve internet",
+          kind: "expense",
+          category: categoryOf.get("Elektrik ve su"),
+          place: accountOf("Ziraat Bankası"),
+          amount: 1_150 * LIRA,
+          vat_rate: 2_000,
+          start: shift(today, 12),
+        },
+        ...(has("billing")
+          ? [
+              {
+                name: "Raf bakımı",
+                kind: "invoice",
+                account: idOf("Marmara Otel"),
+                amount: 2_500 * LIRA,
+                start: shift(today, 9),
+              },
+            ]
+          : []),
+      ])
+        save("schedules.recurring", { frequency: "monthly", ...repeated });
+    }
+    if (has("reconciliation")) {
+      const day = (back: number): string =>
+        shift(today, -back).split("-").reverse().join(".");
+      call("reconciliation.file.import", {
+        account: accountOf("Ziraat Bankası"),
+        fileName: "ziraat-ekstre.xlsx",
+        firstRow: 2,
+        mapping: { date: 0, description: 1, amount: 2 },
+        rows: [
+          [day(21), "KIRA ODEMESI", "-24.000,00"],
+          [day(16), "ELEKTRIK FATURASI OTOMATIK ODEME", "-3.180,00"],
+          [day(4), "EFT CINAR KAFE", "1.500,00"],
+          [day(3), "HESAP ISLETIM UCRETI", "-45,00"],
+          [day(1), "HAVALE BEREKET LOKANTASI", "2.000,00"],
+        ],
+      });
+    }
   }
 };

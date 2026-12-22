@@ -87,7 +87,7 @@ const nextOf = ({
     : NEXT[status];
 
 /** The columns of a list of cheques; on a cari's own page its name is not repeated. */
-const chequeColumns = (isOwn = false): DataTableColumn<ChequeRow>[] => [
+const allColumns = (isOwn: boolean): DataTableColumn<ChequeRow>[] => [
   {
     key: "due_date",
     label: "Vade",
@@ -127,6 +127,12 @@ const chequeColumns = (isOwn = false): DataTableColumn<ChequeRow>[] => [
     render: (row) => moneyText(row.amount, row.currency),
   },
 ];
+/** `hidden`: the columns a list says already by what it holds. */
+const chequeColumns = (
+  isOwn = false,
+  hidden: readonly string[] = []
+): DataTableColumn<ChequeRow>[] =>
+  allColumns(isOwn).filter(({ key }) => !hidden.includes(key as string));
 
 export type { ChequeRow };
 export { chequeColumns, chequeState, kindOfCheque, MOVES, nextOf };

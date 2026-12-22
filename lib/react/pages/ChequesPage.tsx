@@ -36,6 +36,8 @@ const TABS: readonly {
   /** The filters the tab does not answer itself. */
   readonly asks: readonly string[];
   readonly empty: string;
+  /** The columns the tab does without. */
+  readonly hides: readonly string[];
 }[] = [
   {
     id: "portfolio",
@@ -43,6 +45,7 @@ const TABS: readonly {
     filters: { status: ["in_portfolio", "endorsement_returned"] },
     asks: ["kind", "date", "account"],
     empty: "Portföyde çek ya da senet yok.",
+    hides: ["place", "status"],
   },
   {
     id: "collection",
@@ -50,6 +53,7 @@ const TABS: readonly {
     filters: { status: ["sent_for_collection", "pledged"] },
     asks: ["kind", "date", "account"],
     empty: "Bankada çek ya da senet yok.",
+    hides: [],
   },
   {
     id: "issued",
@@ -57,6 +61,7 @@ const TABS: readonly {
     filters: { direction: ["issued"] },
     asks: ["status", "kind", "date", "account"],
     empty: "Verdiğiniz çek ya da senet yok.",
+    hides: ["place"],
   },
   {
     id: "dishonoured",
@@ -64,6 +69,7 @@ const TABS: readonly {
     filters: { status: [...DISHONOURED] },
     asks: ["direction", "kind", "date", "account"],
     empty: "Karşılıksız çek ya da senet yok.",
+    hides: ["place"],
   },
   {
     id: "all",
@@ -71,6 +77,7 @@ const TABS: readonly {
     filters: {},
     asks: ["status", "direction", "kind", "date", "account"],
     empty: "Henüz çek ya da senet yok.",
+    hides: ["bank"],
   },
 ];
 
@@ -98,6 +105,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
     asks,
     empty,
     filters: own,
+    hides,
   } = TABS.find(({ id }) => id === tab) as (typeof TABS)[number];
   const counts = useLoad(async () => {
     const totals = await Promise.all(
@@ -206,7 +214,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
             navigation.navigate({ view: "cheque", id })
           }
           columns={[
-            ...chequeColumns(),
+            ...chequeColumns(false, hides),
             {
               key: "actions",
               srLabel: "İşlemler",

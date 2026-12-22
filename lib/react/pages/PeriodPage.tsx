@@ -1,22 +1,28 @@
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
 import {
-  Page,
-  SettingsGroup,
-  SettingsRow,
-  WriteButton,
+  ListPage,
+  useNavigation,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
+import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
+  Button,
+  DataTable,
   DateField,
   Field,
   formatDate,
   Input,
+  UISize,
   UIVariant,
 } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
 
-import { useAct, useBooks, useRevision } from "../kit";
+import { countText, moneyText, useAct, useBooks, useRevision } from "../kit";
+import { AccountCodes } from "../parts/accounting";
+import type { CodeLine } from "../parts/accounting";
+import type { PeriodTab, Route } from "../routes";
+import { monthLabel } from "./PeriodClosePage";
 
 type Lock = {
   readonly lockedThrough: string;
@@ -93,67 +99,198 @@ const LockDialog: FC<LockDialogProps> = ({ lock, onClose, onSaved }) => {
   );
 };
 
-/** Dönem kapanışı, at the head of Raporlar: a month handed to the accountant is closed to changes. */
-const PeriodPage: FC = () => {
-  const { call } = useBooks();
+/** A month given to the accountant (`accountingExport.runs`). */
+type Run = {
+  readonly id: string;
+  readonly period: string;
+  readonly createdAt: string;
+  readonly rowCount: number;
+  readonly total: number;
+};
+
+/** Dönem kapanışı, at the head of Raporlar: the months given to the accountant, their lock and the codes. */
+const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
+  const { call, excel, has, print } = useBooks();
+  // A program that hands nothing to an accountant still locks its months.
+  const canExport = has("accounting-export");
+  const navigation = useNavigation<Route>();
   const act = useAct();
   const [revision, reload] = useRevision();
   const [isLocking, setLocking] = useState(false);
-  const load = useLoad(
-    () => call<readonly Lock[]>("settings.period.list"),
-    [revision]
+  const [search, setSearch] = useState("");
+  const load = useLoad(async () => {
+    const [locks, runs, codes] = await Promise.all([
+      call<readonly Lock[]>("settings.period.list"),
+      canExport ? call<readonly Run[]>("accountingExport.runs") : [],
+      canExport ? call<readonly CodeLine[]>("accountingExport.codes") : [],
+    ]);
+    return { lock: locks[0] ?? null, runs, codes };
+  }, [revision]);
+  const lock = load.data?.lock ?? null;
+  const codes = load.data?.codes ?? [];
+  const runs = load.data?.runs ?? [];
+  const wanted = search.trim().toLocaleLowerCase("tr-TR");
+  const rows = runs.filter(({ period }) =>
+    monthLabel(period).toLocaleLowerCase("tr-TR").includes(wanted)
   );
-  const lock = load.data?.[0] ?? null;
   return (
-    <Page title="Dönem kapanışı" layout="scroll" testId="period">
-      <SettingsGroup>
-        <SettingsRow
-          label={
-            lock === null
+    <>
+      <ListPage
+        title="Dönem kapanışı"
+        subtitle={
+          load.data === null
+            ? undefined
+            : lock === null
               ? "Kilitli dönem yok"
-              : `${formatDate(lock.lockedThrough)} gününe kadar kilitli`
-          }
-          hint={
-            lock === null || lock.reason === ""
-              ? "Muhasebecinize verdiğiniz ayı kilitleyin; o günlere kayıt yazılamaz."
-              : lock.reason
-          }
-        >
-          {lock === null ? null : (
-            <WriteButton
-              type="button"
-              variant={UIVariant.SECONDARY}
-              onClick={() =>
-                void act(
-                  "settings.period.unlock",
-                  { version: lock.version },
-                  "Dönem kilidi açıldı."
-                ).then(reload)
-              }
-            >
-              Kilidi aç
-            </WriteButton>
-          )}
-          <WriteButton
-            type="button"
-            variant={UIVariant.SECONDARY}
-            onClick={() => setLocking(true)}
-          >
-            {lock === null ? "Dönemi kilitle" : "Günü değiştir"}
-          </WriteButton>
-        </SettingsRow>
-        {isLocking ? (
-          <LockDialog
-            lock={lock}
-            onClose={() => setLocking(false)}
-            onSaved={() => {
-              setLocking(false);
-              reload();
-            }}
-          />
-        ) : null}
-      </SettingsGroup>
-    </Page>
+              : `${formatDate(lock.lockedThrough)} gününe kadar kilitli${lock.reason === "" ? "" : ` · ${lock.reason}`}`
+        }
+        {...(canExport
+          ? {
+              // The codes have their own "Kaydet"; a page has one primary.
+              ...(tab === "runs"
+                ? {
+                    primaryAction: {
+                      label: "Dönemi kapat ve aktar",
+                      isWrite: true,
+                      onClick: () =>
+                        navigation.navigate({ view: "period-close" }),
+                    },
+                  }
+                : {}),
+              tabs: {
+                items: [
+                  { id: "runs", label: "Aktarımlar", count: runs.length },
+                  { id: "codes", label: "Hesap kodları", count: codes.length },
+                ],
+                activeId: tab,
+                onChange: (id: string) =>
+                  navigation.replace({ view: "period", tab: id as PeriodTab }),
+              },
+            }
+          : {
+              primaryAction: {
+                label: "Dönemi kilitle",
+                isWrite: true,
+                onClick: () => setLocking(true),
+              },
+            })}
+        moreActions={[
+          {
+            id: "lock",
+            label: lock === null ? "Dönemi kilitle" : "Kilit gününü değiştir",
+            isWrite: true,
+            onSelect: () => setLocking(true),
+          },
+          ...(lock === null
+            ? []
+            : [
+                {
+                  id: "unlock",
+                  label: "Kilidi aç",
+                  isWrite: true,
+                  onSelect: () =>
+                    void act(
+                      "settings.period.unlock",
+                      { version: lock.version },
+                      "Dönem kilidi açıldı."
+                    ).then(reload),
+                },
+              ]),
+        ]}
+        {...(tab === "codes" && load.data !== null
+          ? { panel: <AccountCodes lines={codes} onSaved={reload} /> }
+          : {})}
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: "Ay ya da yıl",
+        }}
+        footer={{ count: countText(rows.length, rows.length, "aktarım") }}
+        isLoading={load.isLoading && load.data === null}
+        error={load.error}
+        onRetry={load.reload}
+        isEmpty={rows.length === 0}
+        isFiltered={search !== ""}
+        onClearFilter={() => setSearch("")}
+        empty={{
+          title: "Henüz aktarılan ay yok.",
+          description:
+            "Ay bitince dönemi kapatın: kayıtlar kilitlenir, muhasebecinizin Excel dosyası hazırlanır.",
+        }}
+        testId="period"
+      >
+        <DataTable<Run>
+          label="Aktarımlar"
+          rows={rows}
+          getRowKey={(row) => row.id}
+          columns={[
+            {
+              key: "period",
+              label: "Ay",
+              isAlwaysVisible: true,
+              render: (row) => monthLabel(row.period),
+            },
+            {
+              key: "created",
+              label: "Hazırlandığı gün",
+              render: (row) => formatDate(row.createdAt),
+            },
+            {
+              key: "rows",
+              label: "Satır",
+              align: "end",
+              render: (row) => row.rowCount.toLocaleString("tr-TR"),
+            },
+            {
+              key: "total",
+              label: "Borç ve alacak toplamı",
+              isMoney: true,
+              render: (row) => moneyText(row.total),
+            },
+            {
+              key: "actions",
+              srLabel: "İşlemler",
+              align: "end",
+              isAlwaysVisible: true,
+              render: (row) => (
+                <>
+                  <Button
+                    type="button"
+                    variant={UIVariant.GHOST}
+                    size={UISize.SMALL}
+                    onClick={() =>
+                      void excel({ output: OUTPUT.accounting, record: row.id })
+                    }
+                  >
+                    Excel&apos;i kaydet
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={UIVariant.GHOST}
+                    size={UISize.SMALL}
+                    onClick={() =>
+                      void print({ output: OUTPUT.accounting, record: row.id })
+                    }
+                  >
+                    Özeti yazdır
+                  </Button>
+                </>
+              ),
+            },
+          ]}
+        />
+      </ListPage>
+      {isLocking ? (
+        <LockDialog
+          lock={lock}
+          onClose={() => setLocking(false)}
+          onSaved={() => {
+            setLocking(false);
+            reload();
+          }}
+        />
+      ) : null}
+    </>
   );
 };
 

@@ -39,7 +39,7 @@ const ReportsScreen: FC = () => {
                 id: "period",
                 title: "Dönem kapanışı",
                 description:
-                  "Muhasebecinize verdiğiniz ayı kilitleyin; o günlere kayıt yazılmasın.",
+                  "Biten ayı kilitleyin, muhasebecinizin Excel dosyasını hazırlayın.",
                 icon: <CalendarCheck />,
                 onOpen: () => navigation.navigate({ view: "period" }),
               },

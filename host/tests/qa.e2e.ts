@@ -1,6 +1,8 @@
 // The design standard's acceptance gates (TASARIM section 12) on the built host, with
 // @handijitcom/qa: every screen, tab and dialog in both themes and the size set. The report goes
 // to host/qa-report. The engine adds its screens, dialogs and tasks (program-docs ux/) here.
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
@@ -16,7 +18,7 @@ import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
-import { menu, settings } from "./drive";
+import { answerDialogs, menu, settings } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 /** qa hands its structural page; the program's page is Playwright's. */
@@ -77,6 +79,44 @@ const document =
     await p.getByRole("row", { name: row }).first().click();
     await p.getByRole("tab", { name: /^Belge/ }).waitFor();
   };
+
+/** Opens a cheque from all of them, by its number. */
+const cheque =
+  (number: string) =>
+  async (page: QaPage): Promise<void> => {
+    const p = asPage(page);
+    await menu(p, "Çek ve senet");
+    await tab(page, "Tümü");
+    await p
+      .getByRole("row", { name: new RegExp(number) })
+      .first()
+      .click();
+    await p.getByRole("tab", { name: /^Geçmiş/ }).waitFor();
+  };
+
+/** The closing of a month at one of its steps; a code without a suggestion is typed. */
+const closePeriod =
+  (step: 1 | 2 | 3) =>
+  async (page: QaPage): Promise<void> => {
+    const p = asPage(page);
+    await menu(p, "Raporlar");
+    await p
+      .getByRole("main")
+      .getByText("Dönem kapanışı", { exact: true })
+      .click();
+    await button("Dönemi kapat ve aktar")(page);
+    if (step === 1) return;
+    await button("İleri")(page);
+    await p.getByRole("heading", { name: "Kontrol" }).waitFor();
+    if (step === 2) return;
+    await typeCodes(p);
+    await button("İleri")(page);
+    await p.getByRole("button", { name: "Kapat ve aktar" }).waitFor();
+  };
+const typeCodes = async (p: Page): Promise<void> => {
+  for (const box of await p.getByRole("main").getByRole("textbox").all())
+    if ((await box.inputValue()) === "") await box.fill("679");
+};
 
 const newDocument = async (page: QaPage): Promise<void> => {
   await menu(asPage(page), "Faturalar");
@@ -139,6 +179,25 @@ const ALLOW = [
   /hesap numara\p{L}*/iu,
   /muhasebe hesap kodu/iu,
 ];
+
+const folder = mkdtempSync(join(tmpdir(), "qa-files-"));
+const SAVED = join(folder, "kaydedilen.xlsx");
+/** Five lines the program is sure of: the names of the sample's cari. */
+const STATEMENT = join(folder, "ekstre.csv");
+writeFileSync(
+  STATEMENT,
+  [
+    "\uFEFFTarih;Açıklama;Tutar",
+    ...[
+      ["BEREKET LOKANTASI", "310,00"],
+      ["AYDIN MARKET", "320,00"],
+      ["NIL PASTANESI", "330,00"],
+      ["CINAR KAFE", "340,00"],
+      ["MARMARA OTEL", "350,00"],
+    ].map(([name, amount]) => `20.12.2026;HAVALE ${name};${amount}`),
+    "",
+  ].join("\n")
+);
 
 test("QA gates", async () => {
   test.setTimeout(120 * 60_000);
@@ -382,6 +441,87 @@ test("QA gates", async () => {
           await more("Geçmiş gün sonları")(page);
         },
       },
+      {
+        name: "Vadeler",
+        open: { menu: "Vadeler" },
+        tabs: ["Geciken", "Yaklaşan", "Tekrarlayanlar", "Tümü"],
+        dialogs: [
+          {
+            name: "Yeni tekrarlayan kayıt",
+            open: button("Yeni tekrarlayan kayıt"),
+          },
+          { name: "Süz", open: button("Süz") },
+        ],
+      },
+      {
+        name: "Vadeler: geciken",
+        open: async (page) => {
+          await menu(asPage(page), "Vadeler");
+          await tab(page, "Geciken");
+        },
+        dialogs: [
+          { name: "Tahsil et", open: button("Tahsil et") },
+          { name: "Ertele", open: button("Ertele") },
+        ],
+      },
+      {
+        name: "Vade takvimi",
+        open: async (page) => {
+          await menu(asPage(page), "Vadeler");
+          await more("Takvim görünümü")(page);
+        },
+      },
+      {
+        name: "Çek ve senet",
+        open: { menu: "Çek ve senet" },
+        tabs: ["Tahsilde", "Verilen", "Karşılıksız", "Tümü"],
+        dialogs: [
+          { name: "Çek ya da senet al", open: button("Çek ya da senet al") },
+          { name: "Tahsile ver", open: button("Tahsile ver") },
+          menuDialog("Çek ya da senet ver"),
+          { name: "Süz", open: button("Süz") },
+        ],
+      },
+      {
+        name: "Çek",
+        open: cheque("4471833"),
+        tabs: ["Geçmiş", "Evrak görseli"],
+        dialogs: ["Ciro et", "Teminata ver", "Son adımı geri al"].map(
+          menuDialog
+        ),
+      },
+      {
+        name: "Tahsildeki çek",
+        open: cheque("7720145"),
+        dialogs: ["Karşılıksız çıktı"].map(menuDialog),
+      },
+      { name: "Verilen senet", open: cheque("V-03") },
+      {
+        name: "Bordro",
+        open: async (page) => {
+          await menu(asPage(page), "Çek ve senet");
+          await more("Bordro hazırla")(page);
+        },
+      },
+      {
+        name: "Ekstre eşleştirme",
+        open: async (page) => {
+          await moneyAccount("Ziraat Bankası")(page);
+          await tab(page, "Ekstre eşleştirme");
+        },
+        dialogs: ["Eşleştir", "Değiştir", "Yok say"].map((name) => ({
+          name,
+          open: button(name),
+        })),
+      },
+      {
+        name: "Ekstre yükleme",
+        open: async (page) => {
+          await moneyAccount("Ziraat Bankası")(page);
+          await tab(page, "Ekstre eşleştirme");
+          await button("Ekstre yükle")(page);
+        },
+      },
       listTab("Cariler", "Gruplar", ["Cari grubu ekle"]),
       listTab("Cariler", "Etiketler", ["Etiket ekle"]),
       listTab("Cariler", "Kurallar"),
@@ -391,11 +531,19 @@ test("QA gates", async () => {
         "Gelir gider türü ekle",
       ]),
       listTab("Kasa ve banka", "Hazır açıklamalar", ["Hazır açıklama ekle"]),
+      listTab("Kasa ve banka", "Eşleştirme kuralları", [
+        "Eşleştirme kuralı ekle",
+      ]),
       { name: "Raporlar", open: { menu: "Raporlar" } },
       {
         ...report("Dönem kapanışı"),
-        dialogs: [{ name: "Dönemi kilitle", open: button("Dönemi kilitle") }],
+        tabs: ["Hesap kodları"],
+        dialogs: [menuDialog("Dönemi kilitle")],
       },
+      ...([1, 2, 3] as const).map((step) => ({
+        name: `Dönemi kapat: adım ${String(step)}`,
+        open: closePeriod(step),
+      })),
       ...[
         "Günlük özet",
         "Borçlular ve yaşlandırma",
@@ -403,6 +551,10 @@ test("QA gates", async () => {
         "Risk aşımı",
         "Cari bakiyeleri",
         "Ödeme sözleri",
+        "Vadesi gelen ve geçenler",
+        "Çek ve senet portföyü",
+        "Karşılıksız evrak",
+        "Eşleşmeyen ekstre satırları",
         "Satış ve alış",
         "KDV özeti",
         "Faturalanmamış irsaliyeler",
@@ -502,6 +654,94 @@ test("QA gates", async () => {
             .click();
           await button("Hesap dökümünü yazdır")(page);
           await p.getByRole("dialog").waitFor();
+        },
+      },
+      {
+        name: "G5 Gecikenlere toplu gecikme mektubu yazdır",
+        budget: { clicks: 5 },
+        start: { menu: "Vadeler" },
+        run: async (page) => {
+          const p = asPage(page);
+          await tab(page, "Geciken");
+          for (const name of ["Aydın Market", "Güneş Büfe"])
+            await p
+              .getByRole("checkbox", { name: new RegExp(`${name}.* seç`) })
+              .first()
+              .click();
+          await p.getByRole("button", { name: /gecikme mektubu/i }).click();
+          await p.getByRole("dialog").waitFor();
+        },
+      },
+      {
+        name: "G6 Alınan çeki bankaya tahsile ver",
+        budget: { clicks: 4 },
+        start: { menu: "Bugün" },
+        run: async (page) => {
+          const p = asPage(page);
+          await menu(p, "Çek ve senet");
+          await p
+            .getByRole("row", { name: /7720146/ })
+            .getByRole("button", { name: "Tahsile ver" })
+            .click();
+          await p
+            .getByRole("dialog")
+            .getByRole("button", { name: "Tahsile ver" })
+            .click();
+          await p.getByRole("dialog").waitFor({ state: "detached" });
+        },
+      },
+      {
+        name: "G7 Banka ekstresini içe al, 5 satırı eşleştir",
+        budget: { clicks: 10 },
+        start: async (page) => {
+          await answerDialogs(app, { open: STATEMENT, save: SAVED });
+          await menu(asPage(page), "Bugün");
+        },
+        run: async (page) => {
+          const p = asPage(page);
+          await moneyAccount("Ziraat Bankası")(page);
+          await tab(page, "Ekstre eşleştirme");
+          await button("Ekstre yükle")(page);
+          await button("Dosya seç")(page);
+          await p.getByText(/ekstre.csv · 5 satır/).waitFor();
+          await button("İleri")(page);
+          await p.getByText("Sütunlar").first().waitFor();
+          await button("İleri")(page);
+          await button("Satırları al")(page);
+          await p
+            .getByRole("button", { name: /^Kesin önerileri onayla/ })
+            .click();
+          await p.getByRole("button", { name: /^Eşleşen \([1-9]/ }).waitFor();
+        },
+      },
+      {
+        name: "G8 Ay sonu dönem kapanışı ve mali müşavir aktarımı",
+        budget: { clicks: 6 },
+        start: async (page) => {
+          await answerDialogs(app, { open: STATEMENT, save: SAVED });
+          await menu(asPage(page), "Bugün");
+        },
+        run: async (page) => {
+          await closePeriod(3)(page);
+          await button("Kapat ve aktar")(page);
+          await asPage(page)
+            .getByRole("row", { name: /Excel'i kaydet/ })
+            .waitFor();
+        },
+      },
+      {
+        name: "G9 Kesilmiş faturayı e-Fatura XML olarak kaydet",
+        budget: { clicks: 3 },
+        start: async (page) => {
+          await answerDialogs(app, { open: STATEMENT, save: SAVED });
+          await document(/Marmara Otel.*SFT/)(page);
+        },
+        run: async (page) => {
+          await more("e-Fatura XML olarak kaydet")(page);
+          await asPage(page)
+            .getByText(/kaydedildi/)
+            .first()
+            .waitFor();
         },
       },
     ],

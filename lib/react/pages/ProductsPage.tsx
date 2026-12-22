@@ -192,7 +192,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
     <>
       <ListPage
         title={term("product.plural")}
-        primaryAction={add}
+        {...(panel === undefined ? { primaryAction: add } : {})}
         moreActions={[
           {
             id: "count",

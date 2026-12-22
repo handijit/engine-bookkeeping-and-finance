@@ -275,15 +275,18 @@ test("a small company's books, from the first card to the count", async () => {
     await page.getByRole("button", { name: /^Faturayı kes/ }).click();
     await expect(page.getByText("Düzeltilecekler")).toBeVisible();
     await page.getByRole("combobox", { name: /Cari/ }).click();
+    // Typed and Entered at once, as a fast hand or a barcode reader does: the record that was
+    // typed is taken, never one of the list before it.
     await page.keyboard.type("Veli");
-    await page.getByRole("option", { name: /Veli Gıda/ }).click();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("combobox", { name: /Cari/ })).toContainText(
+      "Veli Gıda"
+    );
     const line = page.getByRole("combobox", { name: /Satır ekle/ });
     await line.click();
     await page.keyboard.type("Çay 1 kg");
-    await page
-      .getByRole("option", { name: /Çay 1 kg/ })
-      .first()
-      .click();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("row", { name: /Çay 1 kg/ })).toBeVisible();
     await line.click();
     await page.keyboard.type("Nakliye bedeli");
     await page.getByRole("option", { name: /“Nakliye bedeli” yaz/ }).click();

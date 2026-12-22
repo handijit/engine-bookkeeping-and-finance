@@ -75,6 +75,7 @@ const SUMMARY_TEMPLATE: TemplateDefinition = {
 </tbody>
 </table>
 <div class="hd-boxes">
+<div class="hd-field"><div class="hd-field__label">Dönem</div><div class="hd-field__value">{{from | day}} – {{to | day}}</div></div>
 <div class="hd-field"><div class="hd-field__label">Fiş satırı</div><div class="hd-field__value">{{count}}</div></div>
 <div class="hd-field hd-field--key"><div class="hd-field__label">Borç toplamı</div><div class="hd-field__value">{{total | money:"TRY"}}</div></div>
 <div class="hd-field hd-field--key"><div class="hd-field__label">Alacak toplamı</div><div class="hd-field__value">{{total | money:"TRY"}}</div></div>
@@ -336,7 +337,7 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
     code: OUTPUT.accounting,
     layouts: { A4: SUMMARY_TEMPLATE },
     title: (record) =>
-      `${OUTPUT_NAMES[OUTPUT.accounting] as string} ${givenBooks(record).run.period}`,
+      `${OUTPUT_NAMES[OUTPUT.accounting] as string} ${monthText(givenBooks(record).run.period)}`,
     data: (record, company) => {
       const { books, run } = givenBooks(record);
       return {
@@ -345,6 +346,7 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
           title: "MUHASEBE AKTARIMI",
           subtitle: monthText(run.period),
         },
+        ...rangeOf(run.period),
         codes: sumsOf(books),
         count: run.row_count,
         total: run.total_debit,

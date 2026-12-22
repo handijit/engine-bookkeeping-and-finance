@@ -45,6 +45,7 @@ import { DocumentsPage } from "./pages/DocumentsPage";
 import { DueCalendarPage } from "./pages/DueCalendarPage";
 import { DuesPage } from "./pages/DuesPage";
 import { MoneyAccountPage } from "./pages/MoneyAccountPage";
+import { PeriodClosePage } from "./pages/PeriodClosePage";
 import { PeriodPage } from "./pages/PeriodPage";
 import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
@@ -189,7 +190,9 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       case "report":
         return <ReportDetailScreen key={route.id} id={route.id} />;
       case "period":
-        return <PeriodPage />;
+        return <PeriodPage {...tabOf(route)} />;
+      case "period-close":
+        return <PeriodClosePage />;
       case "import":
         return <ImportPage onDone={() => setImports((count) => count + 1)} />;
       case "settings":

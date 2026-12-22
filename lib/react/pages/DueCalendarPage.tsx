@@ -5,7 +5,7 @@ import { CalendarBoard, Page, useNavigation } from "@handijitcom/app-kit/react";
 import { useState } from "react";
 import type { FC } from "react";
 
-import { moneyText, useBooks } from "../kit";
+import { useBooks } from "../kit";
 import type { Route } from "../routes";
 
 type Day = {
@@ -13,6 +13,9 @@ type Day = {
   readonly receivable: number;
   readonly payable: number;
 };
+/** A day's sum without its kuruş: the cell of a month has room for no more. */
+const wholeLira = (kurus: number): string =>
+  `${Math.round(kurus / 100).toLocaleString("tr-TR")} TL`;
 /** An event's id: its day, then its side. */
 const DAY_LENGTH = "2026-12-22".length;
 
@@ -33,13 +36,13 @@ const DueCalendarPage: FC = () => {
     [
       {
         side: "receivable",
-        title: `Tahsil: ${moneyText(receivable)}`,
+        title: `Tahsil: ${wholeLira(receivable)}`,
         amount: receivable,
         tone: "info" as const,
       },
       {
         side: "payable",
-        title: `Öde: ${moneyText(payable)}`,
+        title: `Öde: ${wholeLira(payable)}`,
         amount: payable,
         tone: "warning" as const,
       },

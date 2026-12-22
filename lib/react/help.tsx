@@ -314,15 +314,25 @@ const HELP: readonly HelpArticle<Route>[] = [
   {
     id: "period",
     title: "Dönemi kapatmak",
-    summary: "Raporlar > Dönem kapanışı: ayı kilitleyin.",
+    summary:
+      "Raporlar > Dönem kapanışı: ayı kilitleyin, muhasebeciye dosyasını verin.",
     body: (
       <p>
-        Muhasebecinize verdiğiniz ayın son gününü seçip kilitleyin. O güne
-        kadarki kayıtlar eklenemez, değişmez ve silinemez. Gerekirse kilidi aynı
-        sayfadan açarsınız.
+        &ldquo;Dönemi kapat ve aktar&rdquo; biten ayın bütün fişlerini muhasebe
+        kodlarıyla Excel dosyasına yazar ve ayı kilitler: o güne kadarki
+        kayıtlar eklenemez, değişmez ve silinemez. Eksik hesap kodları önce
+        sorulur; hepsini Hesap kodları sekmesinde değiştirebilirsiniz. Gerekirse
+        kilidi aynı sayfadan açar, düzeltir ve ayı yeniden aktarırsınız.
       </p>
     ),
-    keywords: ["dönem", "kilit", "ay sonu", "muhasebeci", "mali müşavir"],
+    keywords: [
+      "dönem",
+      "kilit",
+      "ay sonu",
+      "muhasebeci",
+      "mali müşavir",
+      "hesap kodu",
+    ],
     screens: ["reports"],
     route: { view: "period" },
   },

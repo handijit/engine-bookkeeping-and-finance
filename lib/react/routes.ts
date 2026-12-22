@@ -30,6 +30,9 @@ type TreasuryTab =
 type ProductsTab =
   "goods" | "services" | "critical" | "all" | "groups" | "warehouses";
 
+/** The tabs of Dönem kapanışı. */
+type PeriodTab = "runs" | "codes";
+
 /** Every screen of the program: one route per screen, a record's page carries its id. */
 type Route =
   | { readonly view: "today" }
@@ -74,7 +77,8 @@ type Route =
   | { readonly view: "day-ends" }
   | { readonly view: "reports" }
   | { readonly view: "report"; readonly id: string }
-  | { readonly view: "period" }
+  | { readonly view: "period"; readonly tab?: PeriodTab }
+  | { readonly view: "period-close" }
   | { readonly view: "import" }
   | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
@@ -83,6 +87,7 @@ export type {
   ChequesTab,
   DocumentsTab,
   DuesTab,
+  PeriodTab,
   ProductsTab,
   Route,
   TreasuryTab,

@@ -250,10 +250,14 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
     <>
       <ListPage
         title={term("account.plural")}
-        primaryAction={{
-          label: `Yeni ${many}`,
-          onClick: () => setDialog("new"),
-        }}
+        {...(panel === undefined
+          ? {
+              primaryAction: {
+                label: `Yeni ${many}`,
+                onClick: () => setDialog("new"),
+              },
+            }
+          : {})}
         moreActions={[
           {
             id: "movement",
