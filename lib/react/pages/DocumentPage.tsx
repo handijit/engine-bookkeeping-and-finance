@@ -17,6 +17,7 @@ import {
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
+import { breakdownRows } from "@handijitcom/domain-commercial-document";
 import type {
   CommercialDocument,
   DocumentLine,
@@ -150,7 +151,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
       />
     );
   const { document, dueDate, number, openAmount, payments, state } = view;
-  const { currency, totals } = document;
+  const { currency } = document;
   const isLive = state !== "cancelled";
   const isOurs = COLLECTED_TYPES.includes(type);
   const isOpen = isLive && isDebt(type) && openAmount > 0;
@@ -453,18 +454,9 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
           <ContentCard title="Tutar">
             <TotalsList
               items={[
-                ...amount("Mal ve hizmet toplamı", totals.lineTotal),
-                ...amount("İskonto", totals.discountTotal),
-                ...(totals.discountTotal > 0
-                  ? amount("KDV hariç", totals.subtotal)
-                  : []),
-                ...amount("KDV", totals.vatTotal),
-                ...amount("KDV tevkifatı", totals.withholdingTotal),
-                ...amount("Stopaj", totals.stopajTotal),
-                ...amount(
-                  isDebt(type) ? "Ödenecek" : "Toplam",
-                  totals.payable,
-                  true
+                ...breakdownRows(document, texts).flatMap(
+                  ({ amount: value, kind, label }) =>
+                    amount(label, value, kind === "total")
                 ),
                 ...(isDebt(type) && isLive
                   ? amount("Kalan", openAmount, true)

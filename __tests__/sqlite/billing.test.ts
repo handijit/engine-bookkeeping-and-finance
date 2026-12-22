@@ -1,3 +1,6 @@
+import { formatMoney } from "@handijitcom/app-kit";
+import type { Kurus } from "@handijitcom/decimal";
+import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
 import { describe, expect, test } from "vitest";
 
 import { openBooks } from "../support/books";
@@ -634,6 +637,23 @@ describe("billing: what is printed", () => {
     const printed = form(id);
     expect(printed.widthMm).toBe(210);
     expect(printed.html).toContain("Çarşı Cd. 5");
+    // What is withheld comes off: the sums written on the form make its last one.
+    const { document } = call<{ document: CommercialDocument }>(
+      "billing.document.view",
+      { id }
+    );
+    const { otherTaxes, totals } = document;
+    expect(otherTaxes).toEqual([
+      { name: "Gelir vergisi stopajı", amount: -totals.stopajTotal },
+    ]);
+    expect(
+      totals.subtotal +
+        totals.vatTotal -
+        totals.withholdingTotal -
+        totals.stopajTotal
+    ).toBe(totals.payable);
+    for (const amount of [-totals.withholdingTotal, -totals.stopajTotal])
+      expect(printed.html).toContain(formatMoney(amount as Kurus, "TRY"));
     expect(printed.html).not.toContain("Önceki borcunuz");
     expect(form("hizalama").html).toContain("Vergi dairesi ve numarası");
     call("core.settings.save", {

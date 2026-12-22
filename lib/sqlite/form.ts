@@ -145,7 +145,7 @@ const drawForm = (
   document: CommercialDocument,
   css: string
 ): Drawn => {
-  const { currency, lines, party, totals } = document;
+  const { currency, lines, otherTaxes, party, totals } = document;
   const { rows: limit } = FORM_PAPERS.find(
     ({ value }) => value === form.paper
   ) as (typeof FORM_PAPERS)[number];
@@ -160,7 +160,7 @@ const drawForm = (
     totals.subtotal,
     totals.vatTotal,
     ...(totals.withholdingTotal === 0 ? [] : [-totals.withholdingTotal]),
-    ...(totals.stopajTotal === 0 ? [] : [-totals.stopajTotal]),
+    ...otherTaxes.map(({ amount }) => amount),
     totals.payable,
   ];
   const { units } = COMMERCIAL_DOCUMENT_TEXTS.print;
