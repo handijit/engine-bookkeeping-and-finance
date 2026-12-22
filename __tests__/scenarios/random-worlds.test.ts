@@ -422,6 +422,24 @@ const STEPS: Readonly<
     if (answer === "ok") world.locked = { to, lines: linesTo(world, to) };
     return answer;
   },
+  undo: (world) => {
+    const answer = ask(world, "core.undo", {});
+    // What was undone may be the lock itself, or a new account.
+    const [lock] = world.host.call<{ lockedThrough: string }[]>(
+      "settings.period.list"
+    );
+    if (lock?.lockedThrough !== world.locked?.to) {
+      world.locked =
+        lock === undefined
+          ? null
+          : {
+              to: lock.lockedThrough,
+              lines: linesTo(world, lock.lockedThrough),
+            };
+      world.handed = null;
+    }
+    return answer;
+  },
   handOver: (world) => {
     if (world.handed !== null) return "handed";
     giveCodes(world);
@@ -747,14 +765,15 @@ const INVARIANTS: readonly Invariant<World>[] = [
   },
   {
     // A cheque's money is where its state says: in once collected, out once paid, else nowhere.
+    // Money of a counted day is taken back by a movement that names it, not by a reversal.
     name: "a cheque and its money are one",
     check: (world) =>
       all<{ id: string }>(
         world,
         `SELECT q.id FROM treasury_cheque q WHERE q.deleted_at IS NULL
-          AND COALESCE((SELECT SUM(m.amount) FROM treasury_cheque_event e
-              JOIN treasury_movement m ON m.id = e.movement_id AND m.reversed_by IS NULL
-                AND m.reversal_of IS NULL WHERE e.cheque_id = q.id), 0)
+          AND COALESCE((SELECT SUM(m.amount) FROM treasury_movement m WHERE EXISTS (
+              SELECT 1 FROM treasury_cheque_event e WHERE e.cheque_id = q.id
+                AND e.movement_id IN (m.id, m.reversal_of, m.document_ref_id))), 0)
             <> CASE WHEN q.status = 'collected' THEN q.amount
               WHEN q.direction = 'issued' AND q.status = 'paid' THEN -q.amount ELSE 0 END`
       ).map(({ id }) => id),
@@ -821,6 +840,7 @@ describe("S17: random worlds keep section 3.5's promises", () => {
       "cheques.move",
       "cheques.receive",
       "cheques.takeBack",
+      "core.undo",
       "party.account:save",
       "party.duplicates.merge",
       "party.letter:save",
