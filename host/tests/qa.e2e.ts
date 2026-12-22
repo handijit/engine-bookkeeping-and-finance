@@ -145,10 +145,18 @@ test("QA gates", async () => {
       {
         name: "Cari: söz",
         open: card("Cariler", "Bereket Lokantası", "Notlar ve söz"),
-        dialogs: ["Ödeme sözü ekle", "Görev ekle", "Not ekle"].map((name) => ({
+        dialogs: ["Ödeme sözü ekle", "Not ekle"].map((name) => ({
           name,
           open: button(name),
         })),
+      },
+      {
+        name: "Görevler: yeni görev",
+        open: async (page) => {
+          await menu(asPage(page), "Bugün");
+          await button("Tümü")(page);
+          await button("Yeni görev")(page);
+        },
       },
       {
         name: "Cari: hareket",

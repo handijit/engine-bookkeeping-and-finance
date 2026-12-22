@@ -406,7 +406,7 @@ const PRICE_REPORT: ReportDefinition = {
   sort: { key: "name", direction: "asc" },
 };
 
-/** R02: the party package's report, its phone and account code said as the engine says them. */
+/** R02: the party package's report, its account code said as the engine says it. */
 const debtors = (limits: readonly number[]): ReportDefinition => {
   const report = debtorsReport({
     id: "party.debtors",
@@ -416,22 +416,10 @@ const debtors = (limits: readonly number[]): ReportDefinition => {
     dueBy: "terms",
     limits,
   });
-  const source = report.source as Exclude<ReportDefinition["source"], string>;
   return {
     ...report,
-    source: (values) => {
-      const { params, sql } = source(values);
-      return {
-        params,
-        sql: `SELECT d.*, ${phoneSql("d.phone")} AS phone_text FROM (${sql}) d`,
-      };
-    },
     columns: report.columns.map((column) =>
-      column.key === "phone"
-        ? { ...column, key: "phone_text" }
-        : column.key === "code"
-          ? { ...column, label: "Cari kodu" }
-          : column
+      column.key === "code" ? { ...column, label: "Cari kodu" } : column
     ),
   };
 };

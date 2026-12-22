@@ -7,7 +7,7 @@ import type {
   Movement,
   MovementId,
 } from "@handijitcom/domain-party";
-import { ageItems, dueDaySql, SETTLING_KINDS } from "@handijitcom/domain-party";
+import { dueDaySql } from "@handijitcom/domain-party";
 import {
   contactPersonRecordService,
   customerStatement,
@@ -50,9 +50,6 @@ const ENTRY_SOURCE = "bookkeeping.entry";
 /** What the reason for going over the limit is written after, in the line's description. */
 const OVER_LIMIT = "Limit aşımı: ";
 const BASE_CURRENCY = "TRY";
-
-/** Leaves out unmatched collections and payments: an advance has no age. */
-const NOT_SETTLING = `m.kind NOT IN (${SETTLING_KINDS.map((kind) => `'${kind}'`).join(", ")})`;
 
 const PROMISE_LABEL = "Ödeme sözü";
 
@@ -677,22 +674,15 @@ const partyModule = (
               WHERE o.account_id = ?`,
             id
           )?.due;
-          // The account's own open items: `ledger.aging` walks every account's to find them.
-          const items = read.all<{
-            side: "debit" | "credit";
-            dueDate: string;
-            openAmount: Kurus;
-          }>(
-            `SELECT m.side, m.due_date AS dueDate, o.open_amount AS openAmount
-              FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
-              WHERE o.account_id = ? AND ${NOT_SETTLING}`,
-            id
-          );
-          const aging = (way: "debit" | "credit") => {
-            const open = items.filter((item) => item.side === way);
-            return open.length === 0
+          const aging = (side: "debit" | "credit") => {
+            const [row] = ledger.aging({
+              accountIds: [id],
+              limits: agingLimits(),
+              side,
+            });
+            return row === undefined
               ? null
-              : ageItems(open, today, agingLimits());
+              : { notDue: row.notDue, buckets: row.buckets, total: row.total };
           };
           const risk = riskOf(account, 0);
           return {

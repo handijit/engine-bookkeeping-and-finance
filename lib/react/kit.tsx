@@ -5,10 +5,10 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { Engine, Load } from "@handijitcom/app-kit/program-react";
+import { formatBalance } from "@handijitcom/app-kit/react";
 import type { AttachmentApi } from "@handijitcom/domain-attachment";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import { Button, toast, UIVariant } from "@handijitcom/ui";
-import type { StatusTone } from "@handijitcom/ui";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
@@ -24,37 +24,9 @@ const AttachmentsContext = createContext<AttachmentApi | null>(null);
 const useAttachmentApi = (): AttachmentApi | null =>
   useContext(AttachmentsContext);
 
-const NO_BALANCE = "—";
-
 /** A balance in words with its currency: "1.200,00 TL borçlu"; never a signed amount. */
-const balanceText = (balance: number, currency = "TRY"): string =>
-  balance === 0
-    ? NO_BALANCE
-    : `${formatMoney(Math.abs(balance) as never, currency)} ${balance > 0 ? "borçlu" : "alacaklı"}`;
-
-/** The same as a record's status: red once a debt is late, amber while it waits. */
-const balanceStatus = ({
-  balance,
-  currency,
-  dueDate,
-  today,
-}: {
-  readonly balance: number;
-  readonly currency: string;
-  readonly dueDate: string | null;
-  readonly today: string;
-}): { label: string; tone: StatusTone } =>
-  balance === 0
-    ? { label: "Hesabı kapalı", tone: "success" }
-    : {
-        label: balanceText(balance, currency),
-        tone:
-          balance < 0
-            ? "info"
-            : dueDate !== null && dueDate < today
-              ? "danger"
-              : "warning",
-      };
+const balanceText = (balance: number, currency?: string): string =>
+  formatBalance(balance, undefined, currency);
 
 /** An amount as a cell; a dash when there is none. */
 const moneyText = (amount: number | null, currency = "TRY"): string =>
@@ -96,7 +68,6 @@ const useList = <Row,>(
     let cursor: string | null = null;
     for (let page = 0; page < count; page += 1) {
       const read: Partial<Page<Row>> & {
-        readonly items?: readonly Row[];
         readonly total: number;
         readonly nextCursor?: string | null;
       } = await call(channel, {
@@ -104,7 +75,7 @@ const useList = <Row,>(
         ...(isRecord ? { cursor } : { offset: rows.length }),
         limit: PAGE_SIZE,
       });
-      rows.push(...(read.rows ?? read.items ?? []));
+      rows.push(...(read.rows ?? []));
       total = read.total;
       cursor = read.nextCursor ?? null;
       if (rows.length >= total) break;
@@ -171,7 +142,6 @@ const useAct = () => {
 export type { List, Page };
 export {
   AttachmentsContext,
-  balanceStatus,
   balanceText,
   countText,
   MoreRows,

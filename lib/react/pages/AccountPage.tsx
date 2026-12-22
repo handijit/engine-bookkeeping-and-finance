@@ -11,6 +11,7 @@ import {
   useReadOnly,
   WriteButton,
   WriteFormDialog,
+  useAccountStatus,
 } from "@handijitcom/app-kit/react";
 import type { RecordTab } from "@handijitcom/app-kit/react";
 import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
@@ -37,7 +38,6 @@ import { useState } from "react";
 import type { FC, ReactNode } from "react";
 
 import {
-  balanceStatus,
   balanceText,
   moneyText,
   useAct,
@@ -174,7 +174,7 @@ const AgingCard: FC<AgingCardProps> = ({ title, aged, limits, currency }) => (
         {
           key: "amount",
           label: "Tutar",
-          isNumeric: true,
+          isMoney: true,
           isAlwaysVisible: true,
           render: (row) =>
             row.amount === 0 ? "–" : moneyText(row.amount, currency),
@@ -426,6 +426,12 @@ const AccountPage: FC<AccountPageProps> = ({
   }, [id, revision]);
   const account = load.data?.account ?? null;
   const state = load.data?.state ?? null;
+  const status = useAccountStatus({
+    balance: state?.balance ?? 0,
+    currency: state?.currency ?? "TRY",
+    dueDate: state?.dueDate ?? null,
+    today: state?.today ?? "",
+  });
   const close = (): void => setDialog(null);
   const saved = (): void => {
     close();
@@ -452,10 +458,6 @@ const AccountPage: FC<AccountPageProps> = ({
     if (row.document === ENTRY) setLine(row.id);
     if (row.document === OPENING) setDialog("opening");
   };
-  const movement = {
-    label: "Hızlı hareket",
-    run: () => setDialog("movement"),
-  };
   const address = [account.address, account.district, account.city]
     .filter(Boolean)
     .join(", ");
@@ -463,12 +465,7 @@ const AccountPage: FC<AccountPageProps> = ({
     <>
       <RecordPage
         title={account.name}
-        status={balanceStatus({
-          balance,
-          currency,
-          dueDate: state.dueDate,
-          today: state.today,
-        })}
+        status={status}
         meta={[
           account.code,
           kindOf(account.kind),
@@ -479,16 +476,11 @@ const AccountPage: FC<AccountPageProps> = ({
           .filter(Boolean)
           .join(" · ")}
         back={back}
-        // The documents have a next step of their own ("Dosya ekle"): one primary on a view.
-        {...(tab === "files"
-          ? {}
-          : {
-              nextStep: {
-                label: movement.label,
-                onClick: movement.run,
-                isWrite: true,
-              },
-            })}
+        nextStep={{
+          label: "Hızlı hareket",
+          onClick: () => setDialog("movement"),
+          isWrite: true,
+        }}
         secondaryActions={[
           {
             id: "print",
@@ -503,16 +495,6 @@ const AccountPage: FC<AccountPageProps> = ({
                 },
               }),
           },
-          ...(tab === "files"
-            ? [
-                {
-                  id: "movement",
-                  label: movement.label,
-                  onSelect: movement.run,
-                  isWrite: true,
-                },
-              ]
-            : []),
         ]}
         actions={[
           {
@@ -728,6 +710,7 @@ const AccountPage: FC<AccountPageProps> = ({
                       categories={DOCUMENT_KINDS}
                       title="Belgeler"
                       hasOpenButton
+                      isAddPrimary={false}
                       today={state.today}
                     />
                   ),

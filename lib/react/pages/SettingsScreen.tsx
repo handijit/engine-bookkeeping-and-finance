@@ -96,11 +96,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
     {
       id: "sample",
       label: "Örnek veri",
-      content: (
-        <SampleSettings
-          texts={{ some: (rows) => `${String(rows)} örnek kayıt var.` }}
-        />
-      ),
+      content: <SampleSettings />,
     },
     {
       id: "backup",

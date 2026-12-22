@@ -173,7 +173,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
     {
       key: "overdue",
       label: "Vadesi geçen",
-      isNumeric: true,
+      isMoney: true,
       ...sorted("overdue"),
       render: (row) =>
         row.overdue > 0 ? (

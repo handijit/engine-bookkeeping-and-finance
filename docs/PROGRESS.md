@@ -27,19 +27,15 @@ screens. Every table of section 3.1 and the domain packages' chain are in the fi
 
 ## Volume
 
-`VOLUME=1 npx vitest run volume`: 20,000 cari and 300,000 movements. The limits are in the
-test, held by the middle of three reads. All hold; middle values on a computer under heavy load:
-general search 51-72 ms, list 43-50, overdue list 411-502, a cari's page 2-3, a year's statement
-28-32, debtors 265-390, Bugün 498-565, aging report 791-873. The first overdue list after the
-notebook was written took 0.8-2.6 s (its limit is 1 s): the cold read is open, in domain-party's
-`overdue` filter.
+`VOLUME=1 npx vitest run volume`: 20,000 cari and 300,000 movements, read by a data process just
+opened. The limits are in the test and hold the first read too. All hold; first reads: general
+search 46 ms, list 35, overdue list 215, a cari's page 7, a year's statement 21, debtors 68, Bugün
+222, aging report 805. On a computer under heavy load the overdue list first took 709 ms.
 
 ## Pitfalls
 
 - A write's button is `WriteButton` or carries `isWrite`; `host/tests/shell.e2e.ts` lists them all in
   a program without a valid license: add the new ones there.
-- `ledger.aging({ accountIds })` and `ledger.balance(id)` of domain-party walk every open item
-  (0.5 s each at this volume): a cari's page reads its own items.
 - A record's `:list` pages by `cursor`; the engine's own list operations page by `offset`.
 - The SQL of the first migration may change until 1.0.0; a data file of an older build is then
   thrown away.

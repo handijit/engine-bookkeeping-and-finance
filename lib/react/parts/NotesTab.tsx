@@ -170,13 +170,13 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
               {
                 key: "amount",
                 label: "Tutar",
-                isNumeric: true,
+                isMoney: true,
                 render: (row) => moneyText(row.amount, row.currency),
               },
               {
                 key: "paid",
                 label: "Ödenen",
-                isNumeric: true,
+                isMoney: true,
                 render: (row) => moneyText(row.paid, row.currency),
               },
               {

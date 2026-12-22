@@ -104,19 +104,19 @@ it.runIf(process.env["VOLUME"] === "1")(
         { account: busiest, amount: 100 },
       ],
     ];
+    // As a program just opened reads it: nothing of the file in SQLite's cache.
+    books.restart();
     const slow = limits.filter(([name, limit, channel, input]) => {
       const times = [0, 1, 2].map(() => {
         const at = performance.now();
         books.call(channel, input);
         return performance.now() - at;
       });
-      // The first read also fills the page cache, at the speed of a disk others use: it is printed,
-      // the middle one is held to the limit.
-      const middle = [...times].sort((a, b) => a - b)[1] as number;
       process.stdout.write(
         `${name}: ${times.map((time) => time.toFixed(1)).join(" / ")} ms (${String(limit)})\n`
       );
-      return middle > limit;
+      // The first read too: it is the one a person waits for.
+      return Math.max(...times) > limit;
     });
     expect(slow.map(([name]) => name)).toEqual([]);
   },

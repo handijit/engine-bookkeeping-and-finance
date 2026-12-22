@@ -1,3 +1,4 @@
+import { createPeriodLockGuard } from "@handijitcom/access/sqlite";
 import type { DataHost } from "@handijitcom/data/node";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import { RECORDS } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -29,6 +30,14 @@ import { registerOutputs } from "./outputs";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { BookkeepingWorld } from "./world";
+
+/** The day columns a locked period closes, by table. */
+const LOCKED_TABLES = {
+  party_movement: "date",
+  stock_movement: "date",
+  treasury_movement: ["date", "value_date"],
+  commercialdocument_document: "date",
+} as const;
 
 type BookkeepingDataHostOptions = {
   readonly program: BookkeepingProgramDefinition;
@@ -66,6 +75,8 @@ const createBookkeepingDataHost = ({
     records: RECORDS,
     isModuleOn: program.isModuleOn,
     text: program.text,
+    // Before every write of the file, the undo's among them: a locked period stays as it is.
+    beforeWrite: (db) => createPeriodLockGuard(db, { tables: LOCKED_TABLES }),
     ...(now === undefined ? {} : { now }),
     ...(sector.modules === undefined
       ? {}

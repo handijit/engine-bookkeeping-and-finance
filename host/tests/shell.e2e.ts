@@ -51,7 +51,7 @@ test("the program is read-only while its license is not valid", async () => {
     page.getByRole("tab", { name: new RegExp(`^${name}`) }).click();
   await greyed("Hızlı hareket");
   await page.getByRole("button", { name: "Tümü" }).first().click();
-  for (const name of ["Görev ekle", "İptal et", "Tamamla"]) await greyed(name);
+  for (const name of ["Yeni görev", "İptal et", "Tamamla"]) await greyed(name);
   await menu(page, "Cariler");
   await greyed("Yeni cari");
   await tab("Tümü");
@@ -81,7 +81,7 @@ test("the program is read-only while its license is not valid", async () => {
   await greyed("Hareketi sil");
   await page.keyboard.press("Escape");
   await tab("Notlar ve söz");
-  for (const name of ["Ödeme sözü ekle", "Sil", "Görev ekle", "Not ekle"])
+  for (const name of ["Ödeme sözü ekle", "Sil", "Yeni görev", "Not ekle"])
     await greyed(name);
   await tab("Mutabakat");
   await greyed("Mutabakat mektubu yaz");

@@ -1,14 +1,7 @@
 import { useLoad } from "@handijitcom/app-kit/program-react";
-import { TableCard } from "@handijitcom/app-kit/react";
+import { StatementTable } from "@handijitcom/app-kit/react";
+import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
 import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
-import {
-  Button,
-  DataTable,
-  DateRange,
-  formatDate,
-  RecordLink,
-  UIVariant,
-} from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
 
@@ -40,6 +33,8 @@ type StatementCardProps = {
   readonly onOpen: (line: StatementLine) => void;
 };
 
+const CARRIED = "Önceki dönemden devreden";
+
 /** Hesap dökümü: every line of the account between two days, in the account's own currency. */
 const StatementCard: FC<StatementCardProps> = ({
   account: { id, currency },
@@ -48,13 +43,13 @@ const StatementCard: FC<StatementCardProps> = ({
   onOpen,
 }) => {
   const { call, excel, print } = useBooks();
-  const [range, setRange] = useState({
-    start: `${today.slice(0, 4)}-01-01`,
-    end: today,
+  const [range, setRange] = useState<StatementRange>({
+    from: `${today.slice(0, 4)}-01-01`,
+    to: today,
   });
   const params = {
-    ...(range.start === "" ? {} : { from: range.start }),
-    ...(range.end === "" ? {} : { to: range.end }),
+    ...(range.from === "" ? {} : { from: range.from }),
+    ...(range.to === "" ? {} : { to: range.to }),
   };
   const load = useLoad(
     () =>
@@ -63,109 +58,42 @@ const StatementCard: FC<StatementCardProps> = ({
   );
   const output = { output: OUTPUT.statement, record: id, params };
   const statement = load.data;
+  const rows: StatementRow[] = (statement?.rows ?? []).map((line) => ({
+    id: line.id,
+    date: line.date,
+    document: { label: line.label, onOpen: () => onOpen(line) },
+    debit: line.debit,
+    credit: line.credit,
+    balance: line.balance,
+  }));
+  if (statement !== null && statement.opening !== 0)
+    rows.unshift({
+      id: "carried",
+      date: range.from,
+      document: { label: CARRIED },
+      debit: 0,
+      credit: 0,
+      balance: statement.opening,
+    });
   return (
-    <TableCard
-      title="Hesap dökümü"
+    <StatementTable
       testId="account-statement"
-      toolbar={
-        <>
-          <DateRange
-            value={range}
-            onChange={setRange}
-            startLabel="İlk gün"
-            endLabel="Son gün"
-          />
-          <Button
-            variant={UIVariant.SECONDARY}
-            onClick={() => void print(output)}
-          >
-            Hesap dökümünü yazdır
-          </Button>
-          <Button
-            variant={UIVariant.SECONDARY}
-            onClick={() => void excel(output)}
-          >
-            Excel&apos;e aktar
-          </Button>
-        </>
-      }
+      rows={rows}
+      range={range}
+      onRangeChange={setRange}
+      onPrint={() => void print(output)}
+      onExport={() => void excel(output)}
+      currency={currency}
+      isLoading={load.isLoading && statement === null}
+      error={load.error}
+      onRetry={load.reload}
+      emptyText="Bu tarihler arasında hareket yok."
       {...(statement === null
         ? {}
         : {
             footer: `Dönem borcu ${moneyText(statement.debitTotal, currency)} · Dönem alacağı ${moneyText(statement.creditTotal, currency)} · Dönem sonu ${balanceText(statement.closing, currency)}`,
           })}
-    >
-      <DataTable<StatementLine>
-        label="Hesap dökümü"
-        rows={
-          statement === null
-            ? []
-            : statement.opening === 0
-              ? statement.rows
-              : [
-                  {
-                    id: "carried",
-                    date: range.start,
-                    document: "carried",
-                    documentId: "",
-                    label: "Önceki dönemden devreden",
-                    debit: 0,
-                    credit: 0,
-                    balance: statement.opening,
-                  },
-                  ...statement.rows,
-                ]
-        }
-        isVirtualized={(statement?.rows.length ?? 0) > 200}
-        isLoading={load.isLoading && statement === null}
-        error={load.error}
-        emptyMessage="Bu tarihler arasında hareket yok."
-        getRowKey={(row) => row.id}
-        onRowActivate={(row) => {
-          if (row.document !== "carried") onOpen(row);
-        }}
-        columns={[
-          {
-            key: "date",
-            label: "Tarih",
-            isAlwaysVisible: true,
-            render: (row) => formatDate(row.date),
-          },
-          {
-            key: "label",
-            label: "Açıklama",
-            isAlwaysVisible: true,
-            render: (row) =>
-              row.document === "carried" ? (
-                row.label
-              ) : (
-                <RecordLink onOpen={() => onOpen(row)}>{row.label}</RecordLink>
-              ),
-          },
-          {
-            key: "debit",
-            label: "Borç",
-            isNumeric: true,
-            render: (row) =>
-              row.debit === 0 ? "" : moneyText(row.debit, currency),
-          },
-          {
-            key: "credit",
-            label: "Alacak",
-            isNumeric: true,
-            render: (row) =>
-              row.credit === 0 ? "" : moneyText(row.credit, currency),
-          },
-          {
-            key: "balance",
-            label: "Kalan borç",
-            isNumeric: true,
-            isAlwaysVisible: true,
-            render: (row) => balanceText(row.balance, currency),
-          },
-        ]}
-      />
-    </TableCard>
+    />
   );
 };
 

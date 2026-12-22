@@ -163,7 +163,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
     {
       key: "sale_price",
       label: term("salePrice"),
-      isNumeric: true,
+      isMoney: true,
       ...sorted("sale_price"),
       render: (row) =>
         row.sale_price === null

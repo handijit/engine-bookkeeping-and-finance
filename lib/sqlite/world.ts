@@ -1,7 +1,4 @@
-import {
-  createAccessStore,
-  createPeriodLockGuard,
-} from "@handijitcom/access/sqlite";
+import { createAccessStore } from "@handijitcom/access/sqlite";
 import type { AccessStore } from "@handijitcom/access/sqlite";
 import { definePermissions } from "@handijitcom/access";
 import { createSequences, createStore } from "@handijitcom/data/sqlite";
@@ -173,14 +170,6 @@ const SETTLED_LINES = `SELECT statement_line_id AS line_id, amount FROM treasury
   WHERE statement_line_id IS NOT NULL AND deleted_at IS NULL
     AND reversed_by IS NULL AND reversal_of IS NULL`;
 
-/** The day columns a locked period closes, by table. */
-const LOCKED_TABLES = {
-  party_movement: "date",
-  stock_movement: "date",
-  treasury_movement: ["date", "value_date"],
-  commercialdocument_document: "date",
-} as const;
-
 const TASK_KINDS = [{ id: PROMISE_TASK, singleOpen: true }];
 
 /**
@@ -192,11 +181,7 @@ const createWorld = (
   { program, stylesheet }: WorldOptions
 ): BookkeepingWorld => {
   const { context, serviceImports, undo } = engine;
-  const { transaction } = context;
-  const data: DataContext = {
-    ...context.data,
-    beforeWrite: createPeriodLockGuard(context.db, { tables: LOCKED_TABLES }),
-  };
+  const { data, transaction } = context;
   const operations: OperationWorld = {
     isModuleOn: program.isModuleOn,
     track: undo.track,
