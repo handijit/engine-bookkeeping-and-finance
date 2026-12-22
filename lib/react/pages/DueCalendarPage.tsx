@@ -16,8 +16,12 @@ type Day = {
 /** A day's sum without its currency, which the page's title says: a cell has room for no more. */
 const plainMoney = (amount: number): string =>
   moneyText(amount).replace(/ TL$/u, "");
-/** "2026-12", of a day. */
-const MONTH_LENGTH = "2026-12".length;
+/**
+ * The day a month is held by: its middle, which no other month's page shows. So the arrows, which
+ * keep the day, never name a day on view, and one on view was pressed.
+ */
+const middleOf = (day: string): string =>
+  `${day.slice(0, "2026-12".length)}-15`;
 /** An event's id: its day, then its side. */
 const DAY_LENGTH = "2026-12-22".length;
 
@@ -26,7 +30,7 @@ const DueCalendarPage: FC = () => {
   const { call, term } = useBooks();
   const navigation = useNavigation<Route>();
   const today = todayIso();
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(middleOf(today));
   const days = calendarDays("month", date, today);
   const from = (days[0] as RangeDay).date;
   const to = (days.at(-1) as RangeDay).date;
@@ -70,12 +74,13 @@ const DueCalendarPage: FC = () => {
         view="month"
         onViewChange={() => undefined}
         date={date}
-        // A day of the month on view opens its list; any other goes to its month.
-        onDateChange={(next) =>
-          next.slice(0, MONTH_LENGTH) === date.slice(0, MONTH_LENGTH)
-            ? openDay(next)
-            : setDate(next)
-        }
+        // A day on view opens its list; the arrows and "Bugün" go to another month.
+        onDateChange={(next) => {
+          const isShown = next >= from && next <= to;
+          const isMonth = middleOf(next) === date;
+          if (isShown && (isMonth || next !== today)) openDay(next);
+          else setDate(middleOf(next));
+        }}
         today={today}
         events={events}
         showConflicts={false}

@@ -11,6 +11,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import { addDays, getIsoWeekday } from "@handijitcom/date";
 import {
+  DUE_DIRECTIONS,
   DUE_KINDS,
   DUE_STATES,
   FREQUENCIES,
@@ -462,6 +463,8 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
         .flatMap(({ account: owner }) => owner ?? [])
     ),
   ];
+  const asked = filters["date"] as { from?: string; to?: string } | undefined;
+  const ways = (filters["direction"] ?? []) as readonly string[];
   const definition = recordOf(isRecurring ? "recurring" : "due");
   const add = {
     label: `Yeni ${lower("recurring")}`,
@@ -471,6 +474,16 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
     <>
       <ListPage
         title={term("due.plural")}
+        // Opened for one day by the calendar or by Bugün: the list says which.
+        {...(asked?.from === undefined || asked.from !== asked.to
+          ? {}
+          : {
+              subtitle: `${formatDate(asked.from)} · ${
+                ways.length === 1
+                  ? wordOf(DUE_DIRECTIONS, ways[0] as string)
+                  : "Tahsil edilecek ve ödenecek"
+              }`,
+            })}
         primaryAction={add}
         moreActions={[
           {
