@@ -20,6 +20,7 @@ import {
   useBooks,
   useList,
   useRevision,
+  useSettled,
 } from "../kit";
 import type { Route } from "../routes";
 
@@ -64,14 +65,13 @@ const DayEndsPage: FC = () => {
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const [revision] = useRevision();
-  const list = useList<DayEnd>("treasury.session.list", {}, revision);
-  const rows = (list.data?.rows ?? []).filter(
-    ({ closingDate, name }) =>
-      closingDate !== null &&
-      `${formatDay(closingDate)} ${name}`
-        .toLocaleLowerCase("tr-TR")
-        .includes(search.trim().toLocaleLowerCase("tr-TR"))
+  const settled = useSettled(search).trim();
+  const list = useList<DayEnd>(
+    "treasury.session.list",
+    { search: settled },
+    revision
   );
+  const rows = list.data?.rows ?? [];
   return (
     <ListPage
       title="Geçmiş gün sonları"
@@ -86,7 +86,7 @@ const DayEndsPage: FC = () => {
         placeholder: "Tarih ya da kasa adı",
       }}
       footer={{
-        count: countText(rows.length, rows.length, "gün"),
+        count: countText(rows.length, list.data?.total ?? 0, "gün"),
         hint: <MoreRows list={list} />,
       }}
       isLoading={list.isLoading && list.data === null}

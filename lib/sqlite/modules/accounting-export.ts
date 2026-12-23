@@ -477,7 +477,7 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
           }>(
             `SELECT id, type, date, party_name AS name FROM commercialdocument_document
               WHERE deleted_at IS NULL AND finalized_at IS NULL AND date BETWEEN ? AND ?
-              ORDER BY date, id LIMIT 100`,
+              ORDER BY date, id`,
             from,
             to
           ),
@@ -520,15 +520,13 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
     "accountingExport.runs": operation({
       input: IN.noInput,
       run: () =>
-        runs
-          .list({ orderBy: "created_at DESC, id DESC", limit: 100 })
-          .map((run) => ({
-            id: run.id,
-            period: run.period,
-            createdAt: run.created_at,
-            rowCount: run.row_count,
-            total: run.total_debit,
-          })),
+        runs.list({ orderBy: "created_at DESC, id DESC" }).map((run) => ({
+          id: run.id,
+          period: run.period,
+          createdAt: run.created_at,
+          rowCount: run.row_count,
+          total: run.total_debit,
+        })),
     }),
     "accountingExport.codes": operation({
       input: IN.noInput,

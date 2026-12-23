@@ -244,6 +244,43 @@ describe("a month handed to the accountant", () => {
     ]);
   });
 
+  test("every draft of the month is counted and every month given stays listed", () => {
+    const books = openMonth();
+    const { build, call, check, giveCodes, write } = books;
+    const ada = books.account("Ada");
+    books.issue("sales_invoice", ada);
+    const start = call<object>("billing.document.start", {
+      type: "sales_invoice",
+      account: ada.id,
+    });
+    const line = { description: "Parça", quantity: 10_000, vatRate: 2_000 };
+    for (let count = 0; count < 104; count += 1)
+      call("billing.document.write", {
+        ...start,
+        id: null,
+        version: null,
+        type: "sales_invoice",
+        date: "2026-12-22",
+        accountId: ada.id,
+        lines: [{ ...line, unitPrice: 1_000_000 }],
+      });
+    books.later(20);
+    expect(check().drafts).toHaveLength(104);
+    giveCodes(check().missing);
+    const { id } = build();
+    // As many closings as nine years leave.
+    write("CREATE TEMP TABLE copy AS SELECT * FROM bookkeeping_export_run");
+    for (let count = 0; count < 104; count += 1) {
+      write(
+        `UPDATE copy SET id = substr(id, 1, 33) || '${String(count + 100)}'`
+      );
+      write("INSERT INTO bookkeeping_export_run SELECT * FROM copy");
+    }
+    const runs = call<Id[]>("accountingExport.runs");
+    expect(runs).toHaveLength(105);
+    expect(runs.map((run) => run.id)).toContain(id);
+  });
+
   test("a month closes whole or not at all, and once however often it is tried", () => {
     const books = openMonth();
     const { build, call, check, giveCodes, refused, rowsOf } = books;

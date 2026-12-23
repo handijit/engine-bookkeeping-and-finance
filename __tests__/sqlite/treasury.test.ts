@@ -393,6 +393,41 @@ describe("the day end", () => {
     books.call("treasury.session.open", { accounts: [books.till.id] });
   });
 
+  it("finds a day closed long ago however many came after it", () => {
+    const books = openTreasury();
+    const open = (): string => {
+      books.call("treasury.session.open", { accounts: [books.till.id] });
+      return (
+        books.call<Day>("treasury.session.read").tills[0]?.summary?.session
+          .id ?? ""
+      );
+    };
+    const days = 505;
+    for (let day = 0; day < days; day += 1) {
+      books.call("treasury.session.close", {
+        counts: [{ session: open(), counted: 100_000, note: "" }],
+      });
+      books.later(1);
+    }
+    open();
+    const found = (input: object) =>
+      books.call<{ rows: { closingDate: string }[]; total: number }>(
+        "treasury.session.list",
+        input
+      );
+    // The day still open is no closed day.
+    expect(found({})).toMatchObject({ total: days });
+    expect(found({}).rows).toHaveLength(50);
+    expect(found({ offset: days - 1 }).rows).toMatchObject([
+      { closingDate: TODAY },
+    ]);
+    expect(found({ search: "22.12.2026 merkez" })).toMatchObject({
+      total: 1,
+      rows: [{ closingDate: TODAY }],
+    });
+    expect(found({ search: "ziraat" })).toMatchObject({ total: 0, rows: [] });
+  });
+
   it("says what is missing and what is over in words, never as negative money", () => {
     const books = openTreasury();
     const close = (gap: number, note: string): string => {

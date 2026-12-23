@@ -47,6 +47,8 @@ const DOCUMENT_SOURCE = "commercialdocument.document";
 const DAYS_APART = 5;
 /** How far apart they may be when the user points at the money. */
 const DAYS_ASKED = 45;
+/** The waiting lines are read whole, this many at a time. */
+const LINES_READ = 1000;
 const BASE_CURRENCY = "TRY";
 
 /** What a line of the statement is in the program. */
@@ -405,12 +407,23 @@ const reconciliationModule = (
     return offers;
   };
 
+  /** Every line of the bank that waits: whether an offer is sure is told by all of them. */
+  const waitingOf = (accountId: string): readonly StatementLine[] => {
+    const lines: StatementLine[] = [];
+    for (;;) {
+      const { rows, total } = matching.lines.list({
+        accountId,
+        statuses: ["waiting", "partial"],
+        offset: lines.length,
+        limit: LINES_READ,
+      });
+      lines.push(...rows);
+      if (rows.length === 0 || lines.length >= total) return lines;
+    }
+  };
+
   const offersFor = (account: Account): readonly LineOffer[] => {
-    const waiting = matching.lines.list({
-      accountId: account.id,
-      statuses: ["waiting", "partial"],
-      limit: 1000,
-    }).rows;
+    const waiting = waitingOf(account.id);
     const written = writtenFor(waiting);
     const rest = waiting.filter(({ id }) => !written.has(id));
     const debts = rest.length === 0 ? [] : debtsIn(account.currency);
@@ -664,8 +677,7 @@ const reconciliationModule = (
                 keep: z.boolean().default(false),
               })
             )
-            .min(1, "En az bir satır seçin.")
-            .max(1000),
+            .min(1, "En az bir satır seçin."),
         }),
         write: true,
         run: ({ items }) => {

@@ -85,6 +85,52 @@ const openDesk = (bankValues: object = {}) => {
 };
 
 describe("the bank's statement", () => {
+  test("more lines than one read are all offered for and answered at once", () => {
+    const books = openDesk();
+    const { call, category, load, match, offers } = books;
+    const fees = category("Banka masrafı");
+    const count = 1_205;
+    load(
+      // Money already in the program, wanted by the oldest line and by one of the newest.
+      ["01.12.2026", "ESKI AIDAT", "-77,00", "", null],
+      ...Array.from({ length: count }, (_, index): Row => [
+        "03.12.2026",
+        `HAVALE UCRETI ${String(index)}`,
+        "-1,50",
+        "",
+        null,
+      ]),
+      ["04.12.2026", "YENI AIDAT", "-77,00", "", null]
+    );
+    call("treasury.quickExpense", {
+      account: books.bank.id,
+      category: fees.id,
+      amount: 7_700,
+      date: "2026-12-02",
+    });
+    // Two lines want it: it is nobody's for sure, however far apart they are read.
+    const wanted = offers().filter(({ target }) => target.kind === "movement");
+    expect(wanted).toMatchObject([{ isSure: false }]);
+    match(
+      books.lineOf("HAVALE UCRETI 7"),
+      {
+        kind: "category",
+        category: fees.id,
+      },
+      { keep: true }
+    );
+    const ruled = offers().filter(({ target }) => target.kind === "category");
+    expect(ruled).toHaveLength(count - 1);
+    expect(
+      call("reconciliation.match", {
+        items: ruled.map(({ line, target }) => ({ line, target })),
+      })
+    ).toMatchObject({ matched: count - 1 });
+    expect(
+      call("reconciliation.state", { account: books.bank.id })
+    ).toMatchObject({ counts: { waiting: 2, matched: count } });
+  });
+
   // S12 of the engine document: 50 lines, 30 by a rule, 15 by hand, 5 to a category.
   test("fifty lines are all answered for, and what was learned is offered in the next file", () => {
     const books = openDesk();

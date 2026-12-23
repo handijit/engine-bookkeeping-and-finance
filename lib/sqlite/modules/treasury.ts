@@ -1,7 +1,9 @@
+import { formatDay } from "@handijitcom/app-kit";
 import type { Kurus, Pct2, Rate6 } from "@handijitcom/decimal";
 import type {
   Account,
   AccountKind,
+  CashSession,
   Category,
   CategoryId,
   CategoryKind,
@@ -41,6 +43,8 @@ const KINDS = MONEY_ACCOUNT_KINDS.map(({ value }) => value) as AccountKind[];
 const KIND_LABELS: ReadonlyMap<string, string> = new Map(
   MONEY_ACCOUNT_KINDS.map(({ label, value }) => [value, label])
 );
+/** The closed days are read whole, this many at a time. */
+const SESSIONS_READ = 500;
 /** The movements the income and expense list is made of, a corrected one's counterpart too. */
 const LISTED_KINDS = ["income", "expense", "bank_charge", "adjustment"];
 
@@ -458,6 +462,19 @@ const treasuryModule = (
     .transform((text) => text || null);
   const rate = z.number().int().positive().nullable().default(null);
   const tills = (): Account[] => treasury.listAccounts({ kind: "cash" });
+  /** The days closed, the last one first. */
+  const closedSessions = (): CashSession[] => {
+    const sessions: CashSession[] = [];
+    for (;;) {
+      const { rows, total } = treasury.listSessions({
+        offset: sessions.length,
+        limit: SESSIONS_READ,
+      });
+      sessions.push(...rows);
+      if (rows.length === 0 || sessions.length >= total)
+        return sessions.filter(({ closingDate }) => closingDate !== null);
+    }
+  };
 
   return {
     ...record(MONEY_ACCOUNT as never, accounts),
@@ -685,20 +702,26 @@ const treasuryModule = (
         input: z.object({
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(200).default(50),
+          search: z.string().max(200).default(""),
         }),
-        run: (page) => {
+        run: ({ limit, offset, search }) => {
           const names = new Map(
             treasury
               .listAccounts({ includeInactive: true })
               .map(({ currency, id, name }) => [id, { currency, name }])
           );
-          const { rows, total } = treasury.listSessions(page);
+          const wanted = search.trim().toLocaleLowerCase("tr-TR");
+          // A day still open has no report yet: the closed ones are found, then counted.
+          const found = closedSessions()
+            .map((session) => ({ ...session, ...names.get(session.accountId) }))
+            .filter(({ closingDate, name }) =>
+              `${formatDay(closingDate as string)} ${name as string}`
+                .toLocaleLowerCase("tr-TR")
+                .includes(wanted)
+            );
           return {
-            rows: rows.map((session) => ({
-              ...session,
-              ...names.get(session.accountId),
-            })),
-            total,
+            rows: found.slice(offset, offset + limit),
+            total: found.length,
           };
         },
       }),
