@@ -15,6 +15,7 @@ type CodeLine = {
   readonly isOptional: boolean;
 };
 type Check = {
+  readonly hash: string;
   readonly isOver: boolean;
   readonly isLocked: boolean;
   readonly vouchers: number;
@@ -54,6 +55,9 @@ const openMonth = () => {
       })),
     });
   };
+  /** Closes a month as it stands. */
+  const build = (period = PERIOD.period): Id =>
+    call("accountingExport.build", { period, hash: check(period).hash });
   return {
     ...books,
     check,
@@ -62,7 +66,7 @@ const openMonth = () => {
       (engine as BookkeepingWorld).data.db.prepare(sql).run();
     },
     giveCodes,
-    build: (): Id => call("accountingExport.build", PERIOD),
+    build,
     /** The rows of the file: voucher, code, cari, debit and credit in lira. */
     rowsOf: ({ id }: Id) => {
       const { tables } = call<{ tables: { rows: Cell[][] }[] }>(
@@ -173,7 +177,9 @@ describe("a month handed to the accountant", () => {
       ],
     });
     expect(check()).toMatchObject({ isOver: false, isLocked: false });
-    expect(refused("accountingExport.build", PERIOD)).toMatchObject({
+    expect(
+      refused("accountingExport.build", { ...PERIOD, hash: check().hash })
+    ).toMatchObject({
       code: "INVALID",
       fields: [{ field: "period" }],
     });
@@ -189,7 +195,9 @@ describe("a month handed to the accountant", () => {
       "%20 KDV (hesaplanan)",
       "%20 KDV (indirilecek)",
     ]);
-    expect(refused("accountingExport.build", PERIOD)).toMatchObject({
+    expect(
+      refused("accountingExport.build", { ...PERIOD, hash: check().hash })
+    ).toMatchObject({
       code: "BLOCKED",
     });
     giveCodes(found.missing, ({ label, suggestion }) => suggestion ?? label);
@@ -234,6 +242,70 @@ describe("a month handed to the accountant", () => {
     expect(call("settings.period.list")).toMatchObject([
       { lockedThrough: "2026-12-31" },
     ]);
+  });
+
+  test("a month closes whole or not at all, and once however often it is tried", () => {
+    const books = openMonth();
+    const { build, call, check, giveCodes, refused, rowsOf } = books;
+    const ada = books.account("Ada");
+    books.issue("sales_invoice", ada);
+    const locks = () => call<unknown[]>("settings.period.list");
+    const kept = () => call<unknown[]>("accountingExport.runs");
+    const file = (record: string) =>
+      refused("outputs.excel", { output: "accounting-export", record });
+    expect(file(PERIOD.period)).toMatchObject({ code: "INVALID" });
+    books.later(20);
+    expect(file(PERIOD.period)).toMatchObject({ code: "BLOCKED" });
+    giveCodes(check().missing);
+
+    // The file is made of the open month; making it writes nothing.
+    const before = rowsOf({ id: PERIOD.period });
+    expect(before).toHaveLength(3);
+    expect([locks(), kept()]).toEqual([[], []]);
+
+    // The month changed after its file was made: neither locked nor kept.
+    const { hash } = check();
+    books.issue("sales_invoice", ada);
+    expect(
+      refused("accountingExport.build", { ...PERIOD, hash })
+    ).toMatchObject({ code: "CONFLICT" });
+    expect([locks(), kept()]).toEqual([[], []]);
+
+    // The run cannot be written: its lock goes with it. The lock cannot: no run is left.
+    for (const table of ["bookkeeping_export_run", "access_period_lock"]) {
+      books.write(
+        `CREATE TRIGGER full_disk BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'disk full'); END`
+      );
+      expect(() => build()).toThrow();
+      books.write("DROP TRIGGER full_disk");
+      expect([locks(), kept()]).toEqual([[], []]);
+    }
+
+    const first = build();
+    expect(rowsOf(first)).toEqual(rowsOf({ id: PERIOD.period }));
+    expect(build()).toEqual(first);
+    expect(kept()).toHaveLength(1);
+    expect(locks()).toHaveLength(1);
+
+    // Opened again and taken back, the month's record stays; closed again it is a hand-over of its own.
+    const unlock = () => {
+      const [lock] = call<{ version: number }[]>("settings.period.list");
+      call("settings.period.unlock", { version: lock?.version });
+    };
+    unlock();
+    expect(kept()).toHaveLength(1);
+    call("core.undo");
+    expect(locks()).toHaveLength(1);
+    expect(build()).toEqual(first);
+    unlock();
+    const second = build();
+    expect(second).not.toEqual(first);
+    expect(kept()).toHaveLength(2);
+    expect(rowsOf(first)).toEqual(rowsOf(second));
+    // Closing is no step "Geri al" takes back: the month is opened by its own button.
+    expect(call("core.undo.peek")).not.toMatchObject({
+      label: expect.stringContaining("aktar"),
+    });
   });
 
   test("every kind of money and debt stands against its own account", () => {
@@ -523,11 +595,7 @@ describe("a month handed to the accountant", () => {
     call("billing.document.cancel", { id: undone, reason: "Yanlış kesildi" });
     books.later(30);
     expect(check("2027-01")).toMatchObject({ vouchers: 1, missing: [] });
-    expect(
-      Object.values(
-        written(rowsOf(call("accountingExport.build", { period: "2027-01" })))
-      )
-    ).toEqual([
+    expect(Object.values(written(rowsOf(build("2027-01"))))).toEqual([
       Object.fromEntries(
         Object.entries(sale).map(([code, amount]) => [code, -amount])
       ),
@@ -576,7 +644,7 @@ describe("a month handed to the accountant", () => {
       })
     ).toMatchObject({ code: "NOT_FOUND" });
     expect(
-      refused("accountingExport.build", { period: "2026-10" })
+      refused("accountingExport.build", { period: "2026-10", hash: "" })
     ).toMatchObject({ code: "INVALID" });
     expect(
       refused("outputs.excel", { output: "accounting-export", record: "yok" })
@@ -680,7 +748,10 @@ describe("a month handed to the accountant", () => {
         books.call<Check>("accountingExport.check", { period }).vouchers === 0
       )
         continue;
-      const { id } = books.call<Id>("accountingExport.build", { period });
+      const { id } = books.call<Id>("accountingExport.build", {
+        period,
+        hash: books.call<Check>("accountingExport.check", { period }).hash,
+      });
       const { tables } = books.call<{ tables: { rows: Cell[][] }[] }>(
         "outputs.excel",
         { output: "accounting-export", record: id }

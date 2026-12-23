@@ -89,8 +89,9 @@ const codeText = z
   .string()
   .trim()
   .max(40, "Hesap kodu en çok 40 karakter olur.");
+const PERIOD_KEY = /^\d{4}-(0[1-9]|1[0-2])$/u;
 const periodInput = z.object({
-  period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/u, "Bir ay seçin."),
+  period: z.string().regex(PERIOD_KEY, "Bir ay seçin."),
 });
 const monthText = (period: string): string =>
   new Date(`${period}-01T00:00:00Z`).toLocaleDateString("tr-TR", {
@@ -302,8 +303,41 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
         ])
       )
     );
-  /** The books of a kept export, as they were given. */
+  /** A month's books ready to be given: it is over, every line has its code, and there are lines. */
+  const readyBooks = (period: string) => {
+    if (rangeOf(period).to > clock.today())
+      refuse("INVALID", "Ay bitmeden dönem kapatılmaz.", { field: "period" });
+    const books = booksOf(period);
+    if (books.missing.length > 0)
+      refuse(
+        "BLOCKED",
+        `Hesap kodu eksik: ${books.missing.map(({ label }) => label).join(", ")}.`
+      );
+    if (books.lines.length === 0)
+      refuse("INVALID", "Bu ayda aktarılacak kayıt yok.", { field: "period" });
+    return books;
+  };
+  /** What a run keeps of a month's books. */
+  const runOf = (
+    period: string,
+    { lines, total }: ReturnType<typeof booksOf>
+  ) => ({
+    period,
+    file_name: `muhasebe-aktarimi-${period}.xlsx`,
+    file_hash: hashOf(lines),
+    row_count: lines.length,
+    total_debit: total,
+    total_credit: total,
+  });
+  /**
+   * The books of a kept export, as they were given; or of a month ("2026-11") that is about to be:
+   * its file is written before the month is locked behind it.
+   */
   const givenBooks = (id: string) => {
+    if (PERIOD_KEY.test(id)) {
+      const books = readyBooks(id);
+      return { run: runOf(id, books), books };
+    }
     const run = runs.get(id) ?? refuse("NOT_FOUND", "Aktarım bulunamadı.");
     const books = booksOf(run.period);
     if (hashOf(books.lines) !== run.file_hash)
@@ -423,8 +457,10 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
       input: periodInput,
       run: ({ period }) => {
         const { from, to } = rangeOf(period);
-        const { missing, total, vouchers } = booksOf(period);
+        const { lines, missing, total, vouchers } = booksOf(period);
         return {
+          // The month as it is now: `build` locks it only if its file was written of the same.
+          hash: hashOf(lines),
           from,
           to,
           isOver: to <= clock.today(),
@@ -449,25 +485,25 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
       },
     }),
     "accountingExport.build": operation({
-      input: periodInput,
+      input: periodInput.extend({ hash: z.string() }),
       write: true,
-      run: ({ period }) => {
+      run: ({ hash, period }) => {
         const { to } = rangeOf(period);
-        if (to > clock.today())
-          refuse("INVALID", "Ay bitmeden dönem kapatılmaz.", {
-            field: "period",
-          });
-        const { lines, missing, total } = booksOf(period);
-        if (missing.length > 0)
+        const run = runOf(period, readyBooks(period));
+        if (run.file_hash !== hash)
           refuse(
-            "BLOCKED",
-            `Hesap kodu eksik: ${missing.map(({ label }) => label).join(", ")}.`
+            "CONFLICT",
+            `${monthText(period)} kayıtları bu sırada değişti.`
           );
-        if (lines.length === 0)
-          refuse("INVALID", "Bu ayda aktarılacak kayıt yok.", {
-            field: "period",
-          });
         const [now] = periods.list();
+        // Closed already, with the same lines: a second try leaves no second run.
+        const [kept] = runs.list({
+          where: "period = ? AND file_hash = ?",
+          params: [period, hash],
+          limit: 1,
+        });
+        if (kept !== undefined && now !== undefined && now.lockedThrough >= to)
+          return { id: kept.id };
         const lock =
           now !== undefined && now.lockedThrough >= to
             ? now
@@ -477,15 +513,7 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
                 reason: `${monthText(period)} muhasebeye aktarıldı`,
                 ...(now === undefined ? {} : { version: now.version }),
               });
-        const { id } = runs.insert({
-          period,
-          file_name: `muhasebe-aktarimi-${period}.xlsx`,
-          file_hash: hashOf(lines),
-          row_count: lines.length,
-          total_debit: total,
-          total_credit: total,
-          period_lock_id: lock.id,
-        });
+        const { id } = runs.insert({ ...run, period_lock_id: lock.id });
         return { id };
       },
     }),

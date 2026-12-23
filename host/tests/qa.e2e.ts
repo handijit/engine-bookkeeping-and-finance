@@ -21,20 +21,11 @@ import { PROGRAM } from "../program";
 import {
   answerDialogs,
   daysAgo,
-  menu as clickMenu,
+  leaveTo as menu,
   settings,
   typedDay,
 } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
-
-/** Goes to a menu item, leaving what the screen on view was given: a wizard filled in asks first. */
-const menu = async (page: Page, name: string): Promise<void> => {
-  await clickMenu(page, name);
-  const leave = page.getByRole("button", {
-    name: /^Kaydetmeden (devam et|çık)$/,
-  });
-  await leave.click({ timeout: 250 }).catch(() => undefined);
-};
 
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;

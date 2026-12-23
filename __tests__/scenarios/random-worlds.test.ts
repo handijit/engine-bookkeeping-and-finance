@@ -467,7 +467,12 @@ const STEPS: Readonly<
     giveCodes(world);
     const answer = world.host.answer<{ ok: boolean; value?: { id: string } }>(
       "accountingExport.build",
-      { period: "2026-10" }
+      {
+        period: "2026-10",
+        hash: world.host.call<{ hash: string }>("accountingExport.check", {
+          period: "2026-10",
+        }).hash,
+      }
     );
     if (answer.value === undefined) return "refused";
     done.add("accountingExport.build");

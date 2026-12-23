@@ -1,5 +1,5 @@
-import { todayIso } from "@handijitcom/app-kit";
-import { sayError } from "@handijitcom/app-kit/program-react";
+import { ProgramRefusalError, todayIso } from "@handijitcom/app-kit";
+import { sayError, useProgramClient } from "@handijitcom/app-kit/program-react";
 import { useLanding, useNavigation, Wizard } from "@handijitcom/app-kit/react";
 import {
   DOCUMENT_TYPES,
@@ -14,6 +14,7 @@ import {
   Heading,
   ReadOnlyValue,
   Select,
+  toast,
 } from "@handijitcom/ui";
 import { Fragment, useState } from "react";
 import type { FC } from "react";
@@ -25,6 +26,7 @@ import type { Route } from "../routes";
 
 /** What `accountingExport.check` says of a month. */
 type PeriodCheck = {
+  readonly hash: string;
   readonly to: string;
   readonly isLocked: boolean;
   readonly vouchers: number;
@@ -60,7 +62,8 @@ const endedMonths = (today: string): readonly string[] => {
 
 /** Dönemi kapat ve aktar: the month, what stands in its way, then its file and its lock. */
 const PeriodClosePage: FC = () => {
-  const { call, excel } = useBooks();
+  const { call } = useBooks();
+  const client = useProgramClient();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
   const [months] = useState(() => endedMonths(todayIso()));
@@ -85,10 +88,30 @@ const PeriodClosePage: FC = () => {
           await call("accountingExport.codes.save", {
             items: codeItems(missing, valueOf),
           });
-        const { id } = await call<{ id: string }>("accountingExport.build", {
+        const { hash } = await call<PeriodCheck>("accountingExport.check", {
           period,
         });
-        await excel({ output: OUTPUT.accounting, record: id });
+        // The file first: a month is locked only once the accountant's file is there.
+        const { error: unwritten, fileName } = await client.outputs.excel({
+          output: OUTPUT.accounting,
+          record: period,
+        });
+        if (unwritten !== null) throw new Error(`${unwritten} Ay kapanmadı.`);
+        if (fileName === null)
+          throw new Error("Excel dosyası kaydedilmedi; ay kapanmadı.");
+        try {
+          await call("accountingExport.build", { period, hash });
+        } catch (error) {
+          const isStale =
+            error instanceof ProgramRefusalError && error.code === "CONFLICT";
+          throw new Error(
+            isStale
+              ? `${error.message} ${fileName}: bu dosya güncel değil, yeniden aktarın. Ay kapanmadı.`
+              : `${fileName} kaydedildi ama ay kapanmadı. ${sayError(error)}`,
+            { cause: error }
+          );
+        }
+        toast.success(`${fileName} kaydedildi, ay kilitlendi.`);
         land({ view: "period" }, "replace");
       }}
       testId="period-close"

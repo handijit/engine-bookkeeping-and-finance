@@ -39,6 +39,22 @@ export const settings = async (page: Page, section: string): Promise<void> => {
     .click();
 };
 
+/**
+ * Goes to a menu item from a form that may be filled in: its "kaydedilmedi" question is answered. The
+ * question is drawn by the press itself, so two frames later it is there or was not asked; waiting a
+ * fixed time for it left it open on a busy computer, over whatever was pressed next.
+ */
+export const leaveTo = async (page: Page, name: string): Promise<void> => {
+  await menu(page, name);
+  await page.evaluate(
+    "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+  );
+  const leave = page.getByRole("button", {
+    name: /^Kaydetmeden (devam et|çık)$/,
+  });
+  if ((await leave.count()) > 0) await leave.click();
+};
+
 /** Holds the program's answer to one operation back, as a busy disk does. */
 export const slow = (
   app: ElectronApplication,
