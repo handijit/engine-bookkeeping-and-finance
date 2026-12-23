@@ -1,7 +1,7 @@
 // S16: a notebook of 20,000 cariler, 500,000 documents and 2,000,000 movements. A company of 200
 // cariler is written through the engine, then its rows are copied under new ids a hundred times:
 // what the lists read is what the engine wrote. Run by hand (`VOLUME=1 npx vitest run volume`);
-// its figures are kept in docs/PROGRESS.md.
+// its last figures are in README.md.
 import { performance } from "node:perf_hooks";
 
 import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";

@@ -37,5 +37,21 @@ writes a sample of cariler, goods, money and documents from the program's own na
   against S16's limits.
 - `npm run dist:dir`: the host as an installed program would be, in `host/dist` (not packed).
 
-The version stays 0.x while the engine is written; a push to `master` is then verified and never
-published. Version 1.0.0 is the first release.
+A push to `master` that carries a version not yet on npm verifies, publishes, tags and releases it.
+
+## Hooks a sector plugs into
+
+- `registry` of `lib/sqlite/world.ts`: `statementSources` (how a movement's source is named),
+  `dueListeners` (told of an account whose open debts changed), `sources` (Ctrl+K), `services`.
+- The faces given to `sector.operations`: `party.movementWithin`, `catalog.stockMoveWithin`,
+  `moneyWithin`, `entryWithin`, `openAccount`; each writes inside the caller's transaction.
+- `cardSections` of `BookkeepingProgram`: what a sector adds to a cari's page.
+- A due list has no table: a sector's own dues join `DUE_SQL` (`lib/shared/due-sql.ts`).
+
+## Good to know
+
+- A write's button is `WriteButton` or carries `isWrite`; `host/tests/shell.e2e.ts` lists them all in
+  a program without a valid license: add the new ones there.
+- A record's `:list` pages by `cursor`; the engine's own list operations page by `offset`.
+- After an awaited write a page is opened only with app-kit's `useLanding()`.
+- With 500,000 documents and 2 million movements the lists, the search and a card take under 0.25 s of work, a year's sales 2.3 s and a month handed to the accountant 3.5 s (`VOLUME=1 npx vitest run volume`); the first read after the program opens also waits for the disk.
