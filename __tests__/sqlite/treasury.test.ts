@@ -382,7 +382,7 @@ describe("the day end", () => {
       rows: [{ name: "Merkez kasa", difference: -1_000, currency: "TRY" }],
     });
     expect(books.report("treasury.day-ends")).toMatchObject([
-      { counted: 79_000, difference: -1_000, note: "Eksik para üstü" },
+      { counted: 79_000, short: 1_000, over: null, note: "Eksik para üstü" },
     ]);
     const { html } = books.call<{ html: string }>("outputs.render", {
       output: "cash-close",
@@ -392,6 +392,140 @@ describe("the day end", () => {
     // An open day prints what stands now.
     books.call("treasury.session.open", { accounts: [books.till.id] });
   });
+
+  it("says what is missing and what is over in words, never as negative money", () => {
+    const books = openTreasury();
+    const close = (gap: number, note: string): string => {
+      books.call("treasury.session.open", { accounts: [books.till.id] });
+      const { tills } = books.call<Day>("treasury.session.read");
+      const { expected, session } = tills[0]?.summary as NonNullable<
+        Day["tills"][number]["summary"]
+      >;
+      books.call("treasury.session.close", {
+        counts: [{ session: session.id, counted: expected + gap, note }],
+      });
+      books.later(1);
+      return books.call<{ html: string }>("outputs.render", {
+        output: "cash-close",
+        record: session.id,
+      }).html;
+    };
+    const papers = [
+      close(-100, "Bozuk para"),
+      close(250, "Bahşiş"),
+      close(0, ""),
+    ];
+    expect(books.report("treasury.day-ends")).toMatchObject([
+      { short: null, over: null },
+      { short: null, over: 250 },
+      { short: 100, over: null },
+    ]);
+    expect(papers[0]).toContain("Eksik 1,00 TL");
+    expect(papers[1]).toContain("Fazla 2,50 TL");
+    expect(papers[2]).toContain("Fark yok");
+    for (const paper of papers)
+      expect(paper).not.toMatch(/[-−]\d[\d.]*,\d{2} TL/u);
+  });
+
+  it("counts two tills of one currency each by itself: a gap in one never hides the other's", () => {
+    const books = openTreasury();
+    const second = books.save("treasury.account", {
+      name: "Şube kasası",
+      kind: "cash",
+      opening_balance: 50_000,
+    });
+    books.call("treasury.session.open", {
+      accounts: [books.till.id, second.id],
+    });
+    const { tills } = books.call<Day>("treasury.session.read");
+    expect(
+      tills.map(({ accountId, handoverTo, summary }) => [
+        accountId,
+        summary?.expected,
+        handoverTo.map(({ id }) => id).includes(accountId),
+      ])
+    ).toEqual([
+      [books.till.id, 100_000, false],
+      [second.id, 50_000, false],
+    ]);
+    const gaps = [-100, 100];
+    const closed = books.call<{ id: string; difference: number }[]>(
+      "treasury.session.close",
+      {
+        counts: tills.map(({ summary }, at) => ({
+          session: summary?.session.id,
+          counted: (summary?.expected ?? 0) + (gaps[at] as number),
+          note: "Bozuk para karıştı",
+        })),
+      }
+    );
+    expect(closed.map(({ difference }) => difference)).toEqual(gaps);
+    const { rows } = books.call<{ rows: object[] }>(
+      "treasury.session.list",
+      {}
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Merkez kasa", difference: -100 }),
+        expect.objectContaining({ name: "Şube kasası", difference: 100 }),
+      ])
+    );
+    const report = books.report("treasury.day-ends");
+    expect(report).toHaveLength(2);
+    expect(report).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          account_name: "Merkez kasa",
+          short: 100,
+          over: null,
+        }),
+        expect.objectContaining({
+          account_name: "Şube kasası",
+          short: null,
+          over: 100,
+        }),
+      ])
+    );
+    const { html } = books.call<{ html: string }>("outputs.merge", {
+      items: closed.map(({ id }) => ({ output: "cash-close", record: id })),
+    });
+    expect(html).toContain("Eksik 1,00 TL");
+    expect(html).toContain("Fazla 1,00 TL");
+    expect(html).not.toContain("Fark yok");
+  });
+
+  it.each([
+    ["the first to the second", 0, 1],
+    ["the second to the first", 1, 0],
+  ] as const)(
+    "hands one till's money to the other closed with it, without a gap in either: %s",
+    (_name, giver, taker) => {
+      const books = openTreasury();
+      const second = books.save("treasury.account", {
+        name: "Şube kasası",
+        kind: "cash",
+        opening_balance: 50_000,
+      });
+      books.call("treasury.session.open", {
+        accounts: [books.till.id, second.id],
+      });
+      const { tills } = books.call<Day>("treasury.session.read");
+      const closed = books.call<{ difference: number }[]>(
+        "treasury.session.close",
+        {
+          counts: tills.map(({ summary }, at) => ({
+            session: summary?.session.id,
+            counted: summary?.expected,
+            handover: at === giver ? tills[taker]?.accountId : null,
+          })),
+        }
+      );
+      expect(closed.map(({ difference }) => difference)).toEqual([0, 0]);
+      expect(books.balance(tills[giver]?.accountId as string)).toBe(0);
+      expect(books.balance(tills[taker]?.accountId as string)).toBe(150_000);
+    }
+  );
 
   it("corrects an expense of a closed day today, under its own kind", () => {
     const books = openTreasury();

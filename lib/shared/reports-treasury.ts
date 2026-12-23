@@ -157,10 +157,11 @@ const DAY_ENDS: ReportDefinition = {
   id: "treasury.day-ends",
   group: "treasury",
   title: "Gün sonları",
-  description: "Kapanan günler: olması gereken, sayılan ve aradaki fark.",
+  description: "Kapanan günler: olması gereken, sayılan, eksik ve fazla.",
   keywords: "kasa sayım açık fazla kapanış",
   source: `SELECT s.id, s.closing_date AS day, s.closed_at, a.name AS account_name, a.currency,
-      s.opening_count, s.expected, s.counted, s.difference, s.note
+      s.opening_count, s.expected, s.counted, NULLIF(MAX(-s.difference, 0), 0) AS short,
+      NULLIF(MAX(s.difference, 0), 0) AS over, s.note
     FROM treasury_session s JOIN treasury_account a ON a.id = s.account_id
     WHERE s.status = 'closed' AND s.deleted_at IS NULL`,
   rowKey: "id",
@@ -171,7 +172,8 @@ const DAY_ENDS: ReportDefinition = {
     money("opening_count", "Açılış"),
     money("expected", "Olması gereken"),
     money("counted", "Sayılan"),
-    money("difference", "Fark"),
+    money("short", "Eksik"),
+    money("over", "Fazla"),
     { key: "note", label: "Not", kind: "text", width: 32 },
   ],
   filters: [
