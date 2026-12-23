@@ -211,10 +211,10 @@ test("a month of many records says it is being worked out, and is closed by one 
         let count = 0;
         const next = (): void => {
           count += 1;
-          if (performance.now() < end) requestAnimationFrame(next);
+          if (performance.now() < end) setTimeout(next, 16);
           else resolve(count);
         };
-        requestAnimationFrame(next);
+        next();
       })
   );
   expect(frames).toBeGreaterThan(5);
