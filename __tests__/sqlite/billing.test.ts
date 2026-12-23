@@ -632,6 +632,45 @@ describe("billing: what is printed", () => {
     ).toBe("NOT_FOUND");
   });
 
+  test("a printed line adds up without VAT, on the page and on the company's own form", () => {
+    const books = openBilling();
+    const ada = books.account("Ada");
+    const id = books.issue("sales_invoice", ada, {
+      pricesIncludeVat: true,
+      lines: [
+        {
+          description: "Kahve",
+          quantity: 30_000,
+          unitPrice: 1_200_000,
+          vatRate: 2_000,
+        },
+        {
+          description: "Şeker",
+          quantity: 20_000,
+          unitPrice: 600_000,
+          vatRate: 2_000,
+          discountRates: [1_000],
+        },
+      ],
+    });
+    const cells = (layout: string): string =>
+      books
+        .call<Printed>("outputs.render", {
+          output: "invoice",
+          record: id,
+          layout,
+        })
+        .html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/gu, " ")
+        .replace(/\s+/gu, " ");
+    // 3 × 100 = 300; 2 × 50 − 10 = 90, which the form, without a place for it, writes as 2 × 45.
+    expect(cells("A4")).toMatch(/Kahve.*100,00.*300,00.*Şeker.*50,00.*90,00/u);
+    expect(cells("form")).toMatch(
+      /Kahve.*100,00.*300,00.*Şeker.*45,00.*90,00/u
+    );
+    for (const layout of ["A4", "form"])
+      expect(cells(layout)).not.toMatch(/Kahve [^Ş]*120,00/u);
+  });
+
   test("the company's own form takes the values alone, moved where its printer needs them", () => {
     const books = openBilling();
     const { call, issue, refused } = books;

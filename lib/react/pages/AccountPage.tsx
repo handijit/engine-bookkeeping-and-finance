@@ -7,6 +7,7 @@ import {
   ContentCard,
   RecordPage,
   TableCard,
+  useLanding,
   useNavigation,
   useReadOnly,
   WriteButton,
@@ -504,6 +505,7 @@ const AccountPage: FC<AccountPageProps> = ({
   const { call, has, lower, print, term } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const files = useAttachmentApi();
   const [revision, reload] = useRevision();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -966,7 +968,7 @@ const AccountPage: FC<AccountPageProps> = ({
           onClose={close}
           onSaved={() => {
             saved();
-            navigation.replace({ view: "account", id, tab: "letters" });
+            land({ view: "account", id, tab: "letters" }, "replace");
           }}
         />
       ) : null}
@@ -1013,7 +1015,7 @@ const AccountPage: FC<AccountPageProps> = ({
               `${account.name} silindi.`
             )
           )
-            navigation.replace({ view: "accounts" });
+            land({ view: "accounts" }, "replace");
         }}
       />
     </>

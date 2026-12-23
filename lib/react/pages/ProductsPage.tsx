@@ -3,7 +3,11 @@ import {
   ProgramRecordDialog,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  ListPage,
+  useLanding,
+  useNavigation,
+} from "@handijitcom/app-kit/react";
 import { DataTable, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import { useState } from "react";
@@ -85,6 +89,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
 }) => {
   const { call, recordOf, term } = useBooks();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const [search, setSearch] = useState("");
   const settled = useSettled(search);
   const [filters, setFilters] = useState<Filters>({});
@@ -281,7 +286,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
           onSaved={(row) => {
             setDialog(null);
             reload();
-            navigation.navigate({ view: "product", id: row.id as string });
+            land({ view: "product", id: row.id as string });
           }}
         />
       ) : null}

@@ -1,5 +1,10 @@
 import { useLoad, useTakenBack } from "@handijitcom/app-kit/program-react";
-import { Page, PatternState, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  Page,
+  PatternState,
+  useLanding,
+  useNavigation,
+} from "@handijitcom/app-kit/react";
 import {
   ImportWizard,
   recordTerms,
@@ -60,17 +65,17 @@ type StatementImportPageProps = {
 const StatementImportPage: FC<StatementImportPageProps> = ({ account }) => {
   const { call, client, terms } = useBooks();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const takenBack = useTakenBack();
   const load = useLoad(
     () => call<{ name: string }>("treasury.account:get", account),
     [account]
   );
-  const leave = (): void =>
-    navigation.replace({
-      view: "money-account",
-      id: account,
-      tab: "matching",
-    });
+  const lines: Route = {
+    view: "money-account",
+    id: account,
+    tab: "matching",
+  };
   const pick = async (): Promise<ImportSheet | null> => {
     const { error, fileName, sheets } = await client.transfer.readSheet();
     if (error !== null) throw new Error(error);
@@ -145,9 +150,9 @@ const StatementImportPage: FC<StatementImportPageProps> = ({ account }) => {
         onDone={(outcome) => {
           // Its message outlives this screen: whatever is open by then reads again.
           if (outcome === "undone") takenBack();
-          else leave();
+          else land(lines, "replace");
         }}
-        onCancel={leave}
+        onCancel={() => navigation.replace(lines)}
       />
     </RecordTextsProvider>
   );

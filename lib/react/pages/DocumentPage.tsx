@@ -14,6 +14,7 @@ import {
   RecordPage,
   Reference,
   TableCard,
+  useLanding,
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
@@ -105,6 +106,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
   const client = useProgramClient();
   const texts = useCommercialDocumentTexts();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const [revision, reload] = useRevision();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const load = useLoad(async () => {
@@ -175,7 +177,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
   const start = async (channel: string, input: unknown): Promise<void> => {
     try {
       const { id: draft } = await call<{ id: string }>(channel, input);
-      navigation.navigate({ view: "document-edit", id: draft });
+      land({ view: "document-edit", id: draft });
     } catch (error) {
       toast.error(sayError(error));
     }

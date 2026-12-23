@@ -1,6 +1,6 @@
 import { todayIso } from "@handijitcom/app-kit";
 import { sayError } from "@handijitcom/app-kit/program-react";
-import { useNavigation, Wizard } from "@handijitcom/app-kit/react";
+import { useLanding, useNavigation, Wizard } from "@handijitcom/app-kit/react";
 import {
   DOCUMENT_TYPES,
   OUTPUT,
@@ -62,6 +62,7 @@ const endedMonths = (today: string): readonly string[] => {
 const PeriodClosePage: FC = () => {
   const { call, excel } = useBooks();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const [months] = useState(() => endedMonths(todayIso()));
   const [period, setPeriod] = useState(months[0] as string);
   const [typed, setTyped] = useState<TypedCodes>({});
@@ -88,7 +89,7 @@ const PeriodClosePage: FC = () => {
           period,
         });
         await excel({ output: OUTPUT.accounting, record: id });
-        leave();
+        land({ view: "period" }, "replace");
       }}
       testId="period-close"
       steps={[

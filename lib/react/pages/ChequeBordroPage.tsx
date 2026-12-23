@@ -1,4 +1,4 @@
-import { useNavigation, Wizard } from "@handijitcom/app-kit/react";
+import { useLanding, useNavigation, Wizard } from "@handijitcom/app-kit/react";
 import type {
   ChequeDirection,
   ChequeStatus,
@@ -69,6 +69,7 @@ const WAYS: readonly {
 /** Bordro: what is done, to which cheques, and where they go; one step for all of them. */
 const ChequeBordroPage: FC = () => {
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const [wayId, setWayId] = useState("collection");
   const [picked, setPicked] = useState<readonly ChequeRow[]>([]);
   const way = WAYS.find(({ id }) => id === wayId) as (typeof WAYS)[number];
@@ -92,7 +93,7 @@ const ChequeBordroPage: FC = () => {
       onCancel={leave}
       onFinish={async () => {
         await form.run();
-        leave();
+        land({ view: "cheques" });
       }}
       testId="cheque-bordro"
       steps={[

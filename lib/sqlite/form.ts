@@ -15,6 +15,8 @@ import type {
   FormPart,
   InvoiceForm,
 } from "@handijitcom/engine-bookkeeping-and-finance";
+import { lineAmount, unitPrice } from "@handijitcom/decimal";
+import type { Price4 } from "@handijitcom/decimal";
 import { calibrationTemplate, renderFormPage } from "@handijitcom/print";
 import type { LabelTemplate, TextItem } from "@handijitcom/print";
 import { liraInWords } from "@handijitcom/tr";
@@ -139,6 +141,19 @@ type Drawn = {
   readonly heightMm: number;
 };
 
+/**
+ * The price that makes the line's amount with its quantity: the form has no place for a discount, and
+ * its amount is without VAT also where the document's prices include it.
+ */
+const priceOf = ({
+  baseAmount,
+  quantity,
+  unitPrice: price,
+}: CommercialDocument["lines"][number]): Price4 =>
+  lineAmount(quantity, price) === baseAmount
+    ? price
+    : unitPrice(baseAmount, quantity);
+
 /** An invoice's values on the company's own pre-printed form, and nothing but them. */
 const drawForm = (
   form: InvoiceForm,
@@ -184,7 +199,7 @@ const drawForm = (
             `quantity${String(at)}`,
             `${formatQuantity(line.quantity, 4)} ${units[line.unitCode ?? ""] ?? ""}`.trim(),
           ],
-          [`price${String(at)}`, formatPrice(line.unitPrice)],
+          [`price${String(at)}`, formatPrice(priceOf(line))],
           [`vat${String(at)}`, formatPct(line.vatRate)],
           [`amount${String(at)}`, money(line.baseAmount)],
         ])

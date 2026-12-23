@@ -38,3 +38,26 @@ export const settings = async (page: Page, section: string): Promise<void> => {
     .getByRole("button", { name: section, exact: true })
     .click();
 };
+
+/** Holds the program's answer to one operation back, as a busy disk does. */
+export const slow = (
+  app: ElectronApplication,
+  channel: string,
+  milliseconds: number
+): Promise<void> =>
+  app.evaluate(
+    ({ ipcMain }, { channel: held, milliseconds: wait }) => {
+      type Handler = (event: unknown, ...args: unknown[]) => unknown;
+      const handlers = (
+        ipcMain as unknown as { _invokeHandlers: Map<string, Handler> }
+      )._invokeHandlers;
+      const answer = handlers.get("program:invoke") as Handler;
+      handlers.set("program:invoke", async (event, ...args) => {
+        const result = await answer(event, ...args);
+        if (JSON.stringify(args).includes(`"${held}"`))
+          await new Promise((done) => setTimeout(done, wait));
+        return result;
+      });
+    },
+    { channel, milliseconds }
+  );

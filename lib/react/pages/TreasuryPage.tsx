@@ -2,7 +2,11 @@ import {
   ProgramRecordDialog,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  ListPage,
+  useLanding,
+  useNavigation,
+} from "@handijitcom/app-kit/react";
 import {
   MONEY_ACCOUNT_KINDS,
   MONEY_KINDS,
@@ -172,6 +176,7 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
 }) => {
   const { call, has, recordOf, term } = useBooks();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const [search, setSearch] = useState("");
   const settled = useSettled(search).trim();
   const [filters, setFilters] = useState<Filters>({});
@@ -345,7 +350,7 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
           onClose={close}
           onSaved={(row) => {
             close();
-            navigation.navigate({
+            land({
               view: "money-account",
               id: row.id as string,
             });

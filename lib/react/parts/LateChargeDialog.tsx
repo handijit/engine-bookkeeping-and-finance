@@ -1,5 +1,5 @@
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
-import { useNavigation, WriteFormDialog } from "@handijitcom/app-kit/react";
+import { useLanding, WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
   DataTable,
   EmptyState,
@@ -36,7 +36,7 @@ type LateChargeDialogProps = {
 /** Vade farkı faturası: the interest of each late debt, and the draft that asks for it. */
 const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
   const { call } = useBooks();
-  const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const [failure, setFailure] = useState<unknown>(null);
   const [isSaving, setSaving] = useState(false);
   const load = useLoad(
@@ -56,7 +56,7 @@ const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
       const { id } = await call<{ id: string }>("schedules.lateCharge.draft", {
         account: account.id,
       });
-      navigation.navigate({ view: "document-edit", id });
+      land({ view: "document-edit", id });
     } catch (error) {
       setFailure(error);
       setSaving(false);

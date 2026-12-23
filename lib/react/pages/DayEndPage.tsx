@@ -1,6 +1,7 @@
 import { formatDay } from "@handijitcom/app-kit";
 import {
   ListPage,
+  useLanding,
   useNavigation,
   useReadOnly,
 } from "@handijitcom/app-kit/react";
@@ -30,7 +31,7 @@ type DayEnd = CashSession & {
 /** The tills counted by their notes, the gap explained, the day closed. */
 const DayEndWizard: FC = () => {
   const { call, print, printMerged } = useBooks();
-  const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const report = (record: string) => ({ output: OUTPUT.cashClose, record });
   return (
     <CashCloseWizard
@@ -52,7 +53,7 @@ const DayEndWizard: FC = () => {
             ? print(report(first as string))
             : printMerged([first as string, ...others].map(report)),
       }}
-      onDone={() => navigation.navigate({ view: "treasury" })}
+      onDone={() => land({ view: "treasury" })}
     />
   );
 };

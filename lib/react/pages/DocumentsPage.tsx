@@ -1,6 +1,7 @@
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   ListPage,
+  useLanding,
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
@@ -83,6 +84,7 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
 }) => {
   const { call, lower, printMerged, recordOf, term } = useBooks();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const [search, setSearch] = useState("");
   const settled = useSettled(search);
   const [filters, setFilters] = useState<Filters>({});
@@ -125,7 +127,7 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
       const { id } = await call<{ id: string }>("billing.document.convert", {
         ids: ticked,
       });
-      navigation.navigate({ view: "document-edit", id });
+      land({ view: "document-edit", id });
     } catch (error) {
       toast.error(sayError(error));
     }

@@ -3,6 +3,7 @@ import {
   DebtorsTable,
   ListPage,
   RulesPanel,
+  useLanding,
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import {
@@ -135,6 +136,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
 }) => {
   const { call, lower, term, recordOf } = useBooks();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const [search, setSearch] = useState("");
   const settled = useSettled(search);
   const [filters, setFilters] = useState<Filters>({});
@@ -353,7 +355,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
           onClose={() => setDialog(null)}
           onSaved={(id) => {
             setDialog(null);
-            open(id);
+            land({ view: "account", id });
           }}
         />
       ) : null}

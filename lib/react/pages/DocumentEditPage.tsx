@@ -3,6 +3,7 @@ import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
 import {
   RecordPage,
   useLeaveGuard,
+  useLanding,
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import {
@@ -154,6 +155,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
   const { call, term } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const header = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [account, setAccount] = useState<AccountRow | null>(null);
@@ -332,7 +334,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
       toast.success("Taslak kaydedildi.");
       if (route.id === undefined) {
         guard.release();
-        navigation.replace({ view: "document-edit", id });
+        land({ view: "document-edit", id }, "replace");
       }
     });
   const issue = (reason = ""): Promise<void> =>
@@ -344,7 +346,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
       );
       toast.success(`${typeLabel(type)} ${number} kaydedildi.`);
       guard.release();
-      navigation.replace({ view: "document", id });
+      land({ view: "document", id }, "replace");
     });
   const errorOf = (field: string): { readonly error?: string } => {
     const error = fieldError(failure, field);
@@ -763,7 +765,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
             )
           ) {
             guard.release();
-            navigation.replace({ view: "documents", tab: "draft" });
+            land({ view: "documents", tab: "draft" }, "replace");
           }
         }}
       />

@@ -33,6 +33,7 @@ import {
   operation,
   operationTable,
   rangeClause,
+  searchClause,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { searchWords, uniqueKey } from "@handijitcom/data";
@@ -202,6 +203,20 @@ const schedulesModule = (
       params: [like, like, ...found.params],
     };
   };
+  /**
+   * Every word of the search somewhere in the line; or the whole of it in its cari's, where numbers
+   * typed after each other are one phone ("0532 555 12 34").
+   */
+  const matchesSearch = (search: string) => {
+    const words = allOf(searchWords(search).map(matchesWord));
+    if (!/\d/u.test(search)) return words;
+    const card = searchClause("c.search", search);
+    return {
+      sql: `(${words.sql}) OR account IN (SELECT a.id FROM party_account a
+        JOIN party_contact c ON c.id = a.contact_id WHERE ${card.sql})`,
+      params: [...words.params, ...card.params],
+    };
+  };
   const readOnly = (): never =>
     refuse("WRONG_STATUS", "Vade kaynağından gelir; belgesinden değiştirin.");
   const dues: RecordService = {
@@ -215,7 +230,7 @@ const schedulesModule = (
         select: "id",
         from: `(${DUE_LINE_SQL})`,
         where: allOf([
-          ...searchWords(search).map(matchesWord),
+          matchesSearch(search),
           inClause("direction", filters["direction"]),
           kinds.sql === ""
             ? kinds

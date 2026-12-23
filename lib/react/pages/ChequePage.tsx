@@ -4,6 +4,7 @@ import {
   RecordPage,
   Reference,
   TableCard,
+  useLanding,
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
@@ -44,6 +45,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
 }) => {
   const { call, has, print, term } = useBooks();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const files = useAttachmentApi();
   const [revision, reload] = useRevision();
   const [moving, setMoving] = useState<ChequeStatus | null>(null);
@@ -323,7 +325,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
           onDone={(isLeft) => {
             setTakingBack(false);
             if (isLeft) reload();
-            else navigation.replace({ view: "cheques" });
+            else land({ view: "cheques" }, "replace");
           }}
         />
       ) : null}

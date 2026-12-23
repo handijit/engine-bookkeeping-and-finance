@@ -5,6 +5,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import {
   RecordPage,
+  useLanding,
   useNavigation,
   useReadOnly,
   WriteFormDialog,
@@ -202,6 +203,7 @@ const ProductPage: FC<ProductPageProps> = ({ id, tab = "summary" }) => {
   const act = useAct();
   const readOnly = useReadOnly();
   const navigation = useNavigation<Route>();
+  const land = useLanding<Route>();
   const [revision, reload] = useRevision();
   const [dialog, setDialog] = useState<
     "card" | "prices" | "out" | "transfer" | "remove" | null
@@ -362,7 +364,7 @@ const ProductPage: FC<ProductPageProps> = ({ id, tab = "summary" }) => {
               `${product.name} silindi.`
             )
           )
-            navigation.replace({ view: "products" });
+            land({ view: "products" }, "replace");
         }}
       />
     </>

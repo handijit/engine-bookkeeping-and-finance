@@ -84,6 +84,36 @@ describe("a cari", () => {
     expect(names({ debtor: true })).toEqual(["Ali Demir"]);
   });
 
+  // Each list whose rows are found by a cari's phone, asked the ways a phone is typed.
+  it.each([
+    "0532 555 12 34",
+    "05325551234",
+    "+90 532 555 12 34",
+    "555 12 34",
+    "1234",
+    "Ali 0532 555 12 34",
+  ])(
+    "is found by its phone typed as %s, in every list and in Ctrl+K",
+    (typed) => {
+      const books = openBooks();
+      const ali = books.account("Ali Demir", { phone: "0532 555 12 34" });
+      const other = books.account("Veli Kaya", { phone: "0533 666 45 67" });
+      for (const each of [ali, other])
+        books.entry(each, 5_000, { dueDate: TODAY });
+      expect(
+        books.list("party.account", { search: typed }).map(({ name }) => name)
+      ).toEqual(["Ali Demir"]);
+      expect(
+        books
+          .list("schedules.due", { search: typed })
+          .map((due) => due["account_name"] ?? due["name"])
+      ).toEqual(["Ali Demir"]);
+      expect(books.call("shell.search", { text: typed })).toMatchObject([
+        { kind: "account", id: ali.id },
+      ]);
+    }
+  );
+
   it("has its people", () => {
     const books = openBooks();
     const firm = books.account("Demir Ltd");
