@@ -72,6 +72,13 @@ test("two tills of one currency close together, each with its own gap", async ()
   await main.getByText("Gün sonları", { exact: true }).click();
   await expect(main.getByRole("columnheader", { name: "Eksik" })).toBeVisible();
   await expect(main.getByRole("columnheader", { name: "Fazla" })).toBeVisible();
-  await expect(main.getByRole("table")).not.toContainText(/[-−]\d/);
+  const report = main.getByRole("grid", { name: "Gün sonları raporu" });
+  await expect(
+    report.getByRole("row", { name: /Merkez kasa.* 999,00 TL 1,00 TL – / })
+  ).toBeVisible();
+  await expect(
+    report.getByRole("row", { name: /Şube kasası.* 501,00 TL – 1,00 TL / })
+  ).toBeVisible();
+  await expect(report).not.toContainText(/[-−]\d/);
   await app.close();
 });

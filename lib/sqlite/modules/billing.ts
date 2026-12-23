@@ -53,7 +53,7 @@ import {
   operationTable,
   rangeClause,
 } from "@handijitcom/engine-kit/sqlite";
-import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { DOCUMENT_ITEM, goodsOfProduct } from "../goods";
@@ -350,17 +350,21 @@ const inStates = (states: readonly string[], today: string): string => {
 };
 /** Past so many open debts the unpaid documents are looked for from the newest day on. */
 const MANY_OPEN = 20_000;
+const OPEN_DEBT_FROM = `party_open_item o
+  CROSS JOIN party_movement m ON m.id = o.movement_id
+  LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL`;
+const isDebtDue = (isLate: boolean, today: string): string =>
+  `${FALLS_DUE}${isLate ? ` AND ${DUE_DAY} < '${today}'` : ""}`;
 /**
  * The unpaid (or overdue) documents, asked of each document: the first page and a count that stops
  * are soon found in a book with many open debts, where gathering all of them is the slow part.
  */
 const isOpenDebt = (isLate: boolean, today: string): string => `${IS_DEBT}
-  AND EXISTS (SELECT 1 FROM party_open_item o
-    CROSS JOIN party_movement m ON m.id = o.movement_id
-    LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
-    WHERE o.movement_id = doc.movement_id AND ${FALLS_DUE}${
-      isLate ? ` AND ${DUE_DAY} < '${today}'` : ""
-    })`;
+  AND EXISTS (SELECT 1 FROM ${OPEN_DEBT_FROM}
+    WHERE o.movement_id = doc.movement_id AND ${isDebtDue(isLate, today)})`;
+/** The same documents walked from their debts: how many they are is known in a few of them. */
+const OPEN_DOCUMENT_FROM = `${OPEN_DEBT_FROM}
+  CROSS JOIN commercialdocument_document doc ON doc.movement_id = o.movement_id`;
 const SORTS: Readonly<Record<string, string>> = {
   number: "doc.number",
   payable: "doc.payable_amount",
@@ -509,30 +513,38 @@ const billingModule = (
       // A list that reads every document reads them in the index that holds what it asks.
       const isWhole =
         !isByAccount && (isAskedEach || found?.isNarrow === false);
-      return readFound(data.db, {
-        select: "doc.id",
-        from: isWhole ? LISTED_FROM : DOCUMENT_FROM,
-        where: allOf([
+      const whereOf = (state: string): Clause =>
+        allOf([
           { sql: "doc.deleted_at IS NULL", params: [] },
-          {
-            sql: isAskedEach
-              ? isOpenDebt(isLate, today)
-              : inStates(states, today),
-            params: [],
-          },
+          { sql: state, params: [] },
           found ?? { sql: "", params: [] },
           inClause("doc.type", filters["type"]),
           inClause("doc.account_id", filters["account"]),
           rangeClause("doc.date", filters["date"] ?? {}),
           { sql: lacksNumber ? LACKS_E_DOCUMENT : "", params: [] },
-        ]),
+        ]);
+      // Days asked for are few documents already; without them the debts are the shorter way.
+      const isCountedByDebt = isAskedEach && filters["date"] === undefined;
+      return readFound(data.db, {
+        select: "doc.id",
+        from: isWhole ? LISTED_FROM : DOCUMENT_FROM,
+        where: whereOf(
+          isAskedEach ? isOpenDebt(isLate, today) : inStates(states, today)
+        ),
         orderBy:
           column === undefined
             ? `doc.date ${way}, doc.number ${way}, doc.id ${way}`
             : `${column} ${way}, doc.date DESC, doc.id`,
         offset,
         limit,
-        total: isUnpaidOnly && !isAskedEach ? "once" : undefined,
+        total: isCountedByDebt
+          ? {
+              from: OPEN_DOCUMENT_FROM,
+              where: whereOf(`${IS_DEBT} AND ${isDebtDue(isLate, today)}`),
+            }
+          : isUnpaidOnly && !isAskedEach
+            ? "once"
+            : undefined,
         ...(countLimit === undefined ? {} : { countLimit }),
         rows: (ids, marks) =>
           read.all(

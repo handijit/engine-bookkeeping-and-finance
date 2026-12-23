@@ -3,6 +3,7 @@ import type { SqlConnection, SqlValue } from "@handijitcom/data/sqlite";
 import { EngineError } from "@handijitcom/engine-kit";
 import type { RecordServiceRow, SearchHit } from "@handijitcom/engine-kit";
 import { readPage } from "@handijitcom/engine-kit/sqlite";
+import type { Clause } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 /** The refusals of the engine's own rules (engine document section 5). */
@@ -83,12 +84,16 @@ const hit = (
   subtitle,
 });
 
+/** The same rows as a list's, asked from the side they are sooner counted. */
+type Counted = { readonly from: string; readonly where: Clause };
+
 type Found = Parameters<typeof readPage>[1] & {
   /**
    * How the rows are counted: by the list's own question, no further than its `countLimit` (left
-   * out), or `"once"`, together with the page, for a list whose finding is the slow part.
+   * out), or `"once"`, together with the page, for a list whose finding is the slow part, or by
+   * another question that finds the same rows sooner.
    */
-  readonly total?: "once" | undefined;
+  readonly total?: "once" | Counted | undefined;
   /** Reads the rows of these ids whole, in any order (`marks`: their question marks). */
   readonly rows: (
     ids: readonly string[],
@@ -110,6 +115,25 @@ const pageOf = (
 ): Page => {
   if (total === undefined) return readPage<{ id: string }>(db, query);
   const { from, limit, offset, orderBy, select, where } = query;
+  if (total !== "once") {
+    const rows = db
+      .prepare(
+        `SELECT ${select} FROM ${from} WHERE ${where.sql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
+      )
+      .all(...where.params, limit, offset) as { id: string }[];
+    const { countLimit = -1 } = query;
+    const { count } = db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM (SELECT 1 FROM ${total.from} WHERE ${total.where.sql} LIMIT ?)`
+      )
+      .get(
+        ...total.where.params,
+        countLimit < 0 ? countLimit : countLimit + 1
+      ) as { count: number };
+    return countLimit >= 0 && count > countLimit
+      ? { rows, total: countLimit, isTotalCapped: true }
+      : { rows, total: count };
+  }
   const rows = db
     .prepare(
       `SELECT ${select}, COUNT(*) OVER () AS found FROM ${from}

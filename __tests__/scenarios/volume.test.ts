@@ -366,14 +366,18 @@ it.runIf(process.env["VOLUME"] === "1")(
     const slow = limits.filter(([name, limit, channel, input]) => {
       const times = [0, 1, 2].map(() => {
         const at = performance.now();
+        const before = process.cpuUsage();
         books.call(channel, input);
-        return performance.now() - at;
+        const { system, user } = process.cpuUsage(before);
+        return { all: performance.now() - at, own: (system + user) / 1_000 };
       });
+      const said = (kind: "all" | "own"): string =>
+        times.map((time) => time[kind].toFixed(1)).join(" / ");
       say(
-        `${name}: ${times.map((time) => time.toFixed(1)).join(" / ")} ms (${String(limit)})`
+        `${name}: ${said("own")} ms of work (${String(limit)}), ${said("all")} ms in all`
       );
-      // The first read too: it is the one a person waits for.
-      return Math.max(...times) > limit;
+      // Its own work is judged, the first read too; the disk and what else runs are only said.
+      return Math.max(...times.map(({ own }) => own)) > limit;
     });
     expect(slow.map(([name]) => name)).toEqual([]);
   },

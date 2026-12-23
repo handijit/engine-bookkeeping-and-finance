@@ -115,11 +115,35 @@ it("counts a long list no further than the screen asks", () => {
 it("finds the unpaid documents of a book with many open debts as of a small one", () => {
   const { db, documents } = openSample();
   const states = [["overdue"], ["open", "partial", "overdue"]];
-  const page = (state: string[]) => documents({ filters: { state } });
-  const before = states.map(page);
+  const others = [
+    {},
+    { type: ["sales_invoice"] },
+    { date: { from: "2026-10-01", to: null } },
+    { "no-e-document": true },
+  ];
+  const asked = states.flatMap((state) =>
+    others.map((other) => ({ filters: { state, ...other } }))
+  );
+  const before = asked.map(documents);
   addOldDebts(db);
-  expect(states.map(page)).toEqual(before);
-  expect(before[0]?.total).toBeGreaterThan(0);
+  expect(asked.map(documents)).toEqual(before);
+  for (const { total } of before) expect(total).toBeGreaterThan(0);
+  const [all] = before as [Page];
+  expect(all.total).toBeGreaterThan(1);
+  // Counted from the debts, the count stops where the screen asks and knows its end.
+  const [query] = asked;
+  expect(documents({ ...query, limit: 1, countLimit: 1 })).toMatchObject({
+    rows: [{ id: all.rows[0]?.id }],
+    total: 1,
+    isTotalCapped: true,
+  });
+  expect(
+    documents({ ...query, limit: 1, countLimit: all.total })
+  ).not.toHaveProperty("isTotalCapped");
+  expect(documents({ ...query, cursor: "400" })).toMatchObject({
+    rows: [],
+    total: all.total,
+  });
 });
 
 it("finds a document by its number, its running number and its cari", () => {
