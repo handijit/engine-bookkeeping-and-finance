@@ -144,6 +144,89 @@ test("a month closes whole or not at all", async () => {
   await app.close();
 });
 
+/** Every answer of these channels comes late, as in a month of many records; says how many came. */
+const slowDown = (app: ElectronApplication, channels: readonly string[]) =>
+  app.evaluate(({ ipcMain }, slow) => {
+    type Handler = (event: unknown, ...args: unknown[]) => unknown;
+    const handlers = (
+      ipcMain as unknown as { _invokeHandlers: Map<string, Handler> }
+    )._invokeHandlers;
+    const answer = handlers.get("program:invoke") as Handler;
+    const seen: Record<string, number> = {};
+    (globalThis as { closingCalls?: typeof seen }).closingCalls = seen;
+    handlers.set("program:invoke", async (event, ...args) => {
+      const asked = JSON.stringify(args);
+      const channel = slow.find((name) => asked.includes(`"${name}"`));
+      if (channel !== undefined) {
+        seen[channel] = (seen[channel] ?? 0) + 1;
+        await new Promise((resolve) => {
+          setTimeout(resolve, 2_500);
+        });
+      }
+      return answer(event, ...args);
+    });
+  }, channels);
+const calls = (app: ElectronApplication) =>
+  app.evaluate(
+    () => (globalThis as { closingCalls?: Record<string, number> }).closingCalls
+  );
+
+test("a month of many records says it is being worked out, and is closed by one press", async () => {
+  test.setTimeout(5 * 60_000);
+  const { app, page } = await launchHost();
+  page.setDefaultTimeout(15_000);
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  const folder = mkdtempSync(join(tmpdir(), "closing-"));
+  await answerDialogs(app, { open: "", save: join(folder, "ay.xlsx") });
+  await period(page);
+  await button(page, "Dönemi kapat ve aktar").click();
+  await slowDown(app, ["accountingExport.check", "accountingExport.build"]);
+
+  const status = page.getByTestId("period-close").getByRole("status");
+  const month = page.getByRole("combobox", { name: "Ay" });
+  const chosen = await month.textContent();
+  await button(page, "İleri").click();
+  await expect(status).toContainText("Ayın kayıtları hesaplanıyor");
+  // What is worked out is the month asked for: it cannot change under it.
+  await expect(month).toBeDisabled();
+  await button(page, "İleri").click({ force: true });
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.getByRole("heading", { name: "Kontrol" }).waitFor();
+  expect(await calls(app)).toEqual({ "accountingExport.check": 1 });
+
+  for (const box of await page.getByRole("main").getByRole("textbox").all())
+    if ((await box.inputValue()) === "") await box.fill("679");
+  await button(page, "İleri").click();
+  await expect(page.getByTestId("period-close")).toContainText(chosen ?? "?");
+  await button(page, "Kapat ve aktar").click();
+  await expect(status).toContainText("Ayın kayıtları denetleniyor");
+  await button(page, "Kapat ve aktar").click({ force: true });
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(status).toContainText("Ay kilitleniyor");
+  // The window answers while it waits.
+  const frames = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const end = performance.now() + 500;
+        let count = 0;
+        const next = (): void => {
+          count += 1;
+          if (performance.now() < end) requestAnimationFrame(next);
+          else resolve(count);
+        };
+        requestAnimationFrame(next);
+      })
+  );
+  expect(frames).toBeGreaterThan(5);
+  await page.getByText(/gününe kadar kilitli/).waitFor();
+  await expect(given(page)).toHaveCount(1);
+  expect(await calls(app)).toEqual({
+    "accountingExport.check": 2,
+    "accountingExport.build": 1,
+  });
+  await app.close();
+});
+
 test("a press on the menu asks for what was typed and is never lost", async () => {
   test.setTimeout(5 * 60_000);
   const { app, page } = await launchHost();

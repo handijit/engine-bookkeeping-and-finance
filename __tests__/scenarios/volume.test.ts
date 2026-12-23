@@ -105,6 +105,9 @@ const copyCompany = (db: Db): void => {
       AND m.warehouse_id = stock_summary.warehouse_id)`);
 };
 
+/** How many times its limit a read may take with the disk and everything else that runs. */
+const SLOWEST = 4;
+
 it.runIf(process.env["VOLUME"] === "1")(
   "answers the lists, the search, a card and the aging of a large notebook in time",
   () => {
@@ -377,7 +380,8 @@ it.runIf(process.env["VOLUME"] === "1")(
         `${name}: ${said("own")} ms of work (${String(limit)}), ${said("all")} ms in all`
       );
       // Its own work is judged, the first read too; the disk and what else runs are only said.
-      return Math.max(...times.map(({ own }) => own)) > limit;
+      // Past four times the limit they are too slow whatever the reason.
+      return times.some(({ all, own }) => own > limit || all > limit * SLOWEST);
     });
     expect(slow.map(([name]) => name)).toEqual([]);
   },

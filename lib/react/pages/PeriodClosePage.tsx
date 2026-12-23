@@ -16,7 +16,7 @@ import {
   Select,
   toast,
 } from "@handijitcom/ui";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { FC } from "react";
 
 import { moneyText, useBooks } from "../kit";
@@ -44,6 +44,8 @@ type PeriodCheck = {
 const MONTHS = 24;
 /** The drafts named one by one; the rest are counted. */
 const NAMED = 5;
+/** A wait shorter than this is over before it could be read. */
+const WAIT_MS = 400;
 
 const monthLabel = (period: string): string =>
   new Date(`${period}-01T00:00:00Z`).toLocaleDateString("tr-TR", {
@@ -60,6 +62,20 @@ const endedMonths = (today: string): readonly string[] => {
   );
 };
 
+/** What is being done, said once it takes long enough to be asked about. */
+const Waiting: FC<{ readonly children: string }> = ({ children }) => {
+  const [isShown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status">
+      {isShown ? <Alert tone="info">{children}</Alert> : null}
+    </div>
+  );
+};
+
 /** Dönemi kapat ve aktar: the month, what stands in its way, then its file and its lock. */
 const PeriodClosePage: FC = () => {
   const { call } = useBooks();
@@ -71,6 +87,17 @@ const PeriodClosePage: FC = () => {
   const [typed, setTyped] = useState<TypedCodes>({});
   // Read when the month is left behind, so it is always the chosen month's.
   const [check, setCheck] = useState<PeriodCheck | null>(null);
+  // A full month is worked out in seconds: the page says so, and the month stays as it was asked.
+  const [wait, setWait] = useState<string | null>(null);
+  const waiting = wait === null ? null : <Waiting>{wait}</Waiting>;
+  const during = async <T,>(words: string, work: Promise<T>): Promise<T> => {
+    setWait(words);
+    try {
+      return await work;
+    } finally {
+      setWait(null);
+    }
+  };
   const missing = check?.missing ?? [];
   const drafts = check?.drafts ?? [];
   // The uniform chart's code is what most accountants use: written in, open to change.
@@ -88,19 +115,23 @@ const PeriodClosePage: FC = () => {
           await call("accountingExport.codes.save", {
             items: codeItems(missing, valueOf),
           });
-        const { hash } = await call<PeriodCheck>("accountingExport.check", {
-          period,
-        });
+        const { hash } = await during(
+          "Ayın kayıtları denetleniyor. Kayıt çoksa birkaç saniye sürer.",
+          call<PeriodCheck>("accountingExport.check", { period })
+        );
         // The file first: a month is locked only once the accountant's file is there.
-        const { error: unwritten, fileName } = await client.outputs.excel({
-          output: OUTPUT.accounting,
-          record: period,
-        });
+        const { error: unwritten, fileName } = await during(
+          "Excel dosyası hazırlanıyor. Kayıt çoksa birkaç saniye sürer.",
+          client.outputs.excel({ output: OUTPUT.accounting, record: period })
+        );
         if (unwritten !== null) throw new Error(`${unwritten} Ay kapanmadı.`);
         if (fileName === null)
           throw new Error("Excel dosyası kaydedilmedi; ay kapanmadı.");
         try {
-          await call("accountingExport.build", { period, hash });
+          await during(
+            "Ay kilitleniyor. Kayıt çoksa birkaç saniye sürer.",
+            call("accountingExport.build", { period, hash })
+          );
         } catch (error) {
           const isStale =
             error instanceof ProgramRefusalError && error.code === "CONFLICT";
@@ -122,9 +153,10 @@ const PeriodClosePage: FC = () => {
           description: "Biten ayı seçin; son biten ay seçili gelir.",
           validate: async () => {
             try {
-              const found = await call<PeriodCheck>("accountingExport.check", {
-                period,
-              });
+              const found = await during(
+                "Ayın kayıtları hesaplanıyor. Kayıt çoksa birkaç saniye sürer.",
+                call<PeriodCheck>("accountingExport.check", { period })
+              );
               setCheck(found);
               return found.vouchers === 0
                 ? `${monthLabel(period)} için aktarılacak kayıt yok. Başka bir ay seçin.`
@@ -144,6 +176,7 @@ const PeriodClosePage: FC = () => {
                         label="Ay"
                         value={period}
                         onChange={setPeriod}
+                        isDisabled={wait !== null}
                         options={months.map((month) => ({
                           value: month,
                           label: monthLabel(month),
@@ -153,6 +186,7 @@ const PeriodClosePage: FC = () => {
                   </Field>
                 </FormGridItem>
               </FormGrid>
+              {waiting}
             </>
           ),
         },
@@ -221,23 +255,26 @@ const PeriodClosePage: FC = () => {
                 ? "Bu ay zaten kilitli; yalnız dosyası yeniden hazırlanır."
                 : `${formatDate(check.to)} gününe kadar kayıtlar kilitlenir ve Excel dosyası kaydedilir. Kilidi Dönem kapanışı sayfasından açabilirsiniz.`,
           render: () => (
-            <FormGrid>
-              <FormGridItem span={4}>
-                <ReadOnlyValue label="Ay" value={monthLabel(period)} />
-              </FormGridItem>
-              <FormGridItem span={4}>
-                <ReadOnlyValue
-                  label="Fiş sayısı"
-                  value={(check?.vouchers ?? 0).toLocaleString("tr-TR")}
-                />
-              </FormGridItem>
-              <FormGridItem span={4}>
-                <ReadOnlyValue
-                  label="Borç ve alacak toplamı"
-                  value={moneyText(check?.total ?? 0)}
-                />
-              </FormGridItem>
-            </FormGrid>
+            <>
+              <FormGrid>
+                <FormGridItem span={4}>
+                  <ReadOnlyValue label="Ay" value={monthLabel(period)} />
+                </FormGridItem>
+                <FormGridItem span={4}>
+                  <ReadOnlyValue
+                    label="Fiş sayısı"
+                    value={(check?.vouchers ?? 0).toLocaleString("tr-TR")}
+                  />
+                </FormGridItem>
+                <FormGridItem span={4}>
+                  <ReadOnlyValue
+                    label="Borç ve alacak toplamı"
+                    value={moneyText(check?.total ?? 0)}
+                  />
+                </FormGridItem>
+              </FormGrid>
+              {waiting}
+            </>
           ),
         },
       ]}
