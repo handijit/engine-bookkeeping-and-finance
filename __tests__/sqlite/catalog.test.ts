@@ -100,6 +100,81 @@ describe("a product", () => {
     ).toEqual([{ left: 0 }]);
   });
 
+  it("says of a file's critical level that goods without stock leave it out", () => {
+    const books = openShop();
+    books.product("Poşet", { barcode: "8690000000036", track_stock: false });
+    const input = {
+      fileName: "stok.xlsx",
+      rows: [
+        ["Çay", "Ürün", "Evet", 5, null],
+        ["Bardak", "Ürün", "Hayır", 5, null],
+        ["Demleme", "Hizmet", null, 5, null],
+        ["Tabak", "Ürün", "Hayır", null, null],
+        ["Şeker", "Yok böyle", "Hayır", 5, null],
+        ["Poşet", null, null, 5, "8690000000036"],
+      ],
+      mapping: {
+        name: 0,
+        kind: 1,
+        track_stock: 2,
+        critical: 3,
+        barcode: 4,
+      },
+    };
+    type Report = {
+      warningCount: number;
+      rows: {
+        action: string;
+        warnings: object[];
+        candidates: { id: string }[];
+      }[];
+    };
+    const left = [
+      {
+        field: "critical",
+        message: "Stok takibi kapalı, kritik seviye alınmadı.",
+      },
+    ];
+    const first = books.call<Report>("catalog.product:import-preview", input);
+    const bag = first.rows[5]?.candidates[0]?.id as string;
+    const choices = [
+      { row: 6, action: "skip" },
+      { row: 7, action: "update", id: bag },
+    ];
+    const preview = books.call<Report>("catalog.product:import-preview", {
+      ...input,
+      choices,
+    });
+    expect(
+      preview.rows.map(({ action, warnings }) => [action, warnings])
+    ).toEqual([
+      ["create", []],
+      ["create", left],
+      ["create", left],
+      ["create", []],
+      ["skip", []],
+      ["update", left],
+    ]);
+    expect(preview.warningCount).toBe(3);
+    // The goods come in all the same; a request that is wrong is refused as before.
+    books.call("catalog.product:import-commit", { ...input, choices });
+    expect(
+      books
+        .list("catalog.product")
+        .map((row) => [row.name, row.critical])
+        .sort()
+    ).toEqual([
+      ["Bardak", null],
+      ["Demleme", null],
+      ["Poşet", null],
+      ["Tabak", null],
+      ["Çay", 5 * ONE],
+    ]);
+    expect(() => books.call("catalog.product:import-preview", {})).toThrow(
+      "Girilen bilgiler geçerli değil"
+    );
+  });
+
   it("knows the goods a file brings again by their barcode", () => {
     const books = openShop();
     books.product("Çay", { barcode: "8690000000012" });

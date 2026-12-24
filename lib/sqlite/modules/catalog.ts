@@ -20,7 +20,13 @@ import {
   WAREHOUSE,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import { uniqueKey } from "@handijitcom/data";
-import type { RecordService } from "@handijitcom/engine-kit";
+import { readCell } from "@handijitcom/engine-kit";
+import type {
+  FieldDef,
+  RecordImportReport,
+  RecordImportRequest,
+  RecordService,
+} from "@handijitcom/engine-kit";
 import {
   fieldOf,
   operation,
@@ -204,6 +210,57 @@ const catalogModule = (
     },
   }) as unknown as RecordService;
 
+  const productOps = record(PRODUCT as never, products);
+  /** What a mapped cell of an import's row says of a field; null when it says nothing. */
+  const importCell = (
+    { mapping, rows }: RecordImportRequest,
+    index: number,
+    name: "critical" | "kind" | "track_stock"
+  ): unknown => {
+    const column = mapping[name] ?? null;
+    if (column === null) return null;
+    const result = readCell(
+      PRODUCT.fields[name] as FieldDef,
+      rows[index]?.[column] ?? null
+    );
+    return result.ok ? result.value : null;
+  };
+  /** The dry run says of each row whose critical level is left out because no stock is kept. */
+  const previewImport = (input?: unknown): RecordImportReport => {
+    const report = productOps["catalog.product:import-preview"]?.(
+      input
+    ) as RecordImportReport;
+    const request = input as RecordImportRequest;
+    let left = 0;
+    const rows = report.rows.map((row, index) => {
+      if (
+        (row.action !== "create" && row.action !== "update") ||
+        importCell(request, index, "critical") === null
+      )
+        return row;
+      const card =
+        row.action === "update" ? products.get(row.id as string) : null;
+      const kind = importCell(request, index, "kind") ?? card?.["kind"];
+      const isTracked =
+        kind !== "service" &&
+        (importCell(request, index, "track_stock") ?? card?.["track_stock"]) !==
+          false;
+      if (isTracked) return row;
+      left += 1;
+      return {
+        ...row,
+        warnings: [
+          ...row.warnings,
+          {
+            field: "critical",
+            message: "Stok takibi kapalı, kritik seviye alınmadı.",
+          },
+        ],
+      };
+    });
+    return { ...report, warningCount: report.warningCount + left, rows };
+  };
+
   // --- Grup -------------------------------------------------------------------------------
   const listed = <T extends { readonly name: string }>(
     rows: readonly T[],
@@ -313,7 +370,8 @@ const catalogModule = (
   return {
     ...record(PRODUCT_GROUP as never, groups),
     ...record(WAREHOUSE as never, warehouses),
-    ...record(PRODUCT as never, products),
+    ...productOps,
+    "catalog.product:import-preview": previewImport,
     ...operationTable(operations, "catalog", {
       "catalog.stock.view": operation({
         input: productInput,

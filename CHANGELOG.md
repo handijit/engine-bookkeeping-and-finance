@@ -15,6 +15,9 @@ All notable changes to this package are documented here. The format follows
 - Ayarlar › Firma › "KDV oranı": the rate of every line whose card has none. `vatRate` of a program's
   definition is what it starts with (%20). A repeating invoice without a rate takes the one of its day.
 - The supplier's own VAT is kept on a purchase where it is not the one worked out; the debt follows it.
+- A payment promise is corrected in its place: its day, its amount and its note.
+- An imported critical level of goods whose stock is not followed is told on its row of the preview; the goods
+  still come in.
 - What is out of use (a closed till, goods no longer sold) is offered in no form and no cell.
 
 ### Changed
