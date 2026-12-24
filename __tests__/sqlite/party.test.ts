@@ -357,7 +357,7 @@ describe("a payment promise (S03)", () => {
     expect(report.rows).toHaveLength(2);
   });
 
-  it("is written for a day to come, and never changed", () => {
+  it("is written for a day to come, and corrected in its place", () => {
     const books = openBooks();
     const ali = books.account("Ali Demir");
     expect(
@@ -370,16 +370,42 @@ describe("a payment promise (S03)", () => {
       account: ali.id,
       promised_on: "2026-12-30",
     });
-    expect(
-      books.refused("party.promise:save", {
+    const correct = (input: object) =>
+      books.save(
+        "party.promise",
+        input,
+        books.get("party.promise", promise.id)
+      );
+    expect(correct({ amount: 25_000, note: "Maaşını alınca" })).toMatchObject({
+      id: promise.id,
+      promised_on: "2026-12-30",
+      amount: 25_000,
+      note: "Maaşını alınca",
+    });
+    expect(correct({ promised_on: "2027-01-01", note: null })).toMatchObject({
+      promised_on: "2027-01-01",
+      amount: 25_000,
+      note: null,
+    });
+    const refused = (input: object) => {
+      const { version } = books.get("party.promise", promise.id);
+      return books.refused("party.promise:save", {
         id: promise.id,
-        version: promise.version,
-        promised_on: "2027-01-01",
-      })
-    ).toMatchObject({ code: "WRONG_STATUS" });
+        version,
+        ...input,
+      })?.fields?.[0]?.field;
+    };
+    expect(refused({ promised_on: "2026-12-01" })).toBe("promised_on");
+    expect(refused({ account: books.account("Veli Can").id })).toBe("account");
+    // Its day has gone: the amount is still corrected, the day is not asked again.
+    books.later(20);
+    expect(correct({ amount: 20_000 })).toMatchObject({
+      promised_on: "2027-01-01",
+      amount: 20_000,
+    });
     books.call("party.promise:remove", {
       id: promise.id,
-      version: promise.version,
+      version: books.get("party.promise", promise.id).version,
     });
     expect(books.list("party.promise")).toEqual([]);
     expect(books.answer("party.promise:get", "yok")).toMatchObject({

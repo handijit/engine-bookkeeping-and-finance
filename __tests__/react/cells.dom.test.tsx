@@ -186,6 +186,24 @@ test("a price, a phone and a critical level are written in their cells", async (
   });
 });
 
+test("a promise is corrected in its cells", async () => {
+  const { books, go } = await openProgram();
+  const { id } = books.account("Hücre carisi");
+  const promise = books.save("party.promise", {
+    account: id,
+    promised_on: "2099-12-24",
+    note: "Maaşını alınca",
+  });
+  await go({ view: "account", id, tab: "notes" });
+  await write(cellOf("Maaşını alınca", "Tutar"), "1.250,00");
+  await write(cellOf("Maaşını alınca", "Not"), "Ay başında");
+  expect(books.get("party.promise", promise.id)).toMatchObject({
+    promised_on: "2099-12-24",
+    amount: 125_000,
+    note: "Ay başında",
+  });
+});
+
 test("a person of a cari is typed in the table and kept when the row is left", async () => {
   const { books, go } = await openProgram();
   const { id } = books.account("Hücre carisi");

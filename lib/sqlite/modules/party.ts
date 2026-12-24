@@ -345,23 +345,36 @@ const partyModule = (
             );
       return found === undefined ? null : promiseRow(found);
     },
-    save: ({ id, values }) => {
-      if (id !== null)
-        refuse("WRONG_STATUS", "Yazılmış söz değişmez; silip yeniden yazın.");
-      const value = fieldOf(values, null);
+    save: ({ id, values, version }, previous) => {
+      const value = fieldOf(values, previous);
       const account = accountOf(value("account") as string);
+      if (previous !== null && account.id !== previous["account"])
+        refuse(
+          "INVALID",
+          "Sözün carisi değişmez; silip doğru caride yeniden yazın.",
+          { field: "account" }
+        );
       const promisedOn = value("promised_on") as string;
-      if (promisedOn < clock.today())
+      // A promise whose day has gone is still corrected; only its new day has to be ahead.
+      if (
+        promisedOn !== previous?.["promised_on"] &&
+        promisedOn < clock.today()
+      )
         refuse("INVALID", "Söz tarihi geçmiş bir gün olamaz.", {
           field: "promised_on",
         });
-      return party.notes.add({
-        contactId: account.contactId,
+      const written = {
         text: textOf(value("note")).trim() || PROMISE_LABEL,
         promiseDate: promisedOn,
         promiseAmount: (value("amount") ?? null) as Kurus | null,
-        currency: account.currency,
-      }).id;
+      };
+      return id === null
+        ? party.notes.add({
+            contactId: account.contactId,
+            currency: account.currency,
+            ...written,
+          }).id
+        : party.notes.update(id as never, version as number, written).id;
     },
     remove: ({ id, version }) => {
       party.notes.remove(id as never, version);

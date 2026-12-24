@@ -3,6 +3,7 @@ import {
   ProgramRecordDialog,
   sayError,
   useLoad,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import {
   ContentCard,
@@ -31,6 +32,7 @@ import { Tasks } from "./Tasks";
 type Promised = {
   readonly id: string;
   readonly version: number;
+  readonly account: string;
   readonly promised_on: string;
   readonly amount: number | null;
   readonly note: string | null;
@@ -134,6 +136,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
     reload();
     onChanged();
   };
+  const cells = useProgramRecordCells<Promised>("promise", { onChanged: done });
   const rows = promises.data?.rows ?? [];
   return (
     <>
@@ -163,9 +166,9 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
             getRowKey={(row) => row.id}
             columns={[
               {
-                key: "day",
+                key: "promised_on",
                 label: "Söz tarihi",
-                readOnly: "final",
+                ...cells("promised_on"),
                 isAlwaysVisible: true,
                 render: (row) => formatDate(row.promised_on),
               },
@@ -173,7 +176,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
                 key: "amount",
                 label: "Tutar",
                 isMoney: true,
-                readOnly: "final",
+                ...cells("amount"),
                 render: (row) => moneyText(row.amount, row.currency),
               },
               {
@@ -196,7 +199,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
               {
                 key: "note",
                 label: "Not",
-                readOnly: "final",
+                ...cells("note"),
                 render: (row) => row.note ?? "–",
               },
               {
