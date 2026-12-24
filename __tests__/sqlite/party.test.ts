@@ -554,9 +554,9 @@ describe("the printouts of a cari", () => {
     ).toMatchObject({ tables: [{ rows: { length: 2 } }] });
     // A cari may be a supplier: what they billed is no money paid to them.
     const words = print("account-statement", range).html;
-    for (const word of ["Borç", "Alacak", "Bakiye"])
+    for (const word of ["Borç", "Alacak", "Kalan"])
       expect(words).toContain(`>${word}</th>`);
-    expect(words).not.toMatch(/Ödenen|Kalan borç/u);
+    expect(words).not.toMatch(/Ödenen|Kalan borç|Bakiye/u);
     const card = print("account-card");
     expect(card.title).toBe("Cari bilgileri · Demir Ltd");
     for (const text of [

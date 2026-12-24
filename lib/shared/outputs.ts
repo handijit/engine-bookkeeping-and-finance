@@ -17,6 +17,12 @@ const OUTPUT = Object.freeze({
   accounting: "accounting-export",
 } as const);
 
+/**
+ * What the statement of an account that goes both ways calls the column after each line, on screen, paper and
+ * in Excel: such an account may owe or be owed, which its cells say in words (TASARIM §9), never "Bakiye".
+ */
+const RUNNING_LABEL = "Kalan";
+
 /** What a commercial document of a type is printed as. */
 const outputOfDocument = (type: string): string =>
   DISPATCH_TYPES.includes(type)
@@ -47,4 +53,11 @@ const FORM_LAYOUT = "form";
 /** The record asked for when the form itself is tried: no invoice, the names in frames. */
 const FORM_TRIAL = "hizalama";
 
-export { FORM_LAYOUT, FORM_TRIAL, OUTPUT, OUTPUT_NAMES, outputOfDocument };
+export {
+  FORM_LAYOUT,
+  FORM_TRIAL,
+  OUTPUT,
+  OUTPUT_NAMES,
+  outputOfDocument,
+  RUNNING_LABEL,
+};

@@ -41,6 +41,7 @@ import {
   OUTPUT,
   PLAN_LINES,
   OUTPUT_NAMES,
+  RUNNING_LABEL,
   SETTING,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { InvoiceForm } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -207,7 +208,7 @@ const registerOutputs = (
           accountStatement: {
             ...PARTY_TEXTS.accountStatement,
             paid: PARTY_TEXTS.columns.credit,
-            owed: PARTY_TEXTS.columns.runningBalance,
+            owed: RUNNING_LABEL,
             paidTotal: `${PARTY_TEXTS.columns.credit} toplamı`,
           },
         };

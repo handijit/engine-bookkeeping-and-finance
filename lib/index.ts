@@ -51,6 +51,7 @@ export {
   OUTPUT,
   OUTPUT_NAMES,
   outputOfDocument,
+  RUNNING_LABEL,
 } from "./shared/outputs";
 export {
   DEFAULT_VAT_RATE,

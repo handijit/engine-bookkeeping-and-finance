@@ -14,6 +14,7 @@ import { PARTY_TEXTS } from "@handijitcom/domain-party";
 import { TreasuryTextsProvider } from "@handijitcom/domain-treasury/react";
 import {
   ATTACHMENTS_CHANNEL,
+  RUNNING_LABEL,
   TREASURY_WORDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -143,7 +144,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
           ...(program.accounts === "everyone"
             ? {
                 credit: PARTY_TEXTS.columns.credit,
-                balance: PARTY_TEXTS.columns.runningBalance,
+                balance: RUNNING_LABEL,
               }
             : {}),
         },

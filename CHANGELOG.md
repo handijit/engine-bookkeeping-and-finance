@@ -35,6 +35,7 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- The running column of a cari's statement is "Kalan", never a bare "Bakiye"; its cells say borçlu or alacaklı.
 - VAT is asked of no line and shown in no list: it stands once under the lines of a document, by its rates,
   with the exemption and the withholding for those who need them. A card's rate may be empty; cards that said
   what the company says are emptied once, and those with another rate keep it.
