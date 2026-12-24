@@ -11,6 +11,7 @@ import {
   CHEQUE_SIZE_MM,
   FORM_PARTS,
   FORM_SHIFT_LIMIT_MM,
+  OUTPUT,
   SETTING,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type {
@@ -54,6 +55,7 @@ const RULES: Readonly<Record<string, z.ZodType>> = {
       LIMITS_MESSAGE
     ),
   [SETTING.labelSize]: z.enum(ITEM_LABEL_SIZES),
+  [SETTING.receiptRoll]: z.boolean(),
   [SETTING.invoiceForm]: z.object({
     paper: z.enum(["A4", "A5"]),
     page: shift,
@@ -77,6 +79,11 @@ const RULES: Readonly<Record<string, z.ZodType>> = {
 const schemaOf = (key: string): z.ZodType | undefined =>
   key.startsWith("messaging.text.") ? messageText : RULES[key];
 
+/** What prints on a receipt printer's roll too, and the layout it has there. */
+const ROLLED: readonly string[] = [OUTPUT.receipt, OUTPUT.cashClose];
+const ROLL_LAYOUT = "receipt-80";
+
+type OutputItem = z.infer<typeof outputItem>;
 const outputItem = z.object({
   output: z.string(),
   record: z.string(),
@@ -95,6 +102,13 @@ const coreModule = ({
   undo,
 }: BookkeepingWorld): OperationTable => {
   const choices = documentChoiceOps(outputs);
+  /** The paper the company chose for its receipts, where the page asks for none. */
+  const onItsPaper = (item: OutputItem): OutputItem =>
+    item.layout === undefined &&
+    ROLLED.includes(item.output) &&
+    settings.read(SETTING.receiptRoll) === true
+      ? { ...item, layout: ROLL_LAYOUT }
+      : item;
   return {
     ...settingsOps(operations, {
       settings,
@@ -133,17 +147,18 @@ const coreModule = ({
       // operation that issued it did not already.
       "outputs.render": operation({
         input: outputItem,
-        run: (item) => outputs.render(item, { keep: false }),
+        run: (item) => outputs.render(onItsPaper(item), { keep: false }),
       }),
       "outputs.merge": operation({
         input: outputItems,
-        run: ({ items }) => outputs.merge(items, { keep: false }),
+        run: ({ items }) =>
+          outputs.merge(items.map(onItsPaper), { keep: false }),
       }),
       "outputs.keep": operation({
         input: outputItems,
         write: true,
         run: ({ items }) => {
-          outputs.merge(items);
+          outputs.merge(items.map(onItsPaper));
         },
       }),
       "outputs.excel": operation({ input: outputItem, run: outputs.excel }),

@@ -23,6 +23,8 @@ const SETTING = Object.freeze({
   agingLimits: "party.agingLimits",
   /** The size of a product's barcode label (`ITEM_LABEL_SIZES`). */
   labelSize: "catalog.labelSize",
+  /** Whether receipts and the day end's report print on the roll of a receipt printer. */
+  receiptRoll: "treasury.receiptRoll",
   /** The pre-printed invoice form (`InvoiceForm`). */
   invoiceForm: "billing.invoiceForm",
   /** The bank's cheque leaf (`ChequeForm`). */
@@ -33,6 +35,7 @@ const SETTING = Object.freeze({
 const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   [SETTING.agingLimits]: [30, 60, 90],
   [SETTING.labelSize]: "40x30",
+  [SETTING.receiptRoll]: false,
   [SETTING.invoiceForm]: FIRST_FORM,
   [SETTING.chequeForm]: FIRST_CHEQUE_FORM,
 });

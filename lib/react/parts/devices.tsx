@@ -25,6 +25,7 @@ import {
   FormGrid,
   FormGridItem,
   Input,
+  SegmentedControl,
   Select,
   UIVariant,
 } from "@handijitcom/ui";
@@ -34,6 +35,31 @@ import { useBooks } from "../kit";
 import type { Saved } from "./rules";
 
 // Ayarlar > Cihazlar: what the printer prints on, and how it is lined up.
+
+/** The paper of the receipts and the day end's report: a page, or a receipt printer's roll. */
+const useReceiptSettings = (): Saved => {
+  const { form, setForm, isDirty, isSaving, save } = useSettingsForm<boolean>({
+    keys: [SETTING.receiptRoll],
+    read: (values) => values[SETTING.receiptRoll] === true,
+    write: (isRoll) => ({ [SETTING.receiptRoll]: isRoll }),
+  });
+  return {
+    isDirty,
+    isSaving,
+    onSave: save,
+    content: (
+      <SegmentedControl<"page" | "roll">
+        label="Makbuz ve gün sonu kâğıdı"
+        options={[
+          { value: "page", label: "A5 ve A4 sayfa" },
+          { value: "roll", label: "80 mm fiş" },
+        ]}
+        value={form === true ? "roll" : "page"}
+        onChange={(paper) => setForm(paper === "roll")}
+      />
+    ),
+  };
+};
 
 /** The size a product's barcode label is made in. */
 const useLabelSettings = (): Saved => {
@@ -342,7 +368,11 @@ const useDeviceSettings = (): Saved => {
   const form = useInvoiceFormSettings();
   const leaf = useChequeFormSettings();
   const label = useLabelSettings();
+  const receipt = useReceiptSettings();
   const parts = [
+    ...(has("treasury")
+      ? [{ id: "receipt", title: "Makbuz ve gün sonu", ...receipt }]
+      : []),
     ...(has("billing")
       ? [{ id: "form", title: "Matbu fatura formu", ...form }]
       : []),

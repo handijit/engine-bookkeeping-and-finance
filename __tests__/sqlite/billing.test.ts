@@ -700,6 +700,27 @@ describe("billing: what is printed", () => {
     expect(kept()).toBe(1);
   });
 
+  test("a receipt prints on a page, or on the roll the company chose", () => {
+    const books = openBilling();
+    const { id } = books.call<{ id: string }>("billing.collect", {
+      account: books.account("Ada").id,
+      amount: 5_000,
+    });
+    const item = { output: "receipt", record: id };
+    const print = (asked: object = item) =>
+      books.call<{ paper: string; widthMm: number }>("outputs.render", asked);
+    expect(print()).toMatchObject({ paper: "A5" });
+    books.call("core.settings.save", {
+      key: "treasury.receiptRoll",
+      value: true,
+    });
+    expect(print()).toMatchObject({ paper: "receipt-80", widthMm: 80 });
+    expect(print({ ...item, layout: "A5" })).toMatchObject({ paper: "A5" });
+    expect(books.call("outputs.merge", { items: [item, item] })).toMatchObject({
+      paper: "receipt-80",
+    });
+  });
+
   test("a dispatch, a proforma, a receipt and a purchase by its seller's number", () => {
     const books = openBilling();
     const ada = books.account("Ada");

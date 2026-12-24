@@ -17,6 +17,7 @@ All notable changes to this package are documented here. The format follows
   sample stays with them.
 - Ayarlar › Belge seçenekleri: what each printed document shows (the logo, the phone, the signature boxes,
   the VAT column, a note), with its help topic. What the law asks of a document is always printed.
+- Ayarlar › Cihazlar: receipts and the day end's report print on A5 and A4, or on an 80 mm roll.
 - `outputs.keep`: keeps the documents just printed or saved as a PDF, where the operation that issued them
   did not already.
 - The general tour stops at every item of the menu, Ayarlar and Yardım included.
