@@ -124,7 +124,7 @@ const TodayPage: FC<{
                   label: "Bugün tahsil edilecek",
                   count: moneyText(data.dues.receivable.today),
                   tone: "info" as const,
-                  hint: "Listeyi aç",
+                  hint: `${term("due.plural")} listesini aç`,
                   onOpen: go({
                     view: "dues",
                     tab: "all",
@@ -137,7 +137,7 @@ const TodayPage: FC<{
                   label: "Bugün ödenecek",
                   count: moneyText(data.dues.payable.today),
                   tone: "warning" as const,
-                  hint: "Listeyi aç",
+                  hint: `${term("due.plural")} listesini aç`,
                   onOpen: go({
                     view: "dues",
                     tab: "all",

@@ -4,12 +4,14 @@ import {
   accountStatementFile,
   accountStatementTemplate,
   balanceInWords,
+  PARTY_TEXTS,
 } from "@handijitcom/domain-party";
 import { ACCOUNT_LINE_PARTIAL, accountLine } from "@handijitcom/domain-party";
 import type {
   AccountId,
   AccountLine,
   ContactId,
+  PartyTexts,
 } from "@handijitcom/domain-party";
 import {
   COMMERCIAL_DOCUMENT_TEXTS,
@@ -196,6 +198,19 @@ const registerOutputs = (
     treasury,
   } = world;
   registerChequeOutputs(world);
+  /** The statement's words: an account that goes both ways is not read as a customer's. */
+  const statementTexts: PartyTexts =
+    program.accounts === "customers"
+      ? PARTY_TEXTS
+      : {
+          ...PARTY_TEXTS,
+          accountStatement: {
+            ...PARTY_TEXTS.accountStatement,
+            paid: PARTY_TEXTS.columns.credit,
+            owed: PARTY_TEXTS.columns.runningBalance,
+            paidTotal: `${PARTY_TEXTS.columns.credit} toplamı`,
+          },
+        };
   /** A template with the program's words in its headings. */
   const said = ({
     name,
@@ -241,6 +256,7 @@ const registerOutputs = (
       A4: accountStatementTemplate({
         key: "bookkeeping.account-statement",
         partyLabel: program.say("Cari"),
+        texts: statementTexts,
       }),
     },
     title: (record) => titled(OUTPUT.statement, accountOf(record).card.name),
@@ -253,6 +269,7 @@ const registerOutputs = (
           statement: statementOf(record, rangeOf(params)),
           customer: { name, phone },
           today: clock.today(),
+          texts: statementTexts,
         }),
       };
     },
@@ -260,6 +277,7 @@ const registerOutputs = (
       const { fileName, tables } = accountStatementFile({
         statement: statementOf(record, rangeOf(params)),
         today: clock.today(),
+        texts: statementTexts,
       });
       return { fileName, tables };
     },

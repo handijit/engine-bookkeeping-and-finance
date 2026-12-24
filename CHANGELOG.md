@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
 ### Added
 
 - `defineSector` and `SectorScreens`: a program registers its own menu items, channels, records,
@@ -27,9 +29,13 @@ All notable changes to this package are documented here. The format follows
 - A document is kept as it is issued: an invoice, a dispatch, a proforma, a receipt and a bordro no longer
   wait for their first printout, so a choice or a logo changed since leaves them as they were.
 - A preview keeps nothing (`outputs.render`, `outputs.merge`).
+- Requires (`@handijitcom/`): access ^1.3.7, api-client ^1.2.0, app-kit ^8.18.1, barcode ^2.4.0, data ^2.18.0, date ^1.3.0, decimal ^1.1.0, doc-template ^1.7.0, document-theme ^1.8.1, domain-attachment ^1.12.0, domain-billing-schedule ^1.2.0, domain-commercial-document ^2.24.0, domain-custom-field ^1.4.0, domain-party ^1.16.0, domain-product ^3.6.0, domain-reminder ^2.2.5, domain-stock ^2.7.0, domain-tax ^1.2.0, domain-treasury ^3.14.1, electron ^2.7.0, engine-kit ^2.25.0, license ^1.0.1, matching ^1.1.0, print ^1.6.0, program-identity ^2.0.3, report ^1.8.0, tr ^1.3.0, tr-codes ^1.5.0, ui ^4.23.1
 
 ### Fixed
 
+- A cari's statement heads its columns "Borç", "Alacak" and "Bakiye" on screen, on paper and in Excel: what
+  a supplier billed stood under "Ödenen". A program of customers alone keeps "Ödenen" and "Kalan borç".
+- Bugün's tiles of what is collected and paid today say which list they open.
 - Ayarlar › Cihazlar and the pre-printed form's trial sheet name the form's parts in the program's own words
   ("Müşteri adı ve adresi"), and the fields of Cihazlar stand in the section's margin.
 

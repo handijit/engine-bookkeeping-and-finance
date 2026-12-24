@@ -10,6 +10,7 @@ import {
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
 import { createAttachmentClient } from "@handijitcom/domain-attachment";
+import { PARTY_TEXTS } from "@handijitcom/domain-party";
 import { TreasuryTextsProvider } from "@handijitcom/domain-treasury/react";
 import {
   ATTACHMENTS_CHANNEL,
@@ -133,7 +134,20 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
   );
   // The kit calls whoever owes a customer; here it may be a supplier or an employee too.
   const labels = useMemo(
-    () => ({ templates: { account: { customer: program.term("account") } } }),
+    () => ({
+      templates: {
+        account: {
+          customer: program.term("account"),
+          // What a supplier billed is not "Ödenen": an account that goes both ways has neutral columns.
+          ...(program.accounts === "everyone"
+            ? {
+                credit: PARTY_TEXTS.columns.credit,
+                balance: PARTY_TEXTS.columns.runningBalance,
+              }
+            : {}),
+        },
+      },
+    }),
     [program]
   );
   const files = useMemo(

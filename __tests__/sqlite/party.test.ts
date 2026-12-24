@@ -1,3 +1,4 @@
+import { defineBookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance";
 import { describe, expect, it } from "vitest";
 
 import { openBooks } from "../support/books";
@@ -525,6 +526,11 @@ describe("the printouts of a cari", () => {
         params: range,
       })
     ).toMatchObject({ tables: [{ rows: { length: 2 } }] });
+    // A cari may be a supplier: what they billed is no money paid to them.
+    const words = print("account-statement", range).html;
+    for (const word of ["Borç", "Alacak", "Bakiye"])
+      expect(words).toContain(`>${word}</th>`);
+    expect(words).not.toMatch(/Ödenen|Kalan borç/u);
     const card = print("account-card");
     expect(card.title).toBe("Cari bilgileri · Demir Ltd");
     for (const text of [
@@ -543,6 +549,23 @@ describe("the printouts of a cari", () => {
     expect(
       books.refused("outputs.render", { output: "account-card", record: "yok" })
     ).toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("keep a customer's own words in a program of customers alone", () => {
+    const books = openBooks({
+      program: defineBookkeepingProgram({
+        id: "dukkan",
+        name: "Dukkan",
+        glyph: "ledger",
+        accounts: "customers",
+      }),
+    });
+    const { html } = books.call<{ html: string }>("outputs.render", {
+      output: "account-statement",
+      record: books.account("Ali Demir").id,
+    });
+    expect(html).toContain(">Ödenen</th>");
+    expect(html).toContain(">Kalan borç</th>");
   });
 });
 

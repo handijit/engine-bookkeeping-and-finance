@@ -7,7 +7,7 @@ import { launchHost, passFirstStart } from "./launch";
 
 /** Every answer of the data process comes this late (ms), as behind a large file's first work. */
 const LATE = 2500;
-const SHOTS = "qa-report/opening";
+const SHOTS = "host/qa-report/opening";
 
 test("a file that opens slowly says so until the day is on screen", async () => {
   const { app, page } = await launchHost();

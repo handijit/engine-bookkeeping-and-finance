@@ -1,6 +1,6 @@
 {
   "name": "@handijitcom/engine-bookkeeping-and-finance",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "The Ön muhasebe ve finans engine of Han Dijit desktop programs: its modules on @handijitcom/engine-kit, the bookkeeping_ schema and the migration chain of the domain packages, records, operations and screens.",
   "author": "Ahmet ilhan <ahmetilhan.dev@gmail.com>",
   "license": "MIT",
