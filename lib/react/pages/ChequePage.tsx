@@ -304,16 +304,17 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
       {moving === null ? null : (
         <ChequeMoveDialog
           key={`${moving}-${last?.id ?? ""}`}
-          cheque={{
-            id,
-            amount,
-            currency,
-            direction,
-            kind,
-            status,
-            number: cheque.serialNo,
-            due_date: cheque.dueDate,
-          }}
+          cheques={[
+            {
+              id,
+              amount,
+              currency,
+              direction,
+              kind,
+              status,
+              number: cheque.serialNo,
+            },
+          ]}
           to={moving}
           onClose={() => setMoving(null)}
           onSaved={reload}

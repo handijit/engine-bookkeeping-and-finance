@@ -518,13 +518,6 @@ const ROUTES = [
   },
   { name: "Verilen senet", open: cheque("V-03") },
   {
-    name: "Bordro",
-    open: async (page) => {
-      await menu(asPage(page), "Çek ve senet");
-      await more("Bordro hazırla")(page);
-    },
-  },
-  {
     name: "Ekstre eşleştirme",
     open: async (page) => {
       await moneyAccount("Vadesiz TL")(page);

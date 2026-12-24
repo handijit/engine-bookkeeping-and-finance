@@ -59,6 +59,16 @@ const quantity = z
   .positive("Miktar sıfırdan büyük olmalı.")
   .max(1e13);
 const note = z.string().trim().max(300).default("");
+const NO_REASON = "Neden yazılmadı";
+/** Why something was done, for who wants to say it: a record that must keep one says it was not. */
+const optionalReason = z
+  .string()
+  .trim()
+  .max(300)
+  .default("")
+  .transform((text) =>
+    text === "" ? NO_REASON : text.length < 3 ? `Neden: ${text}` : text
+  );
 const noInput = z.object({}).optional();
 
 const IN = {
@@ -67,6 +77,7 @@ const IN = {
   amount,
   quantity,
   note,
+  optionalReason,
   noInput,
   version: z.number().int().min(1),
 } as const;

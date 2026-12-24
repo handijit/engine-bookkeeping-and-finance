@@ -147,13 +147,13 @@ const HELP: readonly HelpArticle<Route>[] = [
         Çek ve senet&apos;te Çek ya da senet al ile evrakı girin; carinin borcu
         hemen düşer. Satırdaki düğme sıradaki adımı yapar: tahsile verin, tahsil
         edilince Tahsil et&apos;e, karşılıksız çıkarsa Karşılıksız&apos;a basın;
-        borç kendiliğinden geri yazılır. Birden çok evrak için Diğer işlemler
-        &gt; Bordro hazırla&apos;yı kullanın. Yanlış adımı evrakın sayfasından
-        Son adımı geri al ile düzeltin.
+        borç kendiliğinden geri yazılır. Birden çok evrakı listede işaretleyip
+        Bankaya tahsile ver&apos;e basın; hepsi bir bordroya yazılır. Yanlış
+        adımı evrakın sayfasından Son adımı geri al ile düzeltin.
       </p>
     ),
     keywords: ["çek", "senet", "bordro", "ciro", "karşılıksız", "tahsil"],
-    screens: ["cheques", "cheque", "cheque-bordro"],
+    screens: ["cheques", "cheque"],
     route: { view: "cheques" },
   },
   {

@@ -3,6 +3,7 @@ import type {
   ChequeKind,
   ChequeStatus,
 } from "@handijitcom/domain-treasury";
+import { findTransition } from "@handijitcom/domain-treasury";
 import {
   CHEQUE_KINDS,
   CHEQUE_STATES,
@@ -87,6 +88,34 @@ const nextOf = ({
       : "collected"
     : NEXT[status];
 
+/** The steps ticked cheques take together, each written into one bordro. */
+const MANY_MOVES: readonly ChequeStatus[] = [
+  "sent_for_collection",
+  "endorsed",
+  "pledged",
+  "collected",
+  "paid",
+];
+/** What the ticked cheques can do together: they stand at one step, in one currency. */
+const sharedMoves = (
+  cheques: readonly Pick<ChequeRow, "currency" | "direction" | "status">[]
+): readonly ChequeStatus[] => {
+  const [first] = cheques;
+  if (
+    first === undefined ||
+    cheques.some(
+      ({ currency, direction, status }) =>
+        currency !== first.currency ||
+        direction !== first.direction ||
+        status !== first.status
+    )
+  )
+    return [];
+  return MANY_MOVES.filter(
+    (to) => findTransition(first.direction, first.status, to) !== undefined
+  );
+};
+
 /** The columns of a list of cheques; on a cari's own page its name is not repeated. */
 const allColumns = (account: string | null): DataTableColumn<ChequeRow>[] => [
   {
@@ -138,4 +167,4 @@ const chequeColumns = (
   );
 
 export type { ChequeRow };
-export { chequeColumns, chequeState, kindOfCheque, MOVES, nextOf };
+export { chequeColumns, chequeState, kindOfCheque, MOVES, nextOf, sharedMoves };

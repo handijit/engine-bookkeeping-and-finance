@@ -60,7 +60,6 @@ type Route =
   | { readonly view: "due-calendar" }
   | { readonly view: "cheques"; readonly tab?: ChequesTab }
   | { readonly view: "cheque"; readonly id: string; readonly tab?: string }
-  | { readonly view: "cheque-bordro" }
   | { readonly view: "products"; readonly tab?: ProductsTab }
   | { readonly view: "product"; readonly id: string; readonly tab?: string }
   | { readonly view: "count" }

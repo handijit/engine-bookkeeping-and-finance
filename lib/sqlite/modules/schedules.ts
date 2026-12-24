@@ -554,11 +554,7 @@ const schedulesModule = (
         input: z.object({
           id: IN.id,
           dueDate: IN.day,
-          reason: z
-            .string()
-            .trim()
-            .min(3, "Neden ertelendiğini yazın.")
-            .max(300),
+          reason: IN.optionalReason,
         }),
         undo: "Vade ertelendi",
         run: ({ dueDate, id, reason }) => {

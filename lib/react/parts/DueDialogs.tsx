@@ -59,7 +59,7 @@ const refusedAt = (failure: unknown, field: string): { error?: string } => {
   return error === undefined ? {} : { error };
 };
 
-/** Ertele: the day it is expected on instead, and why. */
+/** Ertele: the day it is expected on instead; why, for who wants to write it. */
 const PostponeDialog: FC<
   Omit<DueDialogProps, "due"> & {
     /** The debt's movement, whose it is and the day it is expected on. */
@@ -129,7 +129,7 @@ const PostponeDialog: FC<
           </Field>
         </FormGridItem>
         <FormGridItem span={12}>
-          <Field label="Neden" isRequired {...refusedAt(failure, "reason")}>
+          <Field label="Neden" {...refusedAt(failure, "reason")}>
             {(field) => (
               <Input
                 {...field}

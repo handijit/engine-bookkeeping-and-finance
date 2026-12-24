@@ -80,7 +80,7 @@ const menuOf = (
   cheques: {
     label: term("cheque.plural"),
     route: { view: "cheques" },
-    matches: ["cheque", "cheque-bordro"],
+    matches: ["cheque"],
     icon: <CreditCard2Front />,
   },
   products: {

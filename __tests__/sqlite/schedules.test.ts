@@ -176,16 +176,21 @@ describe("what falls due", () => {
     }) as [Due, Due];
     const later = { dueDate: "2027-01-10", reason: "Hakediş bekleniyor" };
     expect(
-      refused("schedules.postpone", { ...later, id: first.id, reason: "x" })
-    ).toMatchObject({ code: "INVALID" });
-    expect(
       refused("schedules.postpone", { ...later, id: first.id, dueDate: TODAY })
     ).toMatchObject({ fields: [{ field: "dueDate" }] });
     expect(
       refused("schedules.postpone", { ...later, id: "yok" })
     ).toMatchObject({ code: "NOT_FOUND" });
     call("schedules.postpone", { ...later, id: first.id });
-    call("schedules.postpone", { ...later, id: second.id });
+    // Why is written by who wants to.
+    call("schedules.postpone", { dueDate: later.dueDate, id: second.id });
+    expect(
+      books
+        .read<{ reason: string }>(
+          "SELECT reason FROM billingschedule_due_override ORDER BY reason"
+        )
+        .map(({ reason }) => reason)
+    ).toEqual(["Hakediş bekleniyor", "Neden yazılmadı"]);
     books.later(5);
     expect(dues().map(({ state }) => state)).toEqual(["waiting", "waiting"]);
     expect(dues()[0]).toMatchObject({

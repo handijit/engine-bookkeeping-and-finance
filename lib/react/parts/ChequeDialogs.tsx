@@ -360,14 +360,11 @@ type MoveForm = {
 };
 
 /** The questions of one step for the cheques that take it together. */
-const useMoveForm = (
-  cheques: readonly Moved[],
-  to: ChequeStatus | null
-): MoveForm => {
+const useMoveForm = (cheques: readonly Moved[], to: ChequeStatus): MoveForm => {
   const { call, print, term } = useBooks();
   const [first] = cheques;
   const step =
-    first === undefined || to === null
+    first === undefined
       ? undefined
       : findTransition(first.direction, first.status, to);
   const currency = first?.currency ?? BASE_CURRENCY;
@@ -623,27 +620,33 @@ const useMoveForm = (
 };
 
 type ChequeMoveDialogProps = {
-  readonly cheque: Moved & Pick<ChequeRow, "due_date" | "number">;
+  /** All of them stand at one step and are in one currency. */
+  readonly cheques: readonly (Moved & Pick<ChequeRow, "number">)[];
   readonly to: ChequeStatus;
   readonly onClose: () => void;
   readonly onSaved: () => void;
 };
 
-/** One step of one cheque: where it goes, when, and what the step asks. */
+/** One step the cheques take together: where they go, when, and what the step asks. */
 const ChequeMoveDialog: FC<ChequeMoveDialogProps> = ({
-  cheque,
+  cheques,
   to,
   onClose,
   onSaved,
 }) => {
   const { say } = useBooks();
-  const { check, content, error, isDirty, run } = useMoveForm([cheque], to);
+  const { check, content, error, isDirty, run } = useMoveForm(cheques, to);
   const [isSaving, setSaving] = useState(false);
+  const [first] = cheques;
+  const what =
+    cheques.length === 1 && first !== undefined
+      ? `${kindOfCheque(first.kind)} ${first.number}`
+      : `${String(cheques.length)} evrak`;
   return (
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title={`${say(MOVES[to])} · ${kindOfCheque(cheque.kind)} ${cheque.number}`}
+      title={`${say(MOVES[to])} · ${what}`}
       submitLabel={say(MOVES[to])}
       onSubmit={async () => {
         if (check() !== null) return;
@@ -749,9 +752,4 @@ const TakeBackChequeDialog: FC<TakeBackChequeDialogProps> = ({
 };
 
 export type { ChequeView };
-export {
-  ChequeEntryDialog,
-  ChequeMoveDialog,
-  TakeBackChequeDialog,
-  useMoveForm,
-};
+export { ChequeEntryDialog, ChequeMoveDialog, TakeBackChequeDialog };

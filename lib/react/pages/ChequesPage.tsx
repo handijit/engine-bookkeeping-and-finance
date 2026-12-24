@@ -9,12 +9,20 @@ import type {
   ChequeStatus,
 } from "@handijitcom/domain-treasury";
 import { DISHONOURED } from "@handijitcom/engine-bookkeeping-and-finance";
-import { DataTable, UISize, UIVariant } from "@handijitcom/ui";
+import {
+  Button,
+  DataTable,
+  TableCheckbox,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { DataTableColumn } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
 
 import {
   countText,
+  moneyText,
   MoreRows,
   useBooks,
   useList,
@@ -23,7 +31,7 @@ import {
 } from "../kit";
 import type { Page } from "../kit";
 import { ChequeEntryDialog, ChequeMoveDialog } from "../parts/ChequeDialogs";
-import { chequeColumns, MOVES, nextOf } from "../parts/cheques";
+import { chequeColumns, MOVES, nextOf, sharedMoves } from "../parts/cheques";
 import type { ChequeRow } from "../parts/cheques";
 import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
@@ -85,12 +93,12 @@ type Open =
   | { readonly kind: "entry"; readonly direction: ChequeDirection }
   | {
       readonly kind: "move";
-      readonly cheque: ChequeRow;
+      readonly cheques: readonly ChequeRow[];
       readonly to: ChequeStatus;
     }
   | { readonly kind: "filter" };
 
-/** Çek ve senet (ListPage): where each one is, and its next step on its row. */
+/** Çek ve senet (ListPage): where each one is, its next step on its row, one step for the ticked. */
 const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
   tab = "portfolio",
 }) => {
@@ -100,6 +108,9 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
   const settled = useSettled(search).trim();
   const [filters, setFilters] = useState<Filters>({});
   const [open, setOpen] = useState<Open | null>(null);
+  const [ticked, setTicked] = useState<readonly ChequeRow[]>([]);
+  const isOneCurrency =
+    new Set(ticked.map(({ currency }) => currency)).size === 1;
   const [revision, reload] = useRevision();
   const {
     asks,
@@ -125,8 +136,28 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
   );
   const rows = list.data?.rows ?? [];
   const close = (): void => setOpen(null);
-  const move = (cheque: ChequeRow, to: ChequeStatus): void =>
-    setOpen({ kind: "move", cheque, to });
+  const move = (cheques: readonly ChequeRow[], to: ChequeStatus): void =>
+    setOpen({ kind: "move", cheques, to });
+  const moves = sharedMoves(ticked);
+  const tick: DataTableColumn<ChequeRow> = {
+    key: "tick",
+    srLabel: "Seç",
+    isAlwaysVisible: true,
+    render: (row) =>
+      sharedMoves([row]).length === 0 ? null : (
+        <TableCheckbox
+          label={`${row.number} seç`}
+          checked={ticked.some(({ id }) => id === row.id)}
+          onChange={() =>
+            setTicked((all) =>
+              all.some(({ id }) => id === row.id)
+                ? all.filter(({ id }) => id !== row.id)
+                : [...all, row]
+            )
+          }
+        />
+      ),
+  };
   const add = {
     label: `Çek ya da senet ${tab === "issued" ? "ver" : "al"}`,
     isWrite: true,
@@ -154,12 +185,6 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
               }),
           },
           {
-            id: "bordro",
-            label: "Bordro hazırla",
-            isWrite: true,
-            onSelect: () => navigation.navigate({ view: "cheque-bordro" }),
-          },
-          {
             id: "report",
             label: "Çek ve senet portföyü raporu",
             onSelect: () =>
@@ -176,6 +201,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
           onChange: (id) => {
             setSearch("");
             setFilters({});
+            setTicked([]);
             navigation.replace({ view: "cheques", tab: id as ChequesTab });
           },
         }}
@@ -214,7 +240,57 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
           onRowActivate={({ id }) =>
             navigation.navigate({ view: "cheque", id })
           }
+          {...(ticked.length === 0
+            ? {}
+            : {
+                bulkBar: (
+                  <>
+                    <span>
+                      {`${String(ticked.length)} evrak seçildi${
+                        isOneCurrency
+                          ? ` · ${moneyText(
+                              ticked.reduce(
+                                (sum, { amount }) => sum + amount,
+                                0
+                              ),
+                              ticked[0]?.currency
+                            )}`
+                          : ""
+                      }`}
+                    </span>
+                    {moves.length === 0 ? (
+                      <span>
+                        Birlikte işlemek için durumu ve para birimi aynı
+                        olanları seçin.
+                      </span>
+                    ) : (
+                      moves.map((to) => (
+                        <WriteButton
+                          key={to}
+                          type="button"
+                          variant={UIVariant.SECONDARY}
+                          onClick={() => move(ticked, to)}
+                        >
+                          {say(
+                            to === "sent_for_collection"
+                              ? "Bankaya tahsile ver"
+                              : MOVES[to]
+                          )}
+                        </WriteButton>
+                      ))
+                    )}
+                    <Button
+                      type="button"
+                      variant={UIVariant.GHOST}
+                      onClick={() => setTicked([])}
+                    >
+                      Seçimi kaldır
+                    </Button>
+                  </>
+                ),
+              })}
           columns={[
+            ...(tab === "dishonoured" ? [] : [tick]),
             ...chequeColumns(term("account"), hides),
             {
               key: "actions",
@@ -230,7 +306,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
                         type="button"
                         variant={UIVariant.GHOST}
                         size={UISize.SMALL}
-                        onClick={() => move(row, next)}
+                        onClick={() => move([row], next)}
                       >
                         {say(MOVES[next])}
                       </WriteButton>
@@ -241,7 +317,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
                         type="button"
                         variant={UIVariant.GHOST}
                         size={UISize.SMALL}
-                        onClick={() => move(row, "bounced")}
+                        onClick={() => move([row], "bounced")}
                       >
                         Karşılıksız
                       </WriteButton>
@@ -262,10 +338,13 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
       ) : null}
       {open?.kind === "move" ? (
         <ChequeMoveDialog
-          cheque={open.cheque}
+          cheques={open.cheques}
           to={open.to}
           onClose={close}
-          onSaved={reload}
+          onSaved={() => {
+            setTicked([]);
+            reload();
+          }}
         />
       ) : null}
       {open?.kind === "filter" && definition !== undefined ? (

@@ -35,7 +35,6 @@ import { AccountPage } from "./pages/AccountPage";
 import type { CardSections } from "./pages/AccountPage";
 import { AccountsPage } from "./pages/AccountsPage";
 import { CashMovementPage } from "./pages/CashMovementPage";
-import { ChequeBordroPage } from "./pages/ChequeBordroPage";
 import { ChequePage } from "./pages/ChequePage";
 import { ChequesPage } from "./pages/ChequesPage";
 import { CountPage } from "./pages/CountPage";
@@ -213,8 +212,6 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
         return <ChequesPage {...tabOf(route)} />;
       case "cheque":
         return <ChequePage key={route.id} id={route.id} {...tabOf(route)} />;
-      case "cheque-bordro":
-        return <ChequeBordroPage />;
       case "products":
         return <ProductsPage {...tabOf(route)} />;
       case "product":

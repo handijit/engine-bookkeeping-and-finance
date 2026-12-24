@@ -304,3 +304,40 @@ test("the VAT of a document is under its lines, and a card says whose rate it ta
     "Boş bırakılırsa %20, Firma ayarından."
   );
 });
+
+test("ticked cheques go to the bank together, in one window and on one bordro", async () => {
+  const { books, go } = await openProgram();
+  const account = books.account("Hücre carisi");
+  const take = (serialNo: string): string =>
+    books.call<{ ids: string[] }>("cheques.receive", {
+      account: account.id,
+      items: [
+        {
+          kind: "cheque",
+          number: serialNo,
+          bank: "Ziraat Bankası",
+          drawer: "Ali Demir",
+          due_date: "2027-01-15",
+          amount: 100_000,
+        },
+      ],
+    }).ids[0] as string;
+  const ids = [take("HC-1"), take("HC-2")];
+  await go({ view: "cheques" });
+  for (const number of ["HC-1", "HC-2"])
+    fireEvent.click(screen.getByRole("checkbox", { name: `${number} seç` }));
+  await settle();
+  expect(document.body.textContent).toContain("2 evrak seçildi");
+  fireEvent.click(screen.getByRole("button", { name: "Bankaya tahsile ver" }));
+  await settle(300);
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "Tahsile ver" }));
+  await settle(300);
+  expect(ids.map((id) => books.get("cheques.cheque", id).status)).toEqual([
+    "sent_for_collection",
+    "sent_for_collection",
+  ]);
+  // One bordro holds both, and the ticks are gone.
+  expect(screen.getByRole("button", { name: "Bordro yazdır" })).toBeTruthy();
+  expect(document.body.textContent).not.toContain("evrak seçildi");
+});

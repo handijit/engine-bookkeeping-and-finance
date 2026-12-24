@@ -25,6 +25,11 @@ All notable changes to this package are documented here. The format follows
 - VAT is asked of no line and shown in no list: it stands once under the lines of a document, by its rates,
   with the exemption and the withholding for those who need them. A card's rate may be empty; cards that said
   what the company says are emptied once, and those with another rate keep it.
+- Cheques go to the bank from their list: tick them, press "Bankaya tahsile ver", and one window with the bank
+  and the day filled in writes them on one bordro. Endorsing, pledging, collecting and paying several go the same
+  way; the "Bordro hazırla" steps are gone.
+- Why a due date is postponed is written by who wants to; it is no longer required. `IN.optionalReason` is the
+  input a program's own postponement takes.
 - A critical level is asked only of goods whose stock is followed; it goes when the following is turned off.
 
 ### Fixed
