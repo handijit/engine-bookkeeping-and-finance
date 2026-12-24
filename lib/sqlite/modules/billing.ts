@@ -67,6 +67,7 @@ import {
 import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { createDiscountReturns, DISCOUNT_RETURN } from "../discount-returns";
 import { DOCUMENT_ITEM, goodsOfProduct } from "../goods";
 import { hit, IN, quoted, readFound, refuse } from "../kit";
 import { UNBILLED_TASK } from "../world";
@@ -258,6 +259,7 @@ const createBillingFaces = (
     settle,
     treasury,
   } = world;
+  const discountReturns = createDiscountReturns(world);
   /** What is open of a document, the first day first. */
   const openDebtsOf = (document: string): readonly OpenDebt[] =>
     read.all<OpenDebt>(
@@ -314,7 +316,10 @@ const createBillingFaces = (
     )
       return;
     const back = movementId as MovementId;
-    let left: number = (party.ledger.get(back) as Movement).amount;
+    // Its share of an early payment discount is taken off it first.
+    if (type === "sales_return")
+      discountReturns.take(id, party.ledger.get(back) as Movement);
+    let left: number = (party.ledger.get(back) as Movement).openAmount;
     // What it was drawn from is all a document just issued is linked to.
     for (const { sourceId } of documents.links(id)) {
       for (const { movementId: debt, open } of openDebtsOf(sourceId)) {
@@ -658,6 +663,7 @@ const billingModule = (
   const documentOf = (id: string): CommercialDocument =>
     documents.get(id) ??
     refuse("NOT_FOUND", "Belge bulunamadı.", { field: "id" });
+  const discountReturns = createDiscountReturns(world);
   const accountOf = (id: string): Account =>
     party.accounts.get(id as AccountId) ??
     refuse("NOT_FOUND", "Cari bulunamadı.", { field: "accountId" });
@@ -780,6 +786,15 @@ const billingModule = (
       documentId,
       number,
       label: `${TYPE_LABELS.get(type) as string} ${number}${given}`,
+    };
+  });
+  registry.statementSources.set(DISCOUNT_RETURN, (documentId) => {
+    const number = numberOf(documentOf(documentId));
+    return {
+      document: DOCUMENT_SOURCE,
+      documentId,
+      number,
+      label: `${number} erken ödeme iskontosunun iadesi`,
     };
   });
   registry.statementSources.set(
@@ -1068,6 +1083,7 @@ const billingModule = (
               );
             billingSchedule.cancelPlan(plan.id, plan.version, reason, date);
           }
+          discountReturns.undo(id, date, reason);
           const { accountId } = documents.cancel(id, { reason, date });
           if (accountId !== null) settle(accountId);
           return view(id);

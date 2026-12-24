@@ -554,6 +554,149 @@ describe("the rule of late and early payment", () => {
     // Only the money taken stays: the discount went with what it was on.
     expect(books.state(ada)).toMatchObject({ balance: -108_000 });
   });
+
+  /** An invoice of ten pieces, 1.000,00 in all, paid early with 2 % off: 980,00. */
+  const paidEarly = (currency = "TRY") => {
+    const books = openSchedules();
+    const { call, save } = books;
+    const till =
+      currency === "TRY"
+        ? books.till
+        : save("treasury.account", { name: "Euro", kind: "cash", currency });
+    const rate = currency === "TRY" ? {} : { currency, rate: 40_000_000 };
+    const ada = books.account("Ada", { currency });
+    books.rule({ earlyPct: 200, earlyMinDays: 5 });
+    const lines = [
+      {
+        description: "Defter",
+        quantity: 100_000,
+        unitPrice: 1_000_000,
+        unitCode: "C62",
+        vatRate: 2_000,
+      },
+    ];
+    const sold = books.invoice(ada, 0, {
+      ...rate,
+      dueDate: "2027-01-30",
+      pricesIncludeVat: true,
+      lines,
+    });
+    const pay = (amount: number) =>
+      call<Id>("billing.collect", {
+        account: ada.id,
+        amount,
+        place: till.id,
+        document: sold,
+        discount: true,
+        ...(currency === "TRY" ? {} : { rate: rate.rate }),
+      }).id;
+    /** Takes so many pieces back. */
+    const giveBack = (pieces: number): string => {
+      const { id } = call<Id>("billing.invoice.return", { id: sold });
+      const { document } = call<{
+        document: { version: number; date: string; lines: object[] };
+      }>("billing.document.view", { id });
+      const { version } = call<{ version: number }>("billing.document.write", {
+        id,
+        version: document.version,
+        type: "sales_return",
+        ...rate,
+        date: document.date,
+        accountId: ada.id,
+        pricesIncludeVat: true,
+        lines: document.lines.map((line) => ({
+          ...line,
+          quantity: pieces * 10_000,
+        })),
+      });
+      call("billing.invoice.issue", { id, version });
+      return id;
+    };
+    return { ...books, ada, sold, pay, giveBack };
+  };
+  const balanceOf = ({ ada, state }: ReturnType<typeof paidEarly>) =>
+    state(ada)["balance"];
+
+  test("goods that come back take their share of the discount with them", () => {
+    const whole = paidEarly();
+    whole.pay(98_000);
+    expect(balanceOf(whole)).toBe(0);
+    whole.giveBack(10);
+    expect(balanceOf(whole)).toBe(-98_000);
+
+    const half = paidEarly();
+    half.pay(98_000);
+    const back = half.giveBack(5);
+    expect(balanceOf(half)).toBe(-49_000);
+    expect(
+      JSON.stringify(
+        half.call("party.account.statement", { account: half.ada.id })
+      )
+    ).toContain("erken ödeme iskontosunun iadesi");
+    // The return cancelled: its share is given again.
+    half.call("billing.document.cancel", { id: back, reason: "Yanlış iade" });
+    expect(balanceOf(half)).toBe(0);
+  });
+
+  test("returns one after another take all of the discount, to the kuruş", () => {
+    const books = paidEarly();
+    books.pay(98_000);
+    for (const [pieces, balance] of [
+      [3, -29_400],
+      [3, -58_800],
+      [3, -88_200],
+      [1, -98_000],
+    ] as const) {
+      books.giveBack(pieces);
+      expect(balanceOf(books)).toBe(balance);
+    }
+  });
+
+  test("what came back before the payment was never discounted", () => {
+    const books = paidEarly();
+    books.giveBack(5);
+    expect(balanceOf(books)).toBe(50_000);
+    books.pay(49_000);
+    expect(balanceOf(books)).toBe(0);
+    books.giveBack(1);
+    expect(balanceOf(books)).toBe(-9_800);
+    books.giveBack(4);
+    expect(balanceOf(books)).toBe(-49_000);
+  });
+
+  test("a return in another currency, and one that names no invoice", () => {
+    const books = paidEarly("EUR");
+    books.pay(98_000);
+    books.giveBack(5);
+    expect(balanceOf(books)).toBe(-49_000);
+    const lira = paidEarly();
+    lira.pay(98_000);
+    lira.invoice(lira.ada, 10_000, { type: "sales_return" });
+    expect(balanceOf(lira)).toBe(-12_000);
+  });
+
+  test("a payment taken back leaves no share of its discount behind", () => {
+    const books = paidEarly();
+    const paid = books.pay(98_000);
+    books.giveBack(5);
+    // Another invoice's payment has nothing to do with it.
+    const other = books.invoice(books.ada, 50_000, { dueDate: "2027-01-30" });
+    const { id } = books.call<Id>("billing.collect", {
+      account: books.ada.id,
+      amount: 58_800,
+      place: books.till.id,
+      document: other,
+      discount: true,
+    });
+    books.call("treasury.movement.takeBack", { id });
+    books.call("billing.document.cancel", { id: other, reason: "Yanlış" });
+    expect(balanceOf(books)).toBe(-49_000);
+    books.call("treasury.movement.takeBack", { id: paid });
+    // Half of the invoice is owed, at its full price.
+    expect(balanceOf(books)).toBe(50_000);
+    books.pay(49_000);
+    expect(balanceOf(books)).toBe(0);
+  });
 });
 
 describe("the lateness letter", () => {

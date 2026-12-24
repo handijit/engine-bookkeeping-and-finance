@@ -1,5 +1,6 @@
 import type { CodeSource } from "@handijitcom/engine-bookkeeping-and-finance";
 
+import { DISCOUNT_RETURN } from "./discount-returns";
 import type { Reader } from "./kit";
 
 /**
@@ -96,8 +97,8 @@ const PARTY_LINES = `SELECT m.id, m.date, m.created_at, m.kind, m.currency, m.re
     doc.id AS document, doc.type AS document_type,
     COALESCE(doc.external_ref, doc.number) AS document_number,
     ${CHEQUE_CODE} AS cheque,
-    EXISTS (SELECT 1 FROM billingschedule_charge g WHERE g.accrual_id = m.source_id
-      AND g.kind = 'discount') AS is_discount,
+    (m.source_type = '${DISCOUNT_RETURN}' OR EXISTS (SELECT 1 FROM billingschedule_charge g
+      WHERE g.accrual_id = m.source_id AND g.kind = 'discount')) AS is_discount,
     plan.plan_id AS plan, doc.date AS document_date, doc.payable_base AS document_total,
     CASE WHEN plan.id IS NOT NULL THEN (SELECT e.date FROM commercialdocument_event e
       WHERE e.document_id = doc.id AND e.kind IN ('cancelled', 'rejected')) END AS cancelled_on

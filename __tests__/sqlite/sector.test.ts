@@ -313,6 +313,58 @@ describe("an invoice paid by a plan", () => {
     expect(state(ada)).toMatchObject({ balance: -300_000 });
   });
 
+  /** Takes an invoice back whole. */
+  const takeAllBack = (
+    { call }: ReturnType<typeof openShop>,
+    id: string
+  ): void => {
+    const back = call<{ id: string }>("billing.invoice.return", { id });
+    call("billing.invoice.issue", { id: back.id, version: 1 });
+  };
+
+  test("a return takes back what a change of its plan took off", () => {
+    const shop = openShop();
+    const { ada, call, journal, later, sell, state } = shop;
+    const { document, plan } = sell();
+    call("dukkan.change", { plan, difference: -100_000 });
+    call("billing.collect", { account: ada.id, amount: 2_300_000, document });
+    expect(state(ada)).toMatchObject({ balance: 0 });
+    later(20);
+    takeAllBack(shop, document);
+    // 400.000 on the day, 2.300.000 after it: what was paid, not what was written.
+    expect(state(ada)).toMatchObject({ balance: -2_700_000 });
+    expect(journal("2027-01-01", "2027-01-31")).toContainEqual({
+      "party_kind:customer": 100_000,
+      "other:discount_given": -100_000,
+    });
+  });
+
+  test("a payment taken back after the return takes only its own discount", () => {
+    const shop = openShop();
+    const { ada, call, sell, state } = shop;
+    call("schedules.rule.save", {
+      version: null,
+      earlyPct: 1_000,
+      earlyMinDays: 1,
+      latePct: 0,
+      graceDays: 0,
+    });
+    const { document } = sell({ downPayment: 0 });
+    const pay = () =>
+      call<{ id: string }>("billing.collect", {
+        account: ada.id,
+        amount: 252_000,
+        document,
+        discount: true,
+      }).id;
+    pay();
+    const second = pay();
+    takeAllBack(shop, document);
+    expect(state(ada)).toMatchObject({ balance: -504_000 });
+    call("treasury.movement.takeBack", { id: second });
+    expect(state(ada)).toMatchObject({ balance: -252_000 });
+  });
+
   test("Vadeler and the aging reports say the same of its lines", () => {
     const books = openShop();
     books.sell();

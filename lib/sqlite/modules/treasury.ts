@@ -36,6 +36,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
+import { createDiscountReturns } from "../discount-returns";
 import { hit, IN, refuse } from "../kit";
 import type { BookkeepingWorld } from "../world";
 
@@ -87,12 +88,9 @@ type TreasuryFaces = {
   ) => readonly Movement[];
 };
 
-const createTreasuryFaces = ({
-  billingSchedule,
-  clock,
-  settle,
-  treasury,
-}: BookkeepingWorld): TreasuryFaces => {
+const createTreasuryFaces = (world: BookkeepingWorld): TreasuryFaces => {
+  const { billingSchedule, clock, settle, treasury } = world;
+  const discountReturns = createDiscountReturns(world);
   const openAccount = (id: string): Account => {
     const account =
       treasury
@@ -152,7 +150,9 @@ const createTreasuryFaces = ({
     );
     // The discount it earned goes with it.
     if (partyMovementId !== null)
-      billingSchedule.reverseCharges({ paymentId: partyMovementId });
+      discountReturns.follow(partyMovementId, () =>
+        billingSchedule.reverseCharges({ paymentId: partyMovementId })
+      );
     const written = treasury.takeBack(id as MovementId, {
       reason,
       accountId: account as TreasuryAccountId | null,

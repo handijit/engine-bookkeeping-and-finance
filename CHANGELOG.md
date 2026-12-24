@@ -21,6 +21,9 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- Goods returned after an early payment discount take their share of the discount with them: the customer is
+  owed what was paid for them, not their full price. Returns one after another take it all, to the kuruş; a
+  cancelled return gives its share again, and a payment taken back leaves none behind.
 - Two help topics had one id, so one of them could be shown in place of the other.
 
 ## [1.1.0] - 2026-12-24
