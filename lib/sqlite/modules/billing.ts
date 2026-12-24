@@ -68,7 +68,8 @@ import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { createDiscountReturns, DISCOUNT_RETURN } from "../discount-returns";
-import { DOCUMENT_ITEM, goodsOfProduct } from "../goods";
+import { DOCUMENT_ITEM, goodsOf, goodsOfProduct } from "../goods";
+import type { GoodsSource } from "../goods";
 import { hit, IN, quoted, readFound, refuse } from "../kit";
 import { UNBILLED_TASK } from "../world";
 import type { BookkeepingWorld } from "../world";
@@ -612,6 +613,17 @@ const draftInput = z.object({
     .nullable()
     .default(null),
   externalRef: nullable(60),
+  // The supplier's VAT where it is not the one worked out, a rate each.
+  vatCorrections: z
+    .array(
+      z.object({
+        rate: pct,
+        difference: z.number().int(),
+        base: z.number().int(),
+      })
+    )
+    .max(20)
+    .default([]),
   note: nullable(500),
   shipment: z
     .object({
@@ -651,6 +663,7 @@ const billingModule = (
     item,
     operations,
     party,
+    product,
     program,
     read,
     record,
@@ -658,6 +671,7 @@ const billingModule = (
     settle,
     tasks,
     treasury,
+    vatRate,
   } = world;
 
   const documentOf = (id: string): CommercialDocument =>
@@ -874,6 +888,31 @@ const billingModule = (
       id
     );
   };
+  const goodsSource: GoodsSource = {
+    read,
+    vatOf: (card, use) => product.vat.resolve(card, use),
+  };
+  /** The VAT rate of each card on a document, by the variant its line names. */
+  const cardRates = ({
+    direction,
+    lines,
+  }: CommercialDocument): Readonly<Record<string, number>> =>
+    Object.fromEntries(
+      lines.flatMap(({ item: of }) => {
+        const goods =
+          of?.type === DOCUMENT_ITEM ? goodsOf(goodsSource, of.id) : null;
+        return goods === null
+          ? []
+          : [
+              [
+                goods.variant,
+                direction === "purchase"
+                  ? goods.purchaseVatRate
+                  : goods.vatRate,
+              ],
+            ];
+      })
+    );
   const view = (id: string) => {
     const document = documentOf(id);
     const row = service.get(id) as Readonly<Record<string, unknown>>;
@@ -886,6 +925,11 @@ const billingModule = (
       number: numberOf(document),
       typeLabel: TYPE_LABELS.get(document.type) as string,
       openAmount: row["open_amount"] as number,
+      // What the lines of a draft take again when an exemption is taken back.
+      vat:
+        document.storedStatus === "draft"
+          ? { company: vatRate(), cards: cardRates(document) }
+          : null,
       dueDate: row["due_date"] as string | null,
       nextType:
         isLive && row["state"] !== "invoiced"
@@ -995,6 +1039,7 @@ const billingModule = (
                 : dueOf(owner, date),
             currency: owner?.currency ?? BASE_CURRENCY,
             pricesIncludeVat: program.pricesIncludeVat,
+            vatRate: vatRate(),
           };
         },
       }),
@@ -1106,7 +1151,7 @@ const billingModule = (
           });
           const onHand = item.onHand(rows.map(({ id }) => id) as never);
           return rows.map(({ id }) => {
-            const goods = goodsOfProduct(read, id);
+            const goods = goodsOfProduct(goodsSource, id);
             return {
               ...goods,
               itemType: DOCUMENT_ITEM,

@@ -1,3 +1,4 @@
+import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import { checkProfile } from "@handijitcom/engine-kit";
 import type {
   RecordDefinition,
@@ -32,6 +33,9 @@ const MENU_ITEMS = Object.freeze([
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
 
+/** The VAT rate a program starts with: %20, the general one. */
+const DEFAULT_VAT_RATE = 2_000;
+
 /** What a program's sector file says (engine document section 8). */
 type BookkeepingProgramSpec = {
   /** The program's id at Han Dijit; it names its licence, backups and update feed. */
@@ -48,6 +52,11 @@ type BookkeepingProgramSpec = {
   readonly terms?: TermWords;
   /** Whether a card's prices are the consumer's, VAT in them (an instalment shop). Default false. */
   readonly pricesIncludeVat?: boolean;
+  /**
+   * The VAT rate (`Pct2`) of a line whose card and group have none, until Ayarlar › Firma says
+   * another. Default %20.
+   */
+  readonly vatRate?: number;
   /**
    * Whom the program keeps an account of. A shop that writes customers alone shows no suppliers, no
    * staff and none of the documents bought with. Default everyone.
@@ -96,6 +105,7 @@ const defineBookkeepingProgram = ({
   modules = MODULE_LIST,
   terms: words = {},
   pricesIncludeVat = false,
+  vatRate = DEFAULT_VAT_RATE,
   accounts = "everyone",
   sector = null,
 }: BookkeepingProgramSpec): BookkeepingProgramDefinition => {
@@ -140,6 +150,7 @@ const defineBookkeepingProgram = ({
     menu,
     modules,
     pricesIncludeVat,
+    vatRate,
     accounts,
     sector,
     terms,
@@ -162,6 +173,7 @@ const defineBookkeepingProgram = ({
     },
     settingDefaults: {
       ...SETTING_DEFAULTS,
+      [VAT_RATE_SETTING]: vatRate,
       ...Object.fromEntries(
         (points.defaults ?? []).map((setting) => [setting.id, setting.value])
       ),
@@ -177,7 +189,7 @@ const defineBookkeepingProgram = ({
     ],
     reportsOf: (limits: readonly number[]) => [
       ...(points.reports ?? []),
-      ...sayIn(reportsOf(limits), say),
+      ...sayIn(reportsOf(limits, vatRate), say),
     ],
   });
 };
@@ -187,4 +199,4 @@ export type {
   BookkeepingProgramDefinition,
   BookkeepingProgramSpec,
 };
-export { defineBookkeepingProgram, MENU_ITEMS };
+export { DEFAULT_VAT_RATE, defineBookkeepingProgram, MENU_ITEMS };

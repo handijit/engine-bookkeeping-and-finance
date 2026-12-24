@@ -1,3 +1,4 @@
+import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import { debtorsReport } from "@handijitcom/domain-party";
 import type {
   ReportColumn,
@@ -350,15 +351,17 @@ const STOCK_REPORT: ReportDefinition = {
   sort: { key: "name", direction: "asc" },
 };
 
-/** The price list: every active card's sale price and VAT rate. */
-const PRICE_REPORT: ReportDefinition = {
+/** The price list: every active card's sale price and the VAT rate it is sold at. */
+const priceReport = (vatRate: number): ReportDefinition => ({
   id: "catalog.prices",
   group: "catalog",
   title: "Fiyat listesi",
   description: "Kullanımdaki ürün ve hizmetlerin satış fiyatı ve KDV oranı.",
   keywords: "satış fiyat liste",
   source: `SELECT p.id AS product_id, p.code, p.name, p.name_sort, p.search, g.name AS group_name,
-      u.symbol AS unit, v.sale_price AS sale_price, p.vat_rate AS vat_rate, p.currency AS currency
+      u.symbol AS unit, v.sale_price AS sale_price, COALESCE(p.vat_rate, (SELECT CAST(value_json AS INTEGER)
+        FROM bookkeeping_setting WHERE key = '${VAT_RATE_SETTING}'), ${String(vatRate)}) AS vat_rate,
+      p.currency AS currency
     ${STOCK_FROM}
     WHERE p.deleted_at IS NULL AND p.status = 'active'`,
   rowKey: "product_id",
@@ -377,7 +380,7 @@ const PRICE_REPORT: ReportDefinition = {
   fields: ["name_sort", "search", "currency"],
   filters: [PRODUCT_SEARCH],
   sort: { key: "name", direction: "asc" },
-};
+});
 
 /** R02: the party package's report, its account code said as the engine says it. */
 const debtors = (limits: readonly number[]): ReportDefinition => {
@@ -401,7 +404,10 @@ const debtors = (limits: readonly number[]): ReportDefinition => {
  * The engine's reports (Raporlar) with the aging columns of the settings: the screen, printout
  * and Excel of each come from it.
  */
-const reportsOf = (limits: readonly number[]): readonly ReportDefinition[] =>
+const reportsOf = (
+  limits: readonly number[],
+  vatRate: number
+): readonly ReportDefinition[] =>
   [
     DAILY_REPORT,
     debtors(limits),
@@ -415,7 +421,7 @@ const reportsOf = (limits: readonly number[]): readonly ReportDefinition[] =>
     ...TREASURY_REPORTS,
     UNMATCHED,
     STOCK_REPORT,
-    PRICE_REPORT,
+    priceReport(vatRate),
   ].map(withCurrencyLabel);
 
 export { REPORT_GROUPS, reportsOf };

@@ -28,7 +28,10 @@ describe("the words a user reads", () => {
     expect(new Set(labels)).toEqual(
       new Set(["choice", "TL", "USD", "EUR", "GBP"])
     );
-    for (const { columns, filters, groupings, id } of reportsOf([30, 60, 90])) {
+    for (const { columns, filters, groupings, id } of reportsOf(
+      [30, 60, 90],
+      2_000
+    )) {
       const shown = [
         ...columns.map(({ key }) => key),
         ...(groupings ?? []).flatMap((grouping) => grouping.columns),

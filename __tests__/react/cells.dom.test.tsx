@@ -236,3 +236,53 @@ test("an issued invoice tells its VAT once, at the end by its rates", async () =
     expect(document.body.textContent).toMatch(/KDV[^0-9]*%?\s?20/u);
   }
 });
+
+test("the VAT of a document is under its lines, and a card says whose rate it takes", async () => {
+  const { books, go } = await openProgram();
+  const account = books.account("Hücre carisi", { kind: "supplier" });
+  const { id } = books.call<{ id: string }>("billing.document.write", {
+    type: "purchase_invoice",
+    date: "2026-12-22",
+    accountId: account.id,
+    externalRef: "V-1",
+    lines: [
+      {
+        description: "Nakliye",
+        quantity: 10_000,
+        unitCode: "C62",
+        unitPrice: 1_000_000,
+        vatRate: 2_000,
+      },
+    ],
+  });
+  await go({ view: "document-edit", id });
+  const headings = screen
+    .getAllByRole("columnheader")
+    .map(({ textContent }) => textContent);
+  // The lines' own table, then the supplier's VAT at the end.
+  expect(headings).toEqual([
+    "Açıklama",
+    "Miktar",
+    "Birim",
+    "Birim fiyat",
+    "İskonto %",
+    "Tutar",
+    "Oran",
+    "KDV tutarı",
+  ]);
+  const vat = document.querySelector(".hd-commercialdocument-vat");
+  expect(vat?.textContent).toContain("KDV");
+  expect(document.body.textContent).toContain("120,00");
+
+  await go({ view: "products" });
+  expect(
+    screen
+      .getAllByRole("columnheader")
+      .some(({ textContent }) => textContent === "KDV")
+  ).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Yeni ürün" }));
+  await settle(300);
+  expect(screen.getByRole("dialog").textContent).toContain(
+    "Boş bırakılırsa %20, Firma ayarından."
+  );
+});

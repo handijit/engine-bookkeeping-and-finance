@@ -52,7 +52,11 @@ export {
   OUTPUT_NAMES,
   outputOfDocument,
 } from "./shared/outputs";
-export { defineBookkeepingProgram, MENU_ITEMS } from "./shared/program";
+export {
+  DEFAULT_VAT_RATE,
+  defineBookkeepingProgram,
+  MENU_ITEMS,
+} from "./shared/program";
 export type {
   MenuItemId,
   BookkeepingProgramDefinition,

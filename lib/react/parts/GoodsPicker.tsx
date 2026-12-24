@@ -14,6 +14,8 @@ type GoodsRow = {
   readonly unit: string;
   readonly unitCode: string;
   readonly vatRate: number;
+  readonly purchaseVatRate: number;
+  readonly exemptionCode: string | null;
   readonly withholding: string | null;
   /** In ten-thousandths of a lira; null while the card has no price. */
   readonly salePrice: number | null;

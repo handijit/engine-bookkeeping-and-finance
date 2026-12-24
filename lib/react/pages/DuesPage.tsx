@@ -1,8 +1,9 @@
-import { todayIso } from "@handijitcom/app-kit";
+import { formatPct, todayIso } from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
   sayError,
   useLoad,
+  useCompanyVatRate,
   useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import {
@@ -481,6 +482,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
   ];
   const asked = filters["date"] as { from?: string; to?: string } | undefined;
   const ways = (filters["direction"] ?? []) as readonly string[];
+  const companyRate = useCompanyVatRate();
   const definition = recordOf(isRecurring ? "recurring" : "due");
   const add = {
     label: `Yeni ${lower("recurring")}`,
@@ -669,6 +671,14 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
           record="recurring"
           title={open.row === null ? add.label : open.row.name}
           fields={RECURRING_FIELDS}
+          more={["vat_rate", "note"]}
+          {...(companyRate === null
+            ? {}
+            : {
+                hints: {
+                  vat_rate: `Boş bırakılırsa faturaya ${formatPct(companyRate as never)} yazılır, giderde KDV ayrılmaz.`,
+                },
+              })}
           initial={{ start: today }}
           row={open.row}
           onClose={close}

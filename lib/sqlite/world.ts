@@ -1,3 +1,4 @@
+import { companyVatRate } from "@handijitcom/app-kit";
 import { createAccessStore } from "@handijitcom/access/sqlite";
 import type { AccessStore } from "@handijitcom/access/sqlite";
 import { definePermissions } from "@handijitcom/access";
@@ -63,7 +64,7 @@ import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import { createMatchingService } from "@handijitcom/matching/sqlite";
 import type { MatchingService } from "@handijitcom/matching";
-import type { Kurus, Rate6 } from "@handijitcom/decimal";
+import type { Kurus, Pct2, Rate6 } from "@handijitcom/decimal";
 import type {
   BookkeepingProgramDefinition,
   StockLineSource,
@@ -186,6 +187,8 @@ type BookkeepingWorld = EngineWorld & {
    * A cari against its risk limit, with `amount` more owed: the one calculation every screen,
    * report and warning goes by (`risk-sql.ts`).
    */
+  /** The rate of a line whose card and group have none, as Ayarlar › Firma says it now. */
+  readonly vatRate: () => Pct2;
   readonly riskOf: (account: string, amount?: number) => RiskCheck;
   /** Matches an account's open money with its open debts. */
   readonly settle: (account: string) => void;
@@ -280,6 +283,7 @@ const createWorld = (
     table: SETTING_TABLE,
     defaults: program.settingDefaults,
   });
+  const vatRate = (): Pct2 => companyVatRate(settings) as Pct2;
   const store = <R extends StoredRow = StoredRow>(
     table: BookkeepingTableName
   ): Store<R> => createStore<R>(data, BOOKKEEPING_TABLE[table]);
@@ -393,7 +397,12 @@ const createWorld = (
       const card = contactOf(account);
       return { ...card, phone: card.phoneE164 };
     },
-    items: { [DOCUMENT_ITEM]: documentItems(read) },
+    items: {
+      [DOCUMENT_ITEM]: documentItems({
+        read,
+        vatOf: (card, use) => product.vat.resolve(card, use),
+      }),
+    },
     onEvent: (event) => moveDocumentStock({ data, stock, warehouse }, event),
   });
   const invoices = createSalesInvoices(documents, {
@@ -408,6 +417,7 @@ const createWorld = (
 
   const stock = createStockService(data, { negativeStock: () => "allow" });
   const product = createProductService(data, {
+    companyRate: vatRate,
     onEvent: stock.onProductEvent,
   });
   const warehouse = (): WarehouseId =>
@@ -497,6 +507,7 @@ const createWorld = (
         refs: (name) => registry.services.get(name),
       });
     },
+    vatRate,
     riskOf,
     settle: (account) => {
       party.ledger.settle(account as AccountId);

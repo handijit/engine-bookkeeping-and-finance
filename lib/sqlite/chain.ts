@@ -5,13 +5,18 @@ import { BILLING_SCHEDULE_MODULE } from "@handijitcom/domain-billing-schedule/sq
 import { COMMERCIAL_DOCUMENT_MODULE } from "@handijitcom/domain-commercial-document/sqlite";
 import { CUSTOM_FIELD_MODULE } from "@handijitcom/domain-custom-field/sqlite";
 import { PARTY_MODULE } from "@handijitcom/domain-party/sqlite";
-import { PRODUCT_MODULE } from "@handijitcom/domain-product/sqlite";
+import {
+  dropInheritedVatRates,
+  PRODUCT_MODULE,
+} from "@handijitcom/domain-product/sqlite";
 import { REMINDER_MODULE } from "@handijitcom/domain-reminder/sqlite";
 import { STOCK_MODULE } from "@handijitcom/domain-stock/sqlite";
 import { TAX_MODULE } from "@handijitcom/domain-tax/sqlite";
 import { TREASURY_MODULE } from "@handijitcom/domain-treasury/sqlite";
 import { MATCHING_MODULE } from "@handijitcom/matching/sqlite";
 import { PRINT_MODULE } from "@handijitcom/print/sqlite";
+import type { Pct2 } from "@handijitcom/decimal";
+import { DEFAULT_VAT_RATE } from "@handijitcom/engine-bookkeeping-and-finance";
 import { defineEngineModule } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
@@ -49,7 +54,15 @@ const BOOKKEEPING_MODULE: EngineModule = defineEngineModule({
   name: ENGINE.name,
   layer: "engine",
   tables: BOOKKEEPING_TABLES,
-  steps: [BOOKKEEPING_SCHEMA_V1_SQL],
+  steps: [
+    BOOKKEEPING_SCHEMA_V1_SQL,
+    // Every card had to have a rate until now; one that is the company's is the company's to change.
+    (db) => {
+      dropInheritedVatRates(db, {
+        companyRate: () => DEFAULT_VAT_RATE as Pct2,
+      });
+    },
+  ],
 });
 
 /** The migration chain (engine document section 3.6): it only ever grows. */

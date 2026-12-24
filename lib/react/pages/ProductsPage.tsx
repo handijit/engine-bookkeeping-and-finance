@@ -1,8 +1,9 @@
-import { formatPct, formatPrice, formatQuantity } from "@handijitcom/app-kit";
+import { formatPrice, formatQuantity } from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
   useLoad,
   useProgramRecordCells,
+  useVatRateHint,
 } from "@handijitcom/app-kit/program-react";
 import {
   ListPage,
@@ -35,7 +36,6 @@ type ProductRow = {
   readonly kind: string;
   readonly unit: string;
   readonly brand: string | null;
-  readonly vat_rate: number;
   readonly sale_price: number | null;
   readonly on_hand: number | null;
   readonly critical: number | null;
@@ -135,6 +135,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
   const cells = useProgramRecordCells<ProductRow>("product", {
     onChanged: reload,
   });
+  const vatHint = useVatRateHint();
   const open = ({ id }: ProductRow): void =>
     navigation.navigate({ view: "product", id });
   const columns: DataTableColumn<ProductRow>[] = [
@@ -183,13 +184,6 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
             render: (row) => quantity(row.critical, row.unit),
           },
         ] satisfies DataTableColumn<ProductRow>[])),
-    {
-      key: "vat_rate",
-      label: "KDV",
-      isNumeric: true,
-      ...cells("vat_rate"),
-      render: (row) => formatPct(row.vat_rate as never),
-    },
     {
       key: "sale_price",
       label: term("salePrice"),
@@ -293,6 +287,8 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
           record="product"
           title={`Yeni ${one}`}
           fields={isService ? NEW_SERVICE : NEW_GOODS}
+          more={isService ? ["vat_rate", "withholding"] : ["vat_rate"]}
+          {...(vatHint === undefined ? {} : { hints: { vat_rate: vatHint } })}
           initial={{ kind: isService ? "service" : "stock" }}
           onClose={() => setDialog(null)}
           onSaved={(row) => {

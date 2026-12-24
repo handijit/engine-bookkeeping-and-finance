@@ -8,15 +8,20 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
-- Values entered by hand are edited in their own cell: prices, codes, VAT rates and critical levels of
-  goods, phones, limits, recurring amounts, contact people, and every small list. The name opens the record,
-  and a column that is not edited in place says why.
+- Values entered by hand are edited in their own cell: prices, codes and critical levels of goods, phones,
+  limits, recurring amounts, contact people, and every small list. The name opens the record, and a column that is not edited in place says why.
 - A contact person is typed in a new row of the table; there is no window for it.
 - Etiketler lists each tag's colour; Belge serileri has "Kendiliğinden seçilir" and "Kullanımda" apart.
+- Ayarlar › Firma › "KDV oranı": the rate of every line whose card has none. `vatRate` of a program's
+  definition is what it starts with (%20). A repeating invoice without a rate takes the one of its day.
+- The supplier's own VAT is kept on a purchase where it is not the one worked out; the debt follows it.
+- What is out of use (a closed till, goods no longer sold) is offered in no form and no cell.
 
 ### Changed
 
-- The lines of an issued document no longer have a VAT column: VAT is told once at the end, by its rates.
+- VAT is asked of no line and shown in no list: it stands once under the lines of a document, by its rates,
+  with the exemption and the withholding for those who need them. A card's rate may be empty; cards that said
+  what the company says are emptied once, and those with another rate keep it.
 - A critical level is asked only of goods whose stock is followed; it goes when the following is turned off.
 
 ### Fixed

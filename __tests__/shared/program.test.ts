@@ -91,7 +91,7 @@ describe("the engine's lists", () => {
   it("puts every record and report in a module of the engine", () => {
     for (const { module } of [...RECORDS, ...SERVICE_RECORDS])
       expect(MODULE_LIST).toContain(module);
-    for (const { group } of reportsOf([30, 60]))
+    for (const { group } of reportsOf([30, 60], 2_000))
       expect(MODULE_LIST).toContain(group);
   });
 

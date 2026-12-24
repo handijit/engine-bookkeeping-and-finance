@@ -8,6 +8,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import {
   BUILT_IN_DOCUMENT_TYPES,
+  cardlessVat,
   type CommercialDocument,
   type DocumentIssue,
   type DraftInput,
@@ -15,20 +16,13 @@ import {
 } from "@handijitcom/domain-commercial-document";
 import type { Pct2 } from "@handijitcom/decimal";
 import { CommercialDocumentEditor } from "@handijitcom/domain-commercial-document/react";
-import { vatRateOn } from "@handijitcom/domain-tax";
 import {
   CURRENCY_OPTIONS,
   SUPPLIER_TYPES,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { DocumentType } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
-  isInForce,
-  TAX_EXEMPTION_REASONS,
-  WITHHOLDINGS,
-} from "@handijitcom/tr-codes";
-import {
   Checkbox,
-  Combobox,
   ConfirmDialog,
   DateField,
   Disclosure,
@@ -74,7 +68,10 @@ type Start = {
   readonly dueDate: string | null;
   readonly currency: string;
   readonly pricesIncludeVat: boolean;
+  readonly vatRate: number;
 };
+/** The VAT rates a document's lines start with: the company's, and each card's by its variant. */
+type VatRates = NonNullable<DocumentView["vat"]>;
 
 /** The types whose lines may withhold a part of the VAT. */
 const WITHHELD_TYPES: readonly string[] = ["sales_invoice", "purchase_invoice"];
@@ -83,10 +80,6 @@ const STOPAJ_TYPES: readonly string[] = [
   "freelance_receipt",
   "expense_voucher",
 ];
-/** GİB's lists a sale without VAT takes its reason from; the others are of other taxes. */
-const EXEMPTIONS = TAX_EXEMPTION_REASONS.filter(
-  ({ code, group }) => group === "partial" || group === "full" || code === "351"
-);
 
 const typeOf = (type: string) =>
   BUILT_IN_DOCUMENT_TYPES.find(({ id }) => id === type) ?? null;
@@ -102,6 +95,7 @@ const draftOf = (document: CommercialDocument): Draft => ({
   rate: document.rate,
   pricesIncludeVat: document.pricesIncludeVat,
   documentDiscount: document.documentDiscountInput,
+  vatCorrections: document.vatCorrections,
   externalRef: document.externalRef,
   note: document.note,
   shipment: document.shipment,
@@ -168,7 +162,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
   );
   // A new document's header choices, waiting for its first line.
   const [stopaj, setStopaj] = useState<number | null>(null);
-  const [withheld, setWithheld] = useState<string | null>(null);
+  const [vat, setVat] = useState<VatRates>({ company: 0, cards: {} });
   const isBusy = useRef(false);
   const guard = useLeaveGuard(isDirty);
 
@@ -182,13 +176,14 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
     // The first save gives the route its id; what is on screen is that draft already.
     if (route.id !== undefined && route.id === draft?.id) return null;
     if (route.id !== undefined) {
-      const { document } = await call<DocumentView>("billing.document.view", {
-        id: route.id,
-      });
+      const { document, vat: rates } = await call<DocumentView>(
+        "billing.document.view",
+        { id: route.id }
+      );
+      if (rates !== null) setVat(rates);
       const next = draftOf(document);
       setDraft(next);
       setStopaj(shared(next.lines, ({ stopajRate }) => stopajRate));
-      setWithheld(shared(next.lines, ({ withholding }) => withholding?.code));
       setDueTyped(true);
       setAccount(
         document.accountId === null
@@ -206,6 +201,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
         : call<AccountRow>("party.account:get", route.account),
     ]);
     setAccount(owner);
+    setVat({ company: start.vatRate, cards: {} });
     setDraft({
       id: null,
       version: null,
@@ -217,6 +213,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
       rate: null,
       pricesIncludeVat: start.pricesIncludeVat,
       documentDiscount: null,
+      vatCorrections: [],
       externalRef: null,
       note: null,
       shipment: null,
@@ -254,13 +251,17 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
     change({ lines: draft.lines.map((line) => ({ ...line, ...patch })) });
   const own = (): Partial<LineInput> => ({
     ...(stopaj === null ? {} : { stopajRate: stopaj as never }),
-    ...(withheld === null ? {} : { withholding: { code: withheld } }),
   });
   const addLine = (line: LineInput): void =>
     change({ lines: [...draft.lines, { ...line, ...own() }] });
   const pick = (goods: GoodsRow): void => {
     const price = (isPurchase ? goods.purchasePrice : goods.salePrice) ?? 0;
     const { rate = null } = draft;
+    const vatRate = isPurchase ? goods.purchaseVatRate : goods.vatRate;
+    setVat(({ cards, company }) => ({
+      company,
+      cards: { ...cards, [goods.variant]: vatRate },
+    }));
     addLine({
       item: { type: goods.itemType, id: goods.variant },
       itemCode: goods.code,
@@ -273,7 +274,8 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
         : rate === null
           ? 0
           : Math.round((price * 1_000_000) / rate)) as never,
-      vatRate: (type === "expense_voucher" ? 0 : goods.vatRate) as never,
+      vatRate: (type === "expense_voucher" ? 0 : vatRate) as never,
+      ...(isPurchase ? {} : { exemptionCode: goods.exemptionCode }),
       withholding:
         goods.withholding === null || !WITHHELD_TYPES.includes(type)
           ? null
@@ -360,9 +362,8 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
       )
       ?.focus();
   };
-  const hasZeroVat =
-    typeOf(type)?.taxDocument === true &&
-    draft.lines.some(({ vatRate }) => (vatRate ?? 0) === 0);
+  // A gider pusulası has no VAT; every other document starts at the company's rate.
+  const defaultVatRate = (type === "expense_voucher" ? 0 : vat.company) as Pct2;
   const discount = draft.documentDiscount;
   const shipment: Partial<Shipment> = draft.shipment ?? {};
   const ship = (patch: Partial<Shipment>): void =>
@@ -487,40 +488,6 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
             </Field>
           </FormGridItem>
         ) : null}
-        {hasZeroVat ? (
-          <FormGridItem span={12}>
-            <Field label="KDV alınmayan satırların istisna nedeni" isRequired>
-              {(field) => (
-                <Combobox
-                  {...field}
-                  label="KDV alınmayan satırların istisna nedeni"
-                  value={
-                    draft.lines.find(({ vatRate }) => (vatRate ?? 0) === 0)
-                      ?.exemptionCode ?? null
-                  }
-                  onChange={(code) =>
-                    change({
-                      lines: draft.lines.map((line) =>
-                        (line.vatRate ?? 0) === 0
-                          ? { ...line, exemptionCode: code }
-                          : line
-                      ),
-                    })
-                  }
-                  options={EXEMPTIONS.map(({ code, name }) => ({
-                    value: code,
-                    label: `${code} · ${name}`,
-                  }))}
-                  labels={{
-                    placeholder: "Seçin",
-                    searchPlaceholder: "Kod ya da ad",
-                    emptyMessage: "Bu aramayla neden yok.",
-                  }}
-                />
-              )}
-            </Field>
-          </FormGridItem>
-        ) : null}
         <FormGridItem span={12}>
           <Disclosure
             variant="plain"
@@ -606,39 +573,6 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
                   )}
                 </Field>
               </FormGridItem>
-              {WITHHELD_TYPES.includes(type) ? (
-                <FormGridItem span={6}>
-                  <Field label="KDV tevkifatı">
-                    {(field) => (
-                      <Combobox
-                        {...field}
-                        label="KDV tevkifatı"
-                        isClearable
-                        value={withheld}
-                        onChange={(code) => {
-                          setWithheld(code);
-                          onLines({
-                            withholding: code === null ? null : { code },
-                          });
-                        }}
-                        options={WITHHOLDINGS.filter((row) =>
-                          isInForce(row, draft.date)
-                        ).map(({ code, denominator, numerator, title }) => ({
-                          value: code,
-                          label: `${code} · ${title}`,
-                          description: `KDV'nin ${String(numerator)}/${String(denominator)} kadarını alıcı öder`,
-                        }))}
-                        labels={{
-                          placeholder: "Yok",
-                          searchPlaceholder: "Kod ya da ad",
-                          emptyMessage: "Bu aramayla tevkifat yok.",
-                          clearLabel: "Tevkifatı kaldır",
-                        }}
-                      />
-                    )}
-                  </Field>
-                </FormGridItem>
-              ) : null}
               <FormGridItem span={12}>
                 {text("Not", draft.note, (note) => change({ note }), 500)}
               </FormGridItem>
@@ -690,7 +624,13 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
                     party: account === null ? null : { name: account.name },
                   } as DraftInput
                 }
-                onChange={(next) => change({ lines: next.lines })}
+                onChange={({ lines, vatCorrections = [] }) =>
+                  change({ lines, vatCorrections })
+                }
+                defaultVatRate={defaultVatRate}
+                rateOf={({ item }) =>
+                  (vat.cards[item?.id ?? ""] as Pct2 | undefined) ?? null
+                }
                 type={typeOf(type)}
                 title="Bilgiler"
                 header={fields}
@@ -704,10 +644,8 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
                         description,
                         quantity: 10_000 as never,
                         unitCode: "C62",
-                        // A line typed by hand starts at the general rate, never as exempt.
-                        vatRate: (type === "expense_voucher"
-                          ? 0
-                          : vatRateOn("general", todayIso())) as Pct2,
+                        // As the other lines without a card, or at the company's rate.
+                        ...cardlessVat(draft.lines, defaultVatRate),
                       })
                     }
                   />

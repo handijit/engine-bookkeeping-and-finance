@@ -11,7 +11,6 @@ import type {
 import { documentSearchFilter } from "@handijitcom/domain-commercial-document/sqlite";
 import type { AccountId, MovementId } from "@handijitcom/domain-party";
 import { computeDueDate } from "@handijitcom/domain-party";
-import { vatRateOn } from "@handijitcom/domain-tax";
 import {
   CHEQUE_TARGET,
   DUE,
@@ -164,6 +163,7 @@ const schedulesModule = (
     read,
     record,
     registry,
+    vatRate,
   } = world;
 
   // --- Vadeler ----------------------------------------------------------------------------
@@ -311,7 +311,7 @@ const schedulesModule = (
             quantity: ONE,
             unitCode: "C62",
             unitPrice: priceOf(task.amount as Kurus),
-            vatRate: templateOf(task).vatRate as Pct2,
+            vatRate: (templateOf(task).vatRate as Pct2 | null) ?? vatRate(),
           },
         ],
       });
@@ -410,7 +410,6 @@ const schedulesModule = (
         refuse("INVALID", "Son gün ilk günden önce olamaz.", { field: "end" });
       const today = clock.today();
       const isActive = value("is_active") !== false;
-      const vatRate = (value("vat_rate") ?? null) as number | null;
       const place = (value("place") ?? null) as string | null;
       if (
         kind === "expense" &&
@@ -437,10 +436,7 @@ const schedulesModule = (
         template: {
           category: (value("category") ?? null) as string | null,
           place,
-          vatRate:
-            kind === "invoice"
-              ? (vatRate ?? vatRateOn("general", today))
-              : vatRate,
+          vatRate: (value("vat_rate") ?? null) as number | null,
         },
         status: isActive ? "active" : "paused",
         note: (value("note") ?? null) as string | null,
@@ -500,8 +496,8 @@ const schedulesModule = (
       ),
     };
   };
-  /** A late charge is taxed as what it is charged on; what has no single rate, at the general one. */
-  const vatRateOf = (baseType: string, baseId: string, day: string): Pct2 => {
+  /** A late charge is taxed as what it is charged on; what has no single rate, at the company's. */
+  const vatRateOf = (baseType: string, baseId: string): Pct2 => {
     const rates =
       baseType === DOCUMENT_SOURCE
         ? read.all<{ rate: Pct2 }>(
@@ -510,9 +506,7 @@ const schedulesModule = (
             baseId
           )
         : [];
-    return rates.length === 1
-      ? (rates[0] as { rate: Pct2 }).rate
-      : (vatRateOn("general", day) as Pct2);
+    return rates.length === 1 ? (rates[0] as { rate: Pct2 }).rate : vatRate();
   };
 
   const plannedOf = (id: string) => {
@@ -736,7 +730,7 @@ const schedulesModule = (
                 quantity: ONE,
                 unitCode: "C62",
                 unitPrice: priceOf(amount),
-                vatRate: vatRateOf(baseType, baseId, today),
+                vatRate: vatRateOf(baseType, baseId),
               })
             ),
           });

@@ -1,12 +1,18 @@
 import type { DataContext } from "@handijitcom/data/sqlite";
-import type { Price4 } from "@handijitcom/decimal";
+import type { Pct2, Price4 } from "@handijitcom/decimal";
 import type {
   CommercialDocumentEvent,
   ItemSource,
   StockLine,
 } from "@handijitcom/domain-commercial-document";
 import { COMMERCIAL_DOCUMENT_RECORD_TYPES } from "@handijitcom/domain-commercial-document";
-import type { VariantId } from "@handijitcom/domain-product";
+import type {
+  GroupId,
+  ProductId,
+  ProductVat,
+  VariantId,
+} from "@handijitcom/domain-product";
+import type { ProductService } from "@handijitcom/domain-product/sqlite";
 import type { WarehouseId } from "@handijitcom/domain-stock";
 import type { StockService } from "@handijitcom/domain-stock/sqlite";
 
@@ -41,52 +47,85 @@ type Goods = {
   readonly name: string;
   readonly unit: string;
   readonly unitCode: string;
+  /** Its own rate, its group's or the company's, as it is sold and as it is bought. */
   readonly vatRate: number;
+  readonly purchaseVatRate: number;
+  /** Why it is sold without VAT, when its card says so. */
+  readonly exemptionCode: string | null;
   readonly withholding: string | null;
   readonly tracked: boolean;
   readonly salePrice: number | null;
   readonly purchasePrice: number | null;
 };
 
-type GoodsRow = Omit<Goods, "tracked" | "unitCode"> & {
+type GoodsRow = Omit<
+  Goods,
+  "exemptionCode" | "purchaseVatRate" | "tracked" | "unitCode" | "vatRate"
+> & {
   readonly tracked: number;
+  readonly groupId: GroupId | null;
+  readonly ownRate: Pct2 | null;
+  readonly ownExemption: string | null;
+};
+/** What a card is read from: its row, and the VAT rate it takes. */
+type GoodsSource = {
+  readonly read: Reader;
+  readonly vatOf: ProductService["vat"]["resolve"];
 };
 
 const GOODS_FROM = `SELECT v.id AS variant, p.id AS product, p.code, p.name, u.symbol AS unit,
-    p.vat_rate AS vatRate, p.withholding_code AS withholding, v.sale_price AS salePrice,
+    p.group_id AS groupId, p.vat_rate AS ownRate, p.exemption_code AS ownExemption,
+    p.withholding_code AS withholding, v.sale_price AS salePrice,
     v.purchase_price AS purchasePrice, (p.track_stock = 1 AND p.kind <> 'service') AS tracked
   FROM product_variant v JOIN product_product p ON p.id = v.product_id
   JOIN product_unit u ON u.id = p.base_unit_id WHERE`;
 
 /** A unit GİB has no code for is said in the line's words ("Vida (kutu)"). */
-const toGoods = (row: GoodsRow): Goods => {
+const toGoods = (
+  { groupId, ownExemption, ownRate, ...row }: GoodsRow,
+  vatOf: GoodsSource["vatOf"]
+): Goods => {
   const unitCode = UNIT_CODES[row.unit];
+  const card = {
+    id: row.product as ProductId,
+    groupId,
+    vatRate: ownRate,
+    exemptionCode: ownExemption,
+  };
+  const sale: ProductVat = vatOf(card, "sale");
   return {
     ...row,
+    vatRate: sale.rate,
+    purchaseVatRate: vatOf(card, "purchase").rate,
+    exemptionCode: sale.exemptionCode,
     name: unitCode === undefined ? `${row.name} (${row.unit})` : row.name,
     unitCode: unitCode ?? PIECE,
     tracked: row.tracked === 1,
   };
 };
 
-const goodsOf = (read: Reader, variant: string): Goods | null => {
+const goodsOf = (
+  { read, vatOf }: GoodsSource,
+  variant: string
+): Goods | null => {
   const row = read.one<GoodsRow>(`${GOODS_FROM} v.id = ?`, variant);
-  return row === undefined ? null : toGoods(row);
+  return row === undefined ? null : toGoods(row, vatOf);
 };
 
 /** A card by its own id: every card of the program has one variant. */
-const goodsOfProduct = (read: Reader, product: string): Goods =>
+const goodsOfProduct = ({ read, vatOf }: GoodsSource, product: string): Goods =>
   toGoods(
     read.one<GoodsRow>(
       `${GOODS_FROM} p.id = ? AND v.deleted_at IS NULL ORDER BY v.created_at, v.id LIMIT 1`,
       product
-    ) as GoodsRow
+    ) as GoodsRow,
+    vatOf
   );
 
 /** The cards as the documents read them. */
-const documentItems = (read: Reader): ItemSource => ({
+const documentItems = (source: GoodsSource): ItemSource => ({
   get: (variant) => {
-    const goods = goodsOf(read, variant);
+    const goods = goodsOf(source, variant);
     return goods === null
       ? null
       : {
@@ -162,10 +201,11 @@ const moveDocumentStock = (
   });
 };
 
-export type { Goods };
+export type { Goods, GoodsSource };
 export {
   DOCUMENT_ITEM,
   documentItems,
+  goodsOf,
   goodsOfProduct,
   LINE,
   moveDocumentStock,

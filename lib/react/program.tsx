@@ -56,6 +56,7 @@ import { StatementImportPage } from "./pages/StatementImportPage";
 import { TasksPage } from "./pages/TasksPage";
 import { TodayPage } from "./pages/TodayPage";
 import { TreasuryPage } from "./pages/TreasuryPage";
+import { refFiltersOf } from "./ref-filters";
 import type { Route } from "./routes";
 import { articleOf, bridgeOf, tourOf } from "./said";
 import { toursOf } from "./tours";
@@ -133,6 +134,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
     [program, sector]
   );
   // The kit calls whoever owes a customer; here it may be a supplier or an employee too.
+  const refFilters = useMemo(() => refFiltersOf(program.records), [program]);
   const labels = useMemo(
     () => ({
       templates: {
@@ -311,6 +313,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
           profile={program}
           terms={program.lookup}
           records={program.records}
+          refFilters={refFilters}
         >
           <AttachmentsContext value={files}>
             <TreasuryTextsProvider texts={TREASURY_WORDS}>

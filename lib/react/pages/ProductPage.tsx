@@ -2,6 +2,7 @@ import {
   ProgramRecordDialog,
   sayError,
   useLoad,
+  useVatRateHint,
 } from "@handijitcom/app-kit/program-react";
 import {
   RecordPage,
@@ -10,7 +11,7 @@ import {
   useReadOnly,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
-import type { ProductId } from "@handijitcom/domain-product";
+import type { ProductId, ProductVat } from "@handijitcom/domain-product";
 import type {
   StockItemView,
   StockLabel,
@@ -42,6 +43,7 @@ type Product = Readonly<Record<string, unknown>> & {
   readonly version: number;
   readonly name: string;
   readonly kind: string;
+  readonly vat: { readonly sale: ProductVat };
 };
 
 const GOODS = [
@@ -235,6 +237,7 @@ const ProductPage: FC<ProductPageProps> = ({ id, tab = "summary" }) => {
     onClick: () => navigation.navigate({ view: "products" }),
   };
   const { data } = load;
+  const vatHint = useVatRateHint(data?.product.vat.sale);
   if (data === null)
     return (
       <RecordPage
@@ -315,6 +318,14 @@ const ProductPage: FC<ProductPageProps> = ({ id, tab = "summary" }) => {
                 ? PRICES.filter((field) => field !== "track_stock")
                 : PRICES
           }
+          {...(dialog === "card"
+            ? {}
+            : {
+                more: ["vat_rate", "withholding"],
+                ...(vatHint === undefined
+                  ? {}
+                  : { hints: { vat_rate: vatHint } }),
+              })}
           onClose={close}
           onSaved={saved}
         />

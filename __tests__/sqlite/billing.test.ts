@@ -101,6 +101,7 @@ describe("billing: a sale from its draft to its money", () => {
       dueDate: "2027-01-21",
       currency: "TRY",
       pricesIncludeVat: false,
+      vatRate: 2_000,
     });
     expect(call("billing.document.start", { type: "proforma" })).toMatchObject({
       dueDate: null,

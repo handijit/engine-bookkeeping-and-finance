@@ -86,6 +86,11 @@ type DocumentView = {
     readonly number: string;
   }[];
   readonly overLimitReason: string | null;
+  /** The company's rate and each card's, by its variant; of a draft alone. */
+  readonly vat: {
+    readonly company: number;
+    readonly cards: Readonly<Record<string, number>>;
+  } | null;
 };
 type Dialog = "cancel" | "dispatch-no" | "form-no" | "pay";
 
