@@ -1,3 +1,5 @@
+import { DISPATCH_TYPES } from "./records/billing";
+
 /** The outputs of the engine by the code a page asks for them with. */
 const OUTPUT = Object.freeze({
   statement: "account-statement",
@@ -14,6 +16,14 @@ const OUTPUT = Object.freeze({
   bordro: "bordro",
   accounting: "accounting-export",
 } as const);
+
+/** What a commercial document of a type is printed as. */
+const outputOfDocument = (type: string): string =>
+  DISPATCH_TYPES.includes(type)
+    ? OUTPUT.despatch
+    : type === "proforma"
+      ? OUTPUT.offer
+      : OUTPUT.invoice;
 
 /** Each output's name, on screen and as a file. */
 const OUTPUT_NAMES: Readonly<Record<string, string>> = Object.freeze({
@@ -37,4 +47,4 @@ const FORM_LAYOUT = "form";
 /** The record asked for when the form itself is tried: no invoice, the names in frames. */
 const FORM_TRIAL = "hizalama";
 
-export { FORM_LAYOUT, FORM_TRIAL, OUTPUT, OUTPUT_NAMES };
+export { FORM_LAYOUT, FORM_TRIAL, OUTPUT, OUTPUT_NAMES, outputOfDocument };

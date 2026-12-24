@@ -348,8 +348,8 @@ const HELP: readonly HelpArticle<Route>[] = [
       <p>
         Logonuzu, telefonunuzu ve alt notu bütün belgeler için açıp
         kapatabilirsiniz. İmza bölümü sevk fişinde ve teklifte, KDV sütunu
-        yalnız teklifte kapanır; faturada KDV her zaman yazar. Kesilmiş ve
-        yazdırılmış belge, yazdırıldığı gibi kalır.
+        yalnız teklifte kapanır; faturada KDV her zaman yazar. Kesilmiş belge,
+        kesildiği gibi kalır.
       </p>
     ),
     keywords: ["logo", "imza", "kaşe", "not", "belge", "telefon"],

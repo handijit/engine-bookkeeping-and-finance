@@ -84,6 +84,8 @@ const outputItem = z.object({
   params: z.record(z.string(), z.unknown()).optional(),
 });
 
+const outputItems = z.object({ items: z.array(outputItem).min(1) });
+
 /** `core`: the settings, the program's words and the outputs main asks for. */
 const coreModule = ({
   operations,
@@ -127,10 +129,22 @@ const coreModule = ({
         undo: "Belge seçenekleri",
         run: choices.save,
       }),
-      "outputs.render": operation({ input: outputItem, run: outputs.render }),
+      // A look keeps nothing; `outputs.keep` keeps what was printed or saved as a PDF, where the
+      // operation that issued it did not already.
+      "outputs.render": operation({
+        input: outputItem,
+        run: (item) => outputs.render(item, { keep: false }),
+      }),
       "outputs.merge": operation({
-        input: z.object({ items: z.array(outputItem).min(1) }),
-        run: ({ items }) => outputs.merge(items),
+        input: outputItems,
+        run: ({ items }) => outputs.merge(items, { keep: false }),
+      }),
+      "outputs.keep": operation({
+        input: outputItems,
+        write: true,
+        run: ({ items }) => {
+          outputs.merge(items);
+        },
       }),
       "outputs.excel": operation({ input: outputItem, run: outputs.excel }),
     }),

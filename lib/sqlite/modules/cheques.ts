@@ -16,6 +16,7 @@ import {
   CHEQUE_TARGET,
   drawerSql,
   MONEY_TEXTS,
+  OUTPUT,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
@@ -106,6 +107,7 @@ const chequesModule = (
     clock,
     data,
     operations,
+    outputs,
     party,
     read,
     record,
@@ -259,6 +261,7 @@ const chequesModule = (
       ),
     });
     settleAll(entered);
+    outputs.render({ output: OUTPUT.bordro, record: batch.id });
     return {
       bordro: batch.id,
       number: batch.number,
@@ -382,6 +385,7 @@ const chequesModule = (
             note,
           });
           settleAll([...before, ...moved]);
+          outputs.render({ output: OUTPUT.bordro, record: batch.id });
           return { bordro: batch.id, number: batch.number };
         },
       }),

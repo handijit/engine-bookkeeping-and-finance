@@ -20,6 +20,7 @@ const BOOKKEEPING_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "core.document.choices": "read",
     "core.document.choices.save": "write",
     "core.undo": "write",
+    "outputs.keep": "write",
     "core.undo.peek": "read",
     "settings.period.list": "read",
     "settings.period.lock": "write",

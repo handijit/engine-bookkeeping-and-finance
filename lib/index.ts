@@ -50,6 +50,7 @@ export {
   FORM_TRIAL,
   OUTPUT,
   OUTPUT_NAMES,
+  outputOfDocument,
 } from "./shared/outputs";
 export { defineBookkeepingProgram, MENU_ITEMS } from "./shared/program";
 export type {

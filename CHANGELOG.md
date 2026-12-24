@@ -17,7 +17,15 @@ All notable changes to this package are documented here. The format follows
   sample stays with them.
 - Ayarlar › Belge seçenekleri: what each printed document shows (the logo, the phone, the signature boxes,
   the VAT column, a note), with its help topic. What the law asks of a document is always printed.
+- `outputs.keep`: keeps the documents just printed or saved as a PDF, where the operation that issued them
+  did not already.
 - The general tour stops at every item of the menu, Ayarlar and Yardım included.
+
+### Changed
+
+- A document is kept as it is issued: an invoice, a dispatch, a proforma, a receipt and a bordro no longer
+  wait for their first printout, so a choice or a logo changed since leaves them as they were.
+- A preview keeps nothing (`outputs.render`, `outputs.merge`).
 
 ## [1.0.0] - 2026-12-24
 

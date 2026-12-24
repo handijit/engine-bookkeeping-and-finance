@@ -621,55 +621,83 @@ describe("billing: what is printed", () => {
     const ada = books.account("Ada Market");
     const html = (output: string, record: string): string =>
       books.call<{ html: string }>("outputs.render", { output, record }).html;
-    const [offer, invoice, dispatch, before] = [
-      books.issue("proforma", ada),
-      books.issue("sales_invoice", ada),
-      books.issue("sales_dispatch", ada),
-      books.issue("proforma", ada),
-    ];
-    html("proforma", before);
+    const papers = () =>
+      [
+        ["proforma", books.issue("proforma", ada)],
+        ["invoice", books.issue("sales_invoice", ada)],
+        ["despatch", books.issue("sales_dispatch", ada)],
+        [
+          "receipt",
+          books.call<{ id: string }>("billing.collect", {
+            account: ada.id,
+            amount: 5_000,
+          }).id,
+        ],
+      ] as const;
+    const note = "Bizi tercih ettiğiniz için teşekkürler";
+    // Issued before the choice and never printed until after it.
+    const before = papers();
+    const draft = books.draft("proforma", ada).id;
     const { choices, offered } = books.call<{
       choices: object;
       offered: string[];
     }>(DOCUMENT_CHOICE_CHANNELS.get, null);
     expect(offered).toEqual(["logo", "phone", "signs", "vat", "note"]);
-    books.call(DOCUMENT_CHOICE_CHANNELS.save, {
-      ...choices,
-      signs: false,
-      vat: false,
-      note: "Bizi tercih ettiğiniz için teşekkürler",
+    const choose = (chosen: object) =>
+      books.call(DOCUMENT_CHOICE_CHANNELS.save, { ...choices, ...chosen });
+    choose({ signs: false, vat: false, note });
+    const shown = (page: string) => {
+      const root = /<body[^>]*>\s*<[^>]*>/u.exec(page)?.[0] ?? "";
+      return {
+        note: page.includes(note),
+        signs: !root.includes("hd-without-signs"),
+        vat: !root.includes("hd-without-vat"),
+      };
+    };
+    const all = (list: ReturnType<typeof papers>) =>
+      Object.fromEntries(list.map(([is, id]) => [is, shown(html(is, id))]));
+    const whole = { note: false, signs: true, vat: true };
+    expect(all(before)).toEqual({
+      proforma: whole,
+      invoice: whole,
+      despatch: whole,
+      receipt: whole,
     });
-    const rootOf = (page: string): string =>
-      /<body[^>]*>\s*<[^>]*>/u.exec(page)?.[0] ?? "";
-    const isWithout = (page: string) => ({
-      note: !page.includes("Bizi tercih ettiğiniz"),
-      signs: rootOf(page).includes("hd-without-signs"),
-      vat: rootOf(page).includes("hd-without-vat"),
-    });
-    expect(isWithout(html("proforma", offer))).toEqual({
-      note: false,
-      signs: true,
-      vat: true,
-    });
-    expect(isWithout(html("despatch", dispatch))).toEqual({
-      note: false,
-      signs: true,
-      vat: false,
-    });
-    expect(isWithout(html("invoice", invoice))).toEqual({
-      note: false,
-      signs: false,
-      vat: false,
-    });
-    expect(isWithout(html("proforma", before))).toEqual({
-      note: true,
-      signs: false,
-      vat: false,
-    });
+    const after = papers();
+    const chosen = {
+      proforma: { note: true, signs: false, vat: false },
+      invoice: { note: true, signs: true, vat: true },
+      despatch: { note: true, signs: false, vat: true },
+      receipt: { note: true, signs: true, vat: true },
+    };
+    expect(all(after)).toEqual(chosen);
+    // A draft follows the choice; the papers issued stay as they are.
+    expect(shown(html("proforma", draft)).note).toBe(true);
+    choose({});
+    expect(shown(html("proforma", draft)).note).toBe(false);
+    expect(all(after)).toEqual(chosen);
     books.call("core.undo");
-    expect(books.call(DOCUMENT_CHOICE_CHANNELS.get, null)).toMatchObject({
-      choices,
-    });
+    expect(all(before).invoice).toEqual(whole);
+  });
+
+  test("a paper is kept as it is issued, once; a look at one keeps nothing", () => {
+    const books = openBilling();
+    const kept = (): number =>
+      books.read("SELECT 1 FROM doctemplate_print").length;
+    const ada = books.account("Ada");
+    const issued = {
+      output: "invoice",
+      record: books.issue("sales_invoice", ada),
+    };
+    const draft = {
+      output: "invoice",
+      record: books.draft("sales_invoice", ada).id,
+    };
+    expect(kept()).toBe(1);
+    for (const item of [issued, draft]) books.call("outputs.render", item);
+    books.call("outputs.merge", { items: [issued, draft] });
+    books.call("outputs.keep", { items: [issued, draft] });
+    expect(kept()).toBe(1);
   });
 
   test("a dispatch, a proforma, a receipt and a purchase by its seller's number", () => {

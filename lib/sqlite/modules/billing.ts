@@ -43,6 +43,8 @@ import {
   INVOICE_WITHIN,
   IS_PLANNED,
   MONEY_TEXTS,
+  OUTPUT,
+  outputOfDocument,
   PLAN_DAY,
   PLAN_LINES,
   planMovements,
@@ -249,6 +251,7 @@ const createBillingFaces = (
     billingSchedule,
     documents,
     invoices,
+    outputs,
     party,
     read,
     riskOf,
@@ -369,6 +372,8 @@ const createBillingFaces = (
             });
       closeReturned(issued);
       if (issued.accountId !== null) settle(issued.accountId);
+      // Kept as it was issued (ORTAK section 15): what the company chooses later is for later papers.
+      outputs.render({ output: outputOfDocument(type), record: id });
       return { document: issued, plan: planned };
     },
     moneyWithin: ({
@@ -439,6 +444,7 @@ const createBillingFaces = (
           });
       // What is left of it closes the oldest of the other open debts.
       settle(owner.id);
+      outputs.render({ output: OUTPUT.receipt, record: source.sourceId });
       return {
         id: source.sourceId,
         number: treasury.getMovement(source.sourceId as never).number,

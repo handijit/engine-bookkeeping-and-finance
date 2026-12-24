@@ -34,7 +34,7 @@ import {
 import {
   COLLECTED_TYPES,
   FORM_LAYOUT,
-  OUTPUT,
+  outputOfDocument,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type {
   DocumentState,
@@ -57,7 +57,7 @@ import type { FC, ReactNode } from "react";
 
 import { moneyText, useAct, useBooks, useRevision } from "../kit";
 import type { AccountRow } from "../parts/AccountField";
-import { isDebt, isDispatch, stateOf } from "../parts/documents";
+import { isDebt, stateOf } from "../parts/documents";
 import { PaymentDialog } from "../parts/PaymentDialog";
 import type { Route } from "../routes";
 
@@ -92,12 +92,6 @@ const CASH_MOVEMENT = "treasury.movement";
 const DOCUMENT = "commercialdocument.document";
 /** The documents that have an e-Fatura or e-Arşiv of their own. */
 const E_DOCUMENT_TYPES: readonly string[] = ["sales_invoice", "sales_return"];
-const outputOf = (type: string): string =>
-  isDispatch(type)
-    ? OUTPUT.despatch
-    : type === "proforma"
-      ? OUTPUT.offer
-      : OUTPUT.invoice;
 
 /** An issued document (RecordPage): its lines and totals, what was paid for it, what came of it. */
 const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
@@ -169,7 +163,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
   };
   const printIt = (layout?: string): void =>
     void print({
-      output: outputOf(type),
+      output: outputOfDocument(type),
       record: id,
       ...(layout === undefined ? {} : { layout }),
     });
