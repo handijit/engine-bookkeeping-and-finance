@@ -1,11 +1,13 @@
 // A sector's items stand in the menu in the profile's order; a program without a sector has the
 // engine's items alone.
+import { tourTargets } from "@handijitcom/app-kit/react";
 import { defineSector } from "@handijitcom/engine-kit";
 import { defineBookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { BookkeepingPoints } from "@handijitcom/engine-bookkeeping-and-finance";
 import { expect, test } from "vitest";
 
 import { isInProgram, itemsOf } from "../../lib/react/menu";
+import { toursOf } from "../../lib/react/tours";
 
 const PLAIN = defineBookkeepingProgram({
   id: "duz",
@@ -60,4 +62,16 @@ test("a sector's item stands where the profile puts it, current on its own pages
 
 test("an item without a screen is refused as the program starts", () => {
   expect(() => itemsOf(SHOP, { menu: {}, screens: {} })).toThrow(/sale/);
+});
+
+test("the general tour stops at every item of the menu, then at Ayarlar and Yardım", () => {
+  const items = [
+    ...itemsOf(PLAIN, undefined).map(({ label }) => label),
+    "Ayarlar",
+    "Yardım",
+  ];
+  const steps = toursOf(PLAIN.term)[0]?.steps ?? [];
+  expect(steps.map(({ target }) => String(target))).toEqual(
+    items.map((label) => String(tourTargets.menu(label)))
+  );
 });

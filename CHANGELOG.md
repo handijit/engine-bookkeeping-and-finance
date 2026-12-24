@@ -15,6 +15,9 @@ All notable changes to this package are documented here. The format follows
   whose debt is written as a payment plan's lines (`issueWithin` with a `plan`).
 - `sampleParts`: the sector's rows a sample record is whole with; what the company used of the
   sample stays with them.
+- Ayarlar › Belge seçenekleri: what each printed document shows (the logo, the phone, the signature boxes,
+  the VAT column, a note), with its help topic. What the law asks of a document is always printed.
+- The general tour stops at every item of the menu, Ayarlar and Yardım included.
 
 ## [1.0.0] - 2026-12-24
 

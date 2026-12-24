@@ -78,6 +78,22 @@ const toursOf = (
           "Borçlular, KDV özeti, gelir ve gider. Ay bitince mali müşavirinizin dosyası Dönem kapanışı’nda hazırlanır.",
         route: { view: "reports" },
       },
+      {
+        id: "settings",
+        target: menu("Ayarlar"),
+        title: "Ayarlar",
+        content:
+          "Firma bilgileriniz ve logonuz, belge seçenekleri, dosyadan aktarma, yedekleme ve lisans buradadır.",
+        route: { view: "settings" },
+      },
+      {
+        id: "help",
+        target: menu("Yardım"),
+        title: "Yardım",
+        content:
+          "Takıldığınızda buraya ya da F1’e basın: açık sayfanın konusu önce gelir, bu turlar da oradadır.",
+        route: { view: "today" },
+      },
     ],
   },
   {
