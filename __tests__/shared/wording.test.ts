@@ -149,11 +149,7 @@ describe("a program that calls a cari a customer", () => {
         .map(([, , , text]) => text)
     );
     // Labels kept in tables, said where they are drawn.
-    expect(found).toEqual([
-      "Cariye iade et",
-      "Cariden geri al",
-      "Portföydekileri bir cariye ciro et",
-    ]);
+    expect(found).toEqual(["Cariye iade et", "Cariden geri al"]);
   });
 
   it("needs a word that takes the same endings", () => {

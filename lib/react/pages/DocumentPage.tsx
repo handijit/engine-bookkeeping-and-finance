@@ -498,11 +498,13 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
           isOpen
           onClose={close}
           title={`${number} iptal edilsin mi?`}
-          description={say(
+          description={
             view.keepsSale
               ? "Yalnız fatura iptal edilir ve listede İptal olarak kalır. Satış, taksitleri, alınan ödemeler ve stok değişmez; satışın sayfasından yeniden fatura kesin."
-              : "Belge listede İptal olarak kalır; borcu ve stok çıkışı geri alınır, ödenen para carinin avansına döner."
-          )}
+              : say(
+                  "Belge listede İptal olarak kalır; borcu ve stok çıkışı geri alınır, ödenen para carinin avansına döner."
+                )
+          }
           label="İptal nedeni"
           isRequired
           maxLength={300}

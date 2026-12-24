@@ -211,19 +211,21 @@ const catalogModule = (
   }) as unknown as RecordService;
 
   const productOps = record(PRODUCT as never, products);
-  /** What a mapped cell of an import's row says of a field; null when it says nothing. */
+  /** What a mapped cell of a row that comes in says of a field; null when it says nothing. */
   const importCell = (
     { mapping, rows }: RecordImportRequest,
     index: number,
     name: "critical" | "kind" | "track_stock"
   ): unknown => {
     const column = mapping[name] ?? null;
-    if (column === null) return null;
-    const result = readCell(
-      PRODUCT.fields[name] as FieldDef,
-      rows[index]?.[column] ?? null
-    );
-    return result.ok ? result.value : null;
+    const cell = column === null ? null : (rows[index]?.[column] ?? null);
+    // An empty yes or no is no "no": the field's own value, or the card's, stands.
+    if (cell === null || String(cell).trim() === "") return null;
+    // A row with a cell that cannot be read does not come in, so this one can.
+    const { value } = readCell(PRODUCT.fields[name] as FieldDef, cell) as {
+      readonly value: unknown;
+    };
+    return value;
   };
   /** The dry run says of each row whose critical level is left out because no stock is kept. */
   const previewImport = (input?: unknown): RecordImportReport => {

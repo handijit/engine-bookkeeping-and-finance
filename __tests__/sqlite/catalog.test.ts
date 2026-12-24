@@ -112,6 +112,8 @@ describe("a product", () => {
         ["Tabak", "Ürün", "Hayır", null, null],
         ["Şeker", "Yok böyle", "Hayır", 5, null],
         ["Poşet", null, null, 5, "8690000000036"],
+        // Nothing said of its stock: it is followed, as of goods entered by hand.
+        ["Kaşık", "Ürün", null, 5, null],
       ],
       mapping: {
         name: 0,
@@ -154,6 +156,7 @@ describe("a product", () => {
       ["create", []],
       ["skip", []],
       ["update", left],
+      ["create", []],
     ]);
     expect(preview.warningCount).toBe(3);
     // The goods come in all the same; a request that is wrong is refused as before.
@@ -166,6 +169,7 @@ describe("a product", () => {
     ).toEqual([
       ["Bardak", null],
       ["Demleme", null],
+      ["Kaşık", 5 * ONE],
       ["Poşet", null],
       ["Tabak", null],
       ["Çay", 5 * ONE],

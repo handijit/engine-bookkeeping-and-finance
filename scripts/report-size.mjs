@@ -7,8 +7,11 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // peer copied into the build.
 const BUDGETS = {
   "build/index.mjs": 34_000,
-  "build/sqlite.mjs": 75_000,
-  "build/react.mjs": 87_000,
+  // 1.2.0 measured 78_595: the share of a discount taken back with returned goods, an invoice
+  // issued anew within its sale and the accountant's export by invoice days are its own code.
+  "build/sqlite.mjs": 80_500,
+  // 1.2.0 measured 86_952: the cells edited in place on every list.
+  "build/react.mjs": 88_800,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,
   "build/preload.mjs": 1_000,

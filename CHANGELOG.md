@@ -46,10 +46,12 @@ All notable changes to this package are documented here. The format follows
 - A critical level is asked only of goods whose stock is followed; it goes when the following is turned off.
 - The files of a cari, a cash movement and a cheque are added as files: these screens watch no paper's days, so a
   paper without its file is not offered (domain-attachment 2).
-- Requires (`@handijitcom/`): access ^1.3.7, api-client ^1.2.0, app-kit ^8.21.0, barcode ^2.4.0, data ^2.19.0, date ^1.3.0, decimal ^1.1.0, doc-template ^1.8.0, document-theme ^1.9.0, domain-attachment ^2.0.0, domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-custom-field ^1.4.0, domain-party ^1.20.0, domain-product ^4.0.0, domain-reminder ^2.2.5, domain-stock ^2.8.0, domain-tax ^1.2.0, domain-treasury ^3.15.0, electron ^2.7.0, engine-kit ^2.28.0, license ^1.0.1, matching ^1.1.0, print ^1.6.0, program-identity ^2.0.3, report ^1.8.0, tr ^1.3.0, tr-codes ^1.5.0, ui ^4.25.0
+- Requires (`@handijitcom/`): access ^1.3.7, api-client ^1.2.0, app-kit ^8.21.0, barcode ^2.4.0, data ^2.19.0, date ^1.3.0, decimal ^1.1.0, doc-template ^1.8.0, document-theme ^1.9.0, domain-attachment ^2.0.0, domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-custom-field ^1.4.0, domain-party ^1.20.0, domain-product ^4.0.0, domain-reminder ^2.2.5, domain-stock ^2.8.0, domain-tax ^1.2.0, domain-treasury ^3.15.0, electron ^2.8.0, engine-kit ^2.28.0, license ^1.0.1, matching ^1.1.0, print ^1.6.0, program-identity ^2.0.3, report ^1.8.0, tr ^1.3.0, tr-codes ^1.5.0, ui ^4.25.0
 
 ### Fixed
 
+- The preview of an import no longer says that goods whose "Stok takibi" cell is empty lose their critical level: an
+  empty cell leaves the stock followed, and the level comes in.
 - Two caris made one keep their opening balances apart in Vadeler too: a day postponed moves the debt it was given for
   alone, late interest runs on each, and one collection earns the early discount of both.
 - A payment that earned a discount is taken back, and an invoice with one cancelled, though the month of the

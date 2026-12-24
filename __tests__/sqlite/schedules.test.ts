@@ -218,6 +218,19 @@ describe("what falls due", () => {
     });
   });
 
+  test("a reason too short to stand alone is said to be one", () => {
+    const { account, call, dues, invoice, read } = openSchedules();
+    invoice(account("Ada"), 1_000);
+    call("schedules.postpone", {
+      id: dues()[0]?.id,
+      dueDate: "2027-01-10",
+      reason: "ok",
+    });
+    expect(read("SELECT reason FROM billingschedule_due_override")).toEqual([
+      { reason: "Neden: ok" },
+    ]);
+  });
+
   test("R04 lists what is late and what comes", () => {
     const books = openSchedules();
     books.invoice(books.account("Ada"), 1_000);
