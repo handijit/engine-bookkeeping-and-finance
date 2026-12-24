@@ -57,7 +57,6 @@ import { TodayPage } from "./pages/TodayPage";
 import { TreasuryPage } from "./pages/TreasuryPage";
 import type { Route } from "./routes";
 import { articleOf, bridgeOf, tourOf } from "./said";
-import { PrintingProvider } from "./parts/printing";
 import { toursOf } from "./tours";
 
 type BookkeepingProgramProps = {
@@ -299,13 +298,11 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
           terms={program.lookup}
           records={program.records}
         >
-          <PrintingProvider>
-            <AttachmentsContext value={files}>
-              <TreasuryTextsProvider texts={TREASURY_WORDS}>
-                {screenOf(route)}
-              </TreasuryTextsProvider>
-            </AttachmentsContext>
-          </PrintingProvider>
+          <AttachmentsContext value={files}>
+            <TreasuryTextsProvider texts={TREASURY_WORDS}>
+              {screenOf(route)}
+            </TreasuryTextsProvider>
+          </AttachmentsContext>
         </EngineProvider>
       )}
     </ProgramFrame>
