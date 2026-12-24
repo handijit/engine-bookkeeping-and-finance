@@ -1112,6 +1112,7 @@ const billingModule = (
     }
     return { opened, closed };
   };
+  registry.scans.push(scanUnbilled);
 
   const one = z.object({ id: IN.id });
   return {
@@ -1398,7 +1399,8 @@ const billingModule = (
       "billing.unbilled.scan": operation({
         input: IN.noInput,
         write: true,
-        run: scanUnbilled,
+        // Nobody wrote these: they do not stop a merge from being taken back.
+        run: () => party.contacts.derived(scanUnbilled),
       }),
     }),
   };

@@ -144,6 +144,8 @@ type Registry = {
    * store, which journals it, it goes back by itself when the merge is taken back.
    */
   readonly contactMoves: ((from: string, to: string) => void)[];
+  /** The scans that open tasks by themselves: run again once a merge of two cards is taken back. */
+  readonly scans: (() => unknown)[];
   /** What a sector has waiting on Bugün, asked for each time the page is drawn. */
   readonly waiting: (() => readonly WaitingItem[])[];
   /**
@@ -286,6 +288,7 @@ const createWorld = (
     sources: [],
     services: new Map(),
     contactMoves: [],
+    scans: [],
     waiting: [],
     standingSales: [],
   };
@@ -333,6 +336,9 @@ const createWorld = (
     onContactMerge: (from, to) => {
       moveSubject("party.contact", from, to);
       for (const move of registry.contactMoves) move(from, to);
+    },
+    onContactUnmerge: () => {
+      for (const scan of registry.scans) scan();
     },
     onAccountMerge: (from, to) => {
       documents.movePartyAccount(from, to);

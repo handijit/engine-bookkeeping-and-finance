@@ -427,6 +427,7 @@ const partyModule = (
     }
     return { opened, closed };
   };
+  registry.scans.push(scanPromises);
 
   // --- Mutabakat mektubu ------------------------------------------------------------------
   const letterStore = world.store<LetterRow>("reconciliation_letter");
@@ -811,7 +812,8 @@ const partyModule = (
       "party.promise.scan": operation({
         input: IN.noInput,
         write: true,
-        run: scanPromises,
+        // Nobody wrote these: they do not stop a merge from being taken back.
+        run: () => party.contacts.derived(scanPromises),
       }),
       "party.duplicates.find": operation({
         input: z.object({

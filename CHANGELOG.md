@@ -28,7 +28,8 @@ All notable changes to this package are documented here. The format follows
 - "Birleştirmeyi geri al" on the page of the cari that stayed, while the last one merged into it can still come back:
   it opens again with all that was its own, until something new is written for the one that stayed
   (`party.duplicates.merged` / `.unmerge`). A sector's own rows go back too when it moves them with its record
-  store (`registry.contactMoves`).
+  store (`registry.contactMoves`). The tasks the day's scans open do not stop it, and are found again for both
+  (`registry.scans`); one the user answered does.
 - What is out of use (a closed till, goods no longer sold) is offered in no form and no cell.
 
 ### Changed

@@ -51,8 +51,10 @@ const rowsOf = ({
       .map((name) => [
         name,
         all(`SELECT * FROM ${name}`)
-          .map(({ updated_at: _at, version: _version, ...row }) =>
-            JSON.stringify(row)
+          .map((row) =>
+            JSON.stringify(row, (key, value: unknown) =>
+              key === "updated_at" || key === "version" ? undefined : value
+            )
           )
           .sort(),
       ])
@@ -204,10 +206,7 @@ describe("two cards made one", () => {
     let tried = 0;
     const books = () => {
       // The reminders' inbox is rebuilt from its rules; these books keep none.
-      const { reminder_item: _inbox, ...rows } = rowsOf(
-        engine as BookkeepingWorld
-      );
-      return rows;
+      return { ...rowsOf(engine as BookkeepingWorld), reminder_item: [] };
     };
     // The audit writes a row in each column and merges; here each merge is taken back at once, and
     // a row that did not return stops it with the column's name.
@@ -250,6 +249,107 @@ describe("two cards made one", () => {
     expect(
       books.refused("party.duplicates.unmerge", { merge: "yok" })?.code
     ).toBeDefined();
+  });
+
+  describe("with the tasks the day's scans open", () => {
+    type Task = {
+      id: string;
+      version: number;
+      kind: string;
+      title: string;
+      target: { id: string };
+    };
+    const joined = () => {
+      const books = openBooks();
+      const keep = books.account("Ada", { opening_balance: 50_000 });
+      const gone = books.account("Bora", { opening_balance: 50_000 });
+      const promise = (account: string, promised_on: string) =>
+        books.save("party.promise", { account, promised_on });
+      promise(keep.id, "2026-12-24");
+      promise(gone.id, "2026-12-25");
+      const dispatch = books.call<{ id: string; version: number }>(
+        "billing.document.write",
+        {
+          type: "sales_dispatch",
+          date: "2026-12-22",
+          accountId: gone.id,
+          lines: [
+            {
+              description: "Boya",
+              quantity: 10_000,
+              unitCode: "C62",
+              unitPrice: 1_000_000,
+              vatRate: 2_000,
+            },
+          ],
+        }
+      );
+      books.call("billing.invoice.issue", dispatch);
+      const { id } = dispatch;
+      const scan = () => {
+        books.call("party.promise.scan");
+        books.call("billing.unbilled.scan");
+      };
+      const tasks = () =>
+        books
+          .call<{ items: Task[] }>("reminders.task.list", {})
+          .items.sort((a, b) => a.title.localeCompare(b.title, "tr"));
+      const merge = () =>
+        books.call("party.duplicates.merge", { keep: keep.id, merge: gone.id });
+      const unmerge = () => ({
+        merge: books.call<{ id: string }>("party.duplicates.merged", {
+          account: keep.id,
+        }).id,
+      });
+      const whose = () =>
+        tasks().map(({ target, title }) => [title, target.id]);
+      return { books, gone, keep, id, merge, scan, tasks, unmerge, whose };
+    };
+
+    it("gives each its own, whether they were opened before or since", () => {
+      const { books, gone, id, keep, merge, scan, unmerge, whose } = joined();
+      merge();
+      books.later(5);
+      scan();
+      books.call("party.duplicates.unmerge", unmerge());
+      const own = [
+        ["Faturası kesilecek irsaliye", id],
+        ["Ödeme sözü: Ada", keep.id],
+        ["Ödeme sözü: Bora", gone.id],
+      ];
+      const seen = () =>
+        whose().map(([title, target]) => [
+          String(title).replace(/(irsaliye): .*/u, "$1"),
+          target,
+        ]);
+      expect(seen()).toEqual(own);
+      expect(String(whose()[0]?.[0])).toMatch(/Bora$/u);
+
+      const before = whose();
+      merge();
+      scan();
+      books.call("party.duplicates.unmerge", unmerge());
+      expect(whose()).toEqual(before);
+      // The next morning finds nothing more to open or close.
+      scan();
+      expect(whose()).toEqual(before);
+    });
+
+    it("stays one once the user answered one of them", () => {
+      const { books, merge, scan, tasks, unmerge } = joined();
+      merge();
+      books.later(5);
+      scan();
+      const task = tasks().find(({ title }) => title.startsWith("Ödeme"));
+      books.call("reminders.task.complete", {
+        id: task?.id,
+        version: task?.version,
+        note: "Arandı",
+      });
+      expect(books.refused("party.duplicates.unmerge", unmerge())?.code).toBe(
+        "BLOCKED"
+      );
+    });
   });
 
   it("asks for two different cards", () => {
