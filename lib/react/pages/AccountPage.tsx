@@ -983,6 +983,7 @@ const AccountPage: FC<AccountPageProps> = ({
                       title="Dosyalar"
                       hasOpenButton
                       isAddPrimary={false}
+                      canAddWithoutFile={false}
                       today={state.today}
                     />
                   ),

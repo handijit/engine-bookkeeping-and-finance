@@ -295,6 +295,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       title="Evrak görseli"
                       hasOpenButton
                       isAddPrimary={false}
+                      canAddWithoutFile={false}
                     />
                   ),
                 },

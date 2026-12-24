@@ -191,6 +191,7 @@ const CashMovementPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       title="Fiş ve belgeler"
                       hasOpenButton
                       isAddPrimary={false}
+                      canAddWithoutFile={false}
                     />
                   ),
                 },
