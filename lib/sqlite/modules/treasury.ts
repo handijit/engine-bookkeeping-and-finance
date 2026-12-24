@@ -151,7 +151,10 @@ const createTreasuryFaces = (world: BookkeepingWorld): TreasuryFaces => {
     // The discount it earned goes with it.
     if (partyMovementId !== null)
       discountReturns.follow(partyMovementId, () =>
-        billingSchedule.reverseCharges({ paymentId: partyMovementId })
+        billingSchedule.reverseCharges({
+          paymentId: partyMovementId,
+          date: clock.today(),
+        })
       );
     const written = treasury.takeBack(id as MovementId, {
       reason,

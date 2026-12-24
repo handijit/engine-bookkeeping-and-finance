@@ -1215,6 +1215,7 @@ const billingModule = (
           // What was charged by it may be charged again; the discount on it is no discount now.
           billingSchedule.reverseCharges({
             document: { type: DOCUMENT_SOURCE, id },
+            date,
           });
           billingSchedule.reverseCharges({
             chargeIds: billingSchedule
@@ -1224,6 +1225,7 @@ const billingModule = (
                 kind: "discount",
               })
               .map((charge) => charge.id),
+            date,
           });
           for (const plan of billingSchedule.listPlans({
             sourceType: DOCUMENT_SOURCE,

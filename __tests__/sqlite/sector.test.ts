@@ -405,6 +405,68 @@ describe("an invoice paid by a plan", () => {
     expect(state(ada)).toMatchObject({ balance: -252_000 });
   });
 
+  test("a payment is taken back after the month of the return is closed", () => {
+    const shop = openShop();
+    const { ada, call, later, read, sell, state } = shop;
+    call("schedules.rule.save", {
+      version: null,
+      earlyPct: 1_000,
+      earlyMinDays: 1,
+      latePct: 0,
+      graceDays: 0,
+    });
+    const { document } = sell({ downPayment: 0 });
+    const pay = () =>
+      call<{ id: string }>("billing.collect", {
+        account: ada.id,
+        amount: 252_000,
+        document,
+        discount: true,
+      }).id;
+    pay();
+    const second = pay();
+    takeAllBack(shop, document);
+    later(20);
+    call("settings.period.lock", { through: "2026-12-31" });
+    call("treasury.movement.takeBack", { id: second });
+    expect(state(ada)).toMatchObject({ balance: -252_000 });
+    // The closed month keeps what it said; what changed is written on the day it changed.
+    expect(
+      read<{ amount: number; date: string; side: string }>(
+        `SELECT amount, date, side FROM party_movement
+          WHERE source_type = 'bookkeeping.discount_return' OR reversal_of IN (SELECT id
+            FROM party_movement WHERE source_type = 'bookkeeping.discount_return')
+          ORDER BY created_at, id`
+      )
+    ).toEqual([
+      { amount: 56_000, date: "2026-12-22", side: "debit" },
+      { amount: 56_000, date: "2027-01-11", side: "credit" },
+      { amount: 28_000, date: "2027-01-11", side: "debit" },
+    ]);
+  });
+
+  test("an early paid instalment is taken back after its month is closed", () => {
+    const { ada, call, later, sell, state } = openShop();
+    call("schedules.rule.save", {
+      version: null,
+      earlyPct: 1_000,
+      earlyMinDays: 1,
+      latePct: 0,
+      graceDays: 0,
+    });
+    const { document } = sell({ downPayment: 0 });
+    const { id } = call<{ id: string }>("billing.collect", {
+      account: ada.id,
+      amount: 252_000,
+      document,
+      discount: true,
+    });
+    later(20);
+    call("settings.period.lock", { through: "2026-12-31" });
+    call("treasury.movement.takeBack", { id });
+    expect(state(ada)).toMatchObject({ balance: 2_800_000 });
+  });
+
   test("Vadeler and the aging reports say the same of its lines", () => {
     const books = openShop();
     books.sell();

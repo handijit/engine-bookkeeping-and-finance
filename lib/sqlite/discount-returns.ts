@@ -66,11 +66,16 @@ const createDiscountReturns = ({
     null;
   const takenBy = (back: string): Movement | null =>
     party.ledger.findBySource(DISCOUNT_RETURN, back);
-  const post = (credit: Movement, back: string, amount: number): Movement =>
+  const post = (
+    credit: Movement,
+    back: string,
+    amount: number,
+    date: string
+  ): Movement =>
     party.ledger.post({
       accountId: credit.accountId,
-      date: credit.date,
-      dueDate: credit.date,
+      date,
+      dueDate: date,
       kind: "charge",
       side: "debit",
       amount: asKurus(amount),
@@ -115,7 +120,7 @@ const createDiscountReturns = ({
         : Math.round((left * credit.amount) / Math.max(kept, credit.amount));
       const amount = Math.min(share, credit.amount);
       if (amount === 0) return;
-      const debt = post(credit, back, amount);
+      const debt = post(credit, back, amount, credit.date);
       party.ledger.allocate(debt.id, credit.id, asKurus(amount));
     },
     undo: (back, date, reason) => {
@@ -158,7 +163,9 @@ const createDiscountReturns = ({
                 .movementId as MovementId
             ) as Movement,
             back,
-            amount
+            amount,
+            // The return's own month may be closed: what changes today is written today.
+            clock.today()
           );
       }
       return done;
