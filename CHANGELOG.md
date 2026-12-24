@@ -25,6 +25,10 @@ All notable changes to this package are documented here. The format follows
   `reissueWithin` issues it again with the same lines, writing neither the debt nor the goods twice, and
   `cancelSaleWithin` takes back a sale that has no invoice at the moment. The accountant's export moves the
   sale and its VAT by the days of the invoices.
+- "Birleştirmeyi geri al" on the page of the cari that stayed, while the last one merged into it can still come back:
+  it opens again with all that was its own, until something new is written for the one that stayed
+  (`party.duplicates.merged` / `.unmerge`). A sector's own rows go back too when it moves them with its record
+  store (`registry.contactMoves`).
 - What is out of use (a closed till, goods no longer sold) is offered in no form and no cell.
 
 ### Changed

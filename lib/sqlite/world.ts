@@ -139,7 +139,10 @@ type Registry = {
   readonly sources: SearchSource[];
   /** The record services other records name (a reference's text in an export). */
   readonly services: Map<string, RecordService>;
-  /** What else goes with a person's card when a duplicate of it is merged. */
+  /**
+   * What else goes with a person's card when a duplicate of it is merged. Moved with a record
+   * store, which journals it, it goes back by itself when the merge is taken back.
+   */
   readonly contactMoves: ((from: string, to: string) => void)[];
   /** What a sector has waiting on Bugün, asked for each time the page is drawn. */
   readonly waiting: (() => readonly WaitingItem[])[];

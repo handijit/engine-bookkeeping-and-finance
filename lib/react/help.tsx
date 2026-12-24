@@ -226,11 +226,14 @@ const HELP: readonly HelpArticle<Route>[] = [
     body: (
       <p>
         Kalmasını istediğiniz cariyi açın, birleştir&apos;i seçip ötekini bulun.
-        Bütün hareketler, notlar ve belgeler kalan cariye geçer. Birleştirme
-        geri alınamaz.
+        Bütün hareketler, notlar ve belgeler kalan cariye geçer. Yanlış kaydı
+        birleştirdiyseniz kalan carinin sayfasında Diğer işlemler ›
+        Birleştirmeyi geri al&apos;ı seçin: kapanan cari kendi işlemleriyle
+        yeniden açılır. Kalan cariye birleştirmeden sonra yeni bir işlem
+        yazıldıysa geri alınmaz.
       </p>
     ),
-    keywords: ["mükerrer", "çift kayıt", "birleştir"],
+    keywords: ["mükerrer", "çift kayıt", "birleştir", "birleştirmeyi geri al"],
     screens: ["accounts"],
     route: { view: "accounts" },
   },

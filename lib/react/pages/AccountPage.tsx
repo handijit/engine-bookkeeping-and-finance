@@ -139,6 +139,7 @@ type Dialog =
   | "pay"
   | "letter"
   | "merge"
+  | "unmerge"
   | "remove"
   | "card"
   | "invoice"
@@ -558,9 +559,12 @@ const AccountPage: FC<AccountPageProps> = ({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [line, setLine] = useState<string | null>(null);
   const load = useLoad(async () => {
-    const [account, state] = await Promise.all([
+    const [account, state, merged] = await Promise.all([
       call<Account>("party.account:get", id),
       call<State>("party.account.state", { account: id }),
+      call<{ id: string; name: string } | null>("party.duplicates.merged", {
+        account: id,
+      }),
     ]);
     const [groups, tags] = await Promise.all([
       call<Page<{ id: string; name: string }>>("party.group:list", {
@@ -573,12 +577,14 @@ const AccountPage: FC<AccountPageProps> = ({
     return {
       account,
       state,
+      merged,
       group: groups.rows.find((row) => row.id === account.contact_group)?.name,
       tags: tags.rows.filter((row) => account.tags.includes(row.id)),
     };
   }, [id, revision]);
   const account = load.data?.account ?? null;
   const state = load.data?.state ?? null;
+  const merged = load.data?.merged ?? null;
   const status = useAccountStatus({
     balance: state?.balance ?? 0,
     currency: state?.currency ?? "TRY",
@@ -785,6 +791,16 @@ const AccountPage: FC<AccountPageProps> = ({
             onSelect: () => setDialog("merge"),
             isWrite: true,
           },
+          ...(merged === null
+            ? []
+            : [
+                {
+                  id: "unmerge",
+                  label: "Birleştirmeyi geri al",
+                  onSelect: () => setDialog("unmerge"),
+                  isWrite: true,
+                },
+              ]),
           {
             id: "remove",
             label: "Sil",
@@ -1044,6 +1060,26 @@ const AccountPage: FC<AccountPageProps> = ({
           onReversed={() => {
             setLine(null);
             reload();
+          }}
+        />
+      )}
+      {merged === null ? null : (
+        <ConfirmDialog
+          isOpen={dialog === "unmerge"}
+          onClose={close}
+          title="Birleştirme geri alınsın mı?"
+          description={`${merged.name} yeniden açılır; kendi hareketleri, belgeleri ve borcu ona döner.`}
+          confirmLabel="Birleştirmeyi geri al"
+          onConfirm={async () => {
+            close();
+            if (
+              await act(
+                "party.duplicates.unmerge",
+                { merge: merged.id },
+                `Birleştirme geri alındı, ${merged.name} yeniden açıldı.`
+              )
+            )
+              reload();
           }}
         />
       )}

@@ -859,8 +859,25 @@ const partyModule = (
             mergeVersion: (card as { version: number }).version,
             reason,
           });
-          settle(kept.id);
           return { account: kept.id, name: contacts.get(kept.id)?.["name"] };
+        },
+      }),
+      // The last card merged into this one, which can still come back.
+      "party.duplicates.merged": operation({
+        input: z.object({ account: IN.id }),
+        run: ({ account }) => {
+          const last = party.contacts.lastMerged(accountOf(account).contactId);
+          return last === null ? null : { id: last.id, name: last.name };
+        },
+      }),
+      "party.duplicates.unmerge": operation({
+        input: z.object({ merge: IN.id }),
+        write: true,
+        run: ({ merge }) => {
+          const { contact } = party.contacts.unmerge({
+            mergeId: merge as ContactId,
+          });
+          return { account: contacts.idOf(contact.id), name: contact.name };
         },
       }),
     }),

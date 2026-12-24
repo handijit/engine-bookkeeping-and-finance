@@ -43,6 +43,8 @@ const BOOKKEEPING_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
     "party.promise.scan": "write",
     "party.duplicates.find": "read",
     "party.duplicates.merge": "write",
+    "party.duplicates.merged": "read",
+    "party.duplicates.unmerge": "write",
     "catalog.stock.view": "read",
     "catalog.stock.movements": "read",
     "catalog.stock.enter": "write",

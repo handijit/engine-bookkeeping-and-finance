@@ -4,6 +4,7 @@ import {
 } from "@handijitcom/domain-party/testing";
 import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
 import { describe, expect, it } from "vitest";
+import { SAMPLE } from "../../host/sample";
 import { openBooks } from "../support/books";
 
 /** What wrote a row is a document or a plan of the engine, never a card. */
@@ -29,6 +30,43 @@ const EXEMPT = {
   "print_job.source_id": "the queue's history names the paper printed",
   "access_scope_assignment.value_id": "the programs have no users",
   "treasury_account.owner_id": "a till is the company's own, never a card's",
+};
+
+/** Every row of every table as it stands, without what a write counts by itself. */
+const rowsOf = ({
+  data,
+}: BookkeepingWorld): Readonly<Record<string, readonly string[]>> => {
+  const all = (sql: string) =>
+    data.db.prepare(sql).all() as Record<string, unknown>[];
+  // What was joined in the ledger is written again: its rows are compared by what they say.
+  const LEDGER = /^party_(movement|allocation|open_item|item_due)$/;
+  const tables = all(
+    `SELECT name FROM sqlite_master WHERE type = 'table'
+      AND sql NOT LIKE 'CREATE VIRTUAL%' AND name NOT LIKE '%_fts%'
+      AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'data_%'`
+  ).map(({ name }) => String(name));
+  const kept = Object.fromEntries(
+    tables
+      .filter((name) => !LEDGER.test(name))
+      .map((name) => [
+        name,
+        all(`SELECT * FROM ${name}`)
+          .map(({ updated_at: _at, version: _version, ...row }) =>
+            JSON.stringify(row)
+          )
+          .sort(),
+      ])
+  );
+  const live = all(
+    `SELECT m.account_id, m.date, m.due_date, m.kind, m.side, m.amount, m.source_type,
+        m.reference, m.description, m.origin, COALESCE(o.open_amount, 0) AS open, d.due_on
+      FROM party_movement m LEFT JOIN party_open_item o ON o.movement_id = m.id
+      LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
+      WHERE m.reversal_of IS NULL AND m.reversed_by IS NULL`
+  )
+    .map((row) => JSON.stringify(row))
+    .sort();
+  return { ...kept, live };
 };
 
 describe("two cards made one", () => {
@@ -116,6 +154,102 @@ describe("two cards made one", () => {
     const { db } = (engine as BookkeepingWorld).data;
     expect(findPartyReferences(db, gone.id)).toEqual([]);
     expect(findPartyReferences(db, contact)).toEqual([]);
+  });
+
+  it("makes them two again, every row and balance as it was", () => {
+    let engine: BookkeepingWorld | undefined;
+    const books = openBooks({
+      sector: {
+        sample: SAMPLE,
+        operations: (world) => {
+          engine = world;
+          return {};
+        },
+      },
+    });
+    books.call("sample.load");
+    const world = engine as BookkeepingWorld;
+    const caris = books.list("party.account", { limit: 200 });
+    const merged = (account: string) =>
+      books.call<{ id: string; name: string } | null>(
+        "party.duplicates.merged",
+        { account }
+      );
+    // Each of the sample's caris, with its documents, cheques, promises and letters, goes and returns.
+    const [keep, ...others] = caris as [(typeof caris)[0], ...typeof caris];
+    for (const gone of others) {
+      const before = rowsOf(world);
+      books.call("party.duplicates.merge", { keep: keep.id, merge: gone.id });
+      const last = merged(keep.id);
+      expect(last?.name).toBe(gone["name"]);
+      expect(
+        books.call("party.duplicates.unmerge", { merge: last?.id })
+      ).toEqual({ account: gone.id, name: gone["name"] });
+      expect(rowsOf(world)).toEqual(before);
+      expect(merged(keep.id)).toBeNull();
+    }
+  });
+
+  it("gives back every column that names a card, in every module of the chain", () => {
+    let engine: BookkeepingWorld | undefined;
+    openBooks({
+      sector: {
+        operations: (world) => {
+          engine = world;
+          return {};
+        },
+      },
+    });
+    const { data, party } = engine as BookkeepingWorld;
+    let tried = 0;
+    const books = () => {
+      // The reminders' inbox is rebuilt from its rules; these books keep none.
+      const { reminder_item: _inbox, ...rows } = rowsOf(
+        engine as BookkeepingWorld
+      );
+      return rows;
+    };
+    // The audit writes a row in each column and merges; here each merge is taken back at once, and
+    // a row that did not return stops it with the column's name.
+    const { checked, problems } = auditPartyMerge({
+      data,
+      exempt: EXEMPT,
+      party: {
+        accounts: party.accounts,
+        contacts: {
+          ...party.contacts,
+          merge: (input) => {
+            const before = books();
+            const done = party.contacts.merge(input);
+            party.contacts.unmerge({ mergeId: input.mergeId });
+            expect(books()).toEqual(before);
+            tried += 1;
+            return done;
+          },
+        },
+      },
+    });
+    expect(problems).toEqual([]);
+    expect(tried).toBeGreaterThanOrEqual(checked.length);
+  });
+
+  it("stays one once something was written for the one that stayed", () => {
+    const books = openBooks();
+    const [keep, gone] = [books.account("Ada"), books.account("Ada Yılmaz")];
+    books.call("party.duplicates.merge", { keep: keep.id, merge: gone.id });
+    const last = books.call<{ id: string }>("party.duplicates.merged", {
+      account: keep.id,
+    });
+    books.entry(keep, 10_000);
+    const refusal = books.refused("party.duplicates.unmerge", {
+      merge: last.id,
+    });
+    expect(refusal?.code).toBe("BLOCKED");
+    expect(refusal?.message).toMatch(/hareket/u);
+    expect(books.list("party.account")).toHaveLength(1);
+    expect(
+      books.refused("party.duplicates.unmerge", { merge: "yok" })?.code
+    ).toBeDefined();
   });
 
   it("asks for two different cards", () => {

@@ -93,7 +93,8 @@ const MergeDialog: FC<MergeDialogProps> = ({ keep, onClose, onMerged }) => {
               `Seçilen cari kapanır; hareketleri, borcu, notları ve belgeleri ${keep.name} altında toplanır.`
             )
           : `${goes.name} kapanır; hareketleri, borcu, notları ve belgeleri ${keep.name} altında toplanır.`}{" "}
-        Birleştirme geri alınamaz.
+        Yanlış kaydı seçtiyseniz, buraya yeni bir işlem yazılana kadar Diğer
+        işlemler › Birleştirmeyi geri al ile dönersiniz.
       </Alert>
     </WriteFormDialog>
   );
