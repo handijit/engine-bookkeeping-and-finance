@@ -33,6 +33,20 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
   "program:info": { name: "Ön Muhasebe", product: "cells", version: "1.0.0" },
   "encryption:state": { status: "off" },
   "backup:list": [],
+  "transfer:read-sheet": {
+    fileName: "stok.xlsx",
+    sheets: [
+      {
+        name: "Sayfa1",
+        rows: [
+          ["Ad", "Stok takibi", "Kritik seviye"],
+          ["Poşet", "Hayır", 5],
+          ["Çay", "Evet", 5],
+        ],
+      },
+    ],
+    error: null,
+  },
 };
 
 const LICENSE = {
@@ -340,4 +354,24 @@ test("ticked cheques go to the bank together, in one window and on one bordro", 
   // One bordro holds both, and the ticks are gone.
   expect(screen.getByRole("button", { name: "Bordro yazdır" })).toBeTruthy();
   expect(document.body.textContent).not.toContain("evrak seçildi");
+});
+
+test("the import tells of a critical level it leaves out before anything is written", async () => {
+  const { books, go } = await openProgram();
+  await go({ view: "import" });
+  const main = within(screen.getByRole("main"));
+  fireEvent.click(main.getByText("Ürünler"));
+  await settle();
+  fireEvent.click(screen.getByRole("button", { name: "Dosya seç" }));
+  await settle(300);
+  for (let step = 0; step < 2; step += 1) {
+    if (document.body.textContent?.includes("kritik seviye alınmadı")) break;
+    fireEvent.click(screen.getByRole("button", { name: "İleri" }));
+    await settle(300);
+  }
+  expect(document.body.textContent).toContain(
+    "Satır 2, Kritik seviye: Stok takibi kapalı, kritik seviye alınmadı."
+  );
+  expect(document.body.textContent).not.toContain("Satır 3");
+  expect(books.list("catalog.product", { search: "Poşet" })).toEqual([]);
 });
