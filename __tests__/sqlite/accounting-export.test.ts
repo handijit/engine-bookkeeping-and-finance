@@ -268,11 +268,11 @@ describe("a month handed to the accountant", () => {
     expect(check().drafts).toHaveLength(104);
     giveCodes(check().missing);
     const { id } = build();
-    // As many closings as nine years leave.
+    // As many closings as nine years leave; no id of its own has an "x" in it.
     write("CREATE TEMP TABLE copy AS SELECT * FROM bookkeeping_export_run");
     for (let count = 0; count < 104; count += 1) {
       write(
-        `UPDATE copy SET id = substr(id, 1, 33) || '${String(count + 100)}'`
+        `UPDATE copy SET id = substr(id, 1, 32) || 'x${String(count + 100)}'`
       );
       write("INSERT INTO bookkeeping_export_run SELECT * FROM copy");
     }

@@ -1,3 +1,5 @@
+import { DOCUMENT_VOID } from "./document-sql";
+
 const DOCUMENT = "commercialdocument.document";
 
 /**
@@ -12,8 +14,11 @@ const PLAN_LINES = `billingschedule_accrual pa WHERE pa.source_type = '${DOCUMEN
 const planMovements = (document: string): string =>
   `SELECT pa.party_movement_id FROM ${PLAN_LINES} AND pa.source_id = ${document}`;
 
-/** Whether the debt of a final document (`doc`) may stand in a plan's lines. */
-const IS_PLANNED = "doc.movement_id IS NULL AND doc.finalized_at IS NOT NULL";
+/**
+ * Whether the debt of a final document (`doc`) may stand in a plan's lines. A cancelled invoice
+ * owes nothing, though its sale and the plan stand until it is issued again.
+ */
+const IS_PLANNED = `doc.movement_id IS NULL AND doc.finalized_at IS NOT NULL AND NOT ${DOCUMENT_VOID}`;
 
 /** What is open of a document (`doc`), its own debt's open item being `o`. */
 const DOCUMENT_OPEN = `CASE WHEN ${IS_PLANNED} THEN (SELECT SUM(po.open_amount)

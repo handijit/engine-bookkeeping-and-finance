@@ -50,9 +50,25 @@ type PartyLine = {
   readonly is_discount: number;
   /** The payment plan the line is of, when its invoice's debt was written day by day. */
   readonly plan: string | null;
-  readonly document_date: string | null;
-  readonly document_total: number | null;
+};
+/** An invoice whose debt a plan wrote; a sale that stood through a cancellation has several. */
+type PlanInvoice = Pick<
+  PartyLine,
+  "account_kind" | "code" | "created_at" | "name" | "tax_number"
+> & {
+  readonly plan: string;
+  readonly document: string;
+  readonly document_type: string;
+  readonly document_number: string;
+  readonly date: string;
+  readonly total: number;
   readonly cancelled_on: string | null;
+  /** Its sale stood when it was cancelled: the cari went on owing. */
+  readonly stood: number;
+  /** It took the place of a cancelled one. */
+  readonly is_again: number;
+  /** The day the sale itself was taken back, this being the last of its invoices. */
+  readonly dropped_on: string | null;
 };
 type MoneyLine = {
   readonly id: string;
@@ -99,9 +115,7 @@ const PARTY_LINES = `SELECT m.id, m.date, m.created_at, m.kind, m.currency, m.re
     ${CHEQUE_CODE} AS cheque,
     (m.source_type = '${DISCOUNT_RETURN}' OR EXISTS (SELECT 1 FROM billingschedule_charge g
       WHERE g.accrual_id = m.source_id AND g.kind = 'discount')) AS is_discount,
-    plan.plan_id AS plan, doc.date AS document_date, doc.payable_base AS document_total,
-    CASE WHEN plan.id IS NOT NULL THEN (SELECT e.date FROM commercialdocument_event e
-      WHERE e.document_id = doc.id AND e.kind IN ('cancelled', 'rejected')) END AS cancelled_on
+    plan.plan_id AS plan
   FROM party_movement m
   JOIN party_account a ON a.id = m.account_id
   JOIN party_contact c ON c.id = a.contact_id
@@ -117,6 +131,30 @@ const PARTY_LINES = `SELECT m.id, m.date, m.created_at, m.kind, m.currency, m.re
   WHERE m.deleted_at IS NULL AND m.date BETWEEN ? AND ?
     AND COALESCE(first.origin, m.origin) <> 'opening'
   ORDER BY m.date, m.created_at, m.id`;
+
+/** The follow-up an invoice cancelled apart from its sale is marked with; its note is the plan. */
+const SALE_STANDS = "sale-stands";
+const STOOD = `EXISTS (SELECT 1 FROM commercialdocument_event s WHERE s.document_id = doc.id
+  AND s.kind = 'follow_up' AND s.event_key = '${SALE_STANDS}')`;
+const PLAN_INVOICES = `SELECT * FROM (SELECT pair.plan, doc.id AS document, doc.type AS document_type,
+    doc.number AS document_number, doc.date, doc.created_at, doc.payable_base AS total,
+    c.kind AS account_kind, c.code, c.name, COALESCE(c.tax_number, '') AS tax_number,
+    (SELECT e.date FROM commercialdocument_event e WHERE e.document_id = doc.id
+      AND e.kind IN ('cancelled', 'rejected')) AS cancelled_on,
+    ${STOOD} AS stood,
+    ROW_NUMBER() OVER (PARTITION BY pair.plan ORDER BY doc.finalized_at, doc.id) > 1 AS is_again,
+    CASE WHEN plan.status = 'cancelled' AND plan.source_id = doc.id AND ${STOOD}
+      THEN (SELECT MAX(line.date) FROM billingschedule_accrual line
+        WHERE line.plan_id = plan.id AND line.reversal_of IS NOT NULL) END AS dropped_on
+  FROM (SELECT id AS plan, source_id AS document FROM billingschedule_plan
+      WHERE source_type = 'commercialdocument.document' AND deleted_at IS NULL
+    UNION SELECT reason, document_id FROM commercialdocument_event
+      WHERE kind = 'follow_up' AND event_key = '${SALE_STANDS}') pair
+  JOIN billingschedule_plan plan ON plan.id = pair.plan
+  JOIN commercialdocument_document doc ON doc.id = pair.document
+  JOIN party_account a ON a.id = doc.account_id
+  JOIN party_contact c ON c.id = a.contact_id)
+  WHERE date BETWEEN ?1 AND ?2 OR cancelled_on BETWEEN ?1 AND ?2 OR dropped_on BETWEEN ?1 AND ?2`;
 
 const MONEY_LINES = `SELECT m.id, m.date, m.created_at, m.kind, m.currency, m.account_id,
     m.amount_base AS amount, m.amount AS own, m.reversal_of, m.party_movement_id, m.group_id,
@@ -144,8 +182,7 @@ const GOODS_LINES = `SELECT l.document_id, l.vat_rate, p.group_id,
   LEFT JOIN product_product p ON p.id = v.product_id
   WHERE l.deleted_at IS NULL AND l.document_id IN (SELECT m.source_id FROM party_movement m
     WHERE m.source_type = 'commercialdocument.document' AND m.date BETWEEN ? AND ?
-    UNION SELECT pa.source_id FROM billingschedule_accrual pa WHERE pa.plan_id IS NOT NULL
-      AND pa.source_type = 'commercialdocument.document' AND pa.date BETWEEN ? AND ?)
+    UNION SELECT value FROM json_each(?))
   GROUP BY l.document_id, l.vat_rate, p.group_id
   ORDER BY l.document_id, MIN(l.position)`;
 
@@ -313,51 +350,92 @@ const groupedBy = <T>(
 };
 
 /**
- * An invoice paid by a plan stands in the cari's ledger as the plan's lines. The books see the
- * invoice whole on its day and on the day it is cancelled; what a change of the plan added or
- * took off is a line of its own, and a line only moved to another day is none.
+ * An invoice paid by a plan stands in the cari's ledger as the plan's lines. The books see it
+ * whole on its day and on the day it is cancelled. While its sale stands without an invoice the
+ * cari goes on owing, for goods not invoiced yet; the next invoice, or the sale's own
+ * cancellation, ends that. What else a day's lines come to is what a change of the plan added or
+ * took off; a line only moved to another day is none.
  */
-const wholeInvoices = (lines: readonly PartyLine[]): readonly PartyLine[] =>
-  [
-    ...groupedBy(
-      lines.filter(({ plan }) => plan !== null),
-      ({ date, plan }) => `${plan as string}:${date}`
-    ),
-  ].flatMap(([key, group]) => {
-    const [first] = group as [PartyLine, ...PartyLine[]];
-    const total = first.document_total as number;
-    const whole = (id: string, amount: number): PartyLine => ({
-      ...first,
-      id: `${first.plan as string}:${id}`,
+const wholeInvoices = (
+  lines: readonly PartyLine[],
+  invoices: readonly PlanInvoice[],
+  isAsked: (day: string) => boolean
+): readonly PartyLine[] => {
+  type Day = {
+    ledger: number;
+    whole: number;
+    held: number;
+    isDropped: boolean;
+  };
+  const days = new Map<string, Day & { readonly line: PartyLine }>();
+  const dayOf = (line: PartyLine): Day => {
+    const key = `${line.plan as string}:${line.date}`;
+    const known = days.get(key);
+    if (known !== undefined) return known;
+    const day = { ledger: 0, whole: 0, held: 0, isDropped: false, line };
+    days.set(key, day);
+    return day;
+  };
+  for (const line of lines) dayOf(line).ledger += line.amount;
+  const found: PartyLine[] = [];
+  for (const invoice of invoices) {
+    const { cancelled_on: cancelled, dropped_on: dropped, total } = invoice;
+    const id = `${invoice.plan}:${invoice.document}`;
+    const on = (date: string, amount: number, isBack: boolean): PartyLine => ({
+      ...invoice,
+      id: `${id}:${isBack ? "cancelled" : "invoice"}`,
+      date,
       amount,
       own: amount,
-      reversal_of: id === "invoice" ? null : `${first.plan as string}:invoice`,
+      currency: "TRY",
+      kind: "invoice",
+      reversal_of: isBack ? `${id}:invoice` : null,
+      reference: invoice.document_number,
       description: "",
+      cheque: null,
+      is_discount: 0,
     });
-    const found = [
-      ...(first.date === first.document_date ? [whole("invoice", total)] : []),
-      ...(first.date === first.cancelled_on
-        ? [whole("cancelled", -total)]
-        : []),
-    ];
-    const rest =
-      group.reduce((sum, { amount }) => sum + amount, 0) -
-      found.reduce((sum, { amount }) => sum + amount, 0);
-    return rest === 0
-      ? found
-      : [
-          ...found,
-          {
-            ...first,
-            id: key,
-            amount: rest,
-            own: rest,
-            reversal_of: null,
-            document: null,
-            is_discount: rest < 0 ? 1 : 0,
-          },
-        ];
-  });
+    const write = (line: PartyLine, held: number): void => {
+      if (!isAsked(line.date)) return;
+      found.push(line);
+      const day = dayOf(line);
+      day.whole += line.amount;
+      day.held += held;
+    };
+    write(on(invoice.date, total, false), invoice.is_again === 1 ? -total : 0);
+    if (cancelled !== null)
+      write(on(cancelled, -total, true), invoice.stood === 1 ? total : 0);
+    if (dropped !== null && isAsked(dropped)) {
+      const day = dayOf(on(dropped, -total, true));
+      day.held -= total;
+      day.isDropped = true;
+    }
+  }
+  return [
+    ...found,
+    ...[...days].flatMap(([key, { held, isDropped, ledger, line, whole }]) => {
+      const rest = ledger - whole - held;
+      const part = (id: string, amount: number, isDiscount: boolean) =>
+        amount === 0
+          ? []
+          : [
+              {
+                ...line,
+                id: `${key}:${id}`,
+                amount,
+                own: amount,
+                reversal_of: null,
+                document: null,
+                is_discount: isDiscount ? 1 : 0,
+              },
+            ];
+      return [
+        ...part("held", held, false),
+        ...part("rest", rest, rest < 0 || isDropped),
+      ];
+    }),
+  ];
+};
 
 /** Whether two events leave nothing behind. */
 const isUndone = (one: readonly Leg[], two: readonly Leg[]): boolean => {
@@ -380,13 +458,23 @@ const readJournal = (
   { from, to }: { readonly from: string; readonly to: string }
 ): readonly Voucher[] => {
   const written = read.all<PartyLine>(PARTY_LINES, from, to);
+  const planned = read.all<PlanInvoice>(PLAN_INVOICES, from, to);
   const parties = [
     ...written.filter(({ plan }) => plan === null),
-    ...wholeInvoices(written),
+    ...wholeInvoices(
+      written.filter(({ plan }) => plan !== null),
+      planned,
+      (day) => day >= from && day <= to
+    ),
   ];
   const moneys = read.all<MoneyLine>(MONEY_LINES, from, to);
   const goods = groupedBy(
-    read.all<GoodsLine>(GOODS_LINES, from, to, from, to),
+    read.all<GoodsLine>(
+      GOODS_LINES,
+      from,
+      to,
+      JSON.stringify(planned.map(({ document }) => document))
+    ),
     ({ document_id: document }) => document
   );
   const moneyOf = groupedBy(
@@ -454,4 +542,4 @@ const readJournal = (
 };
 
 export type { Leg, Voucher };
-export { readJournal };
+export { readJournal, SALE_STANDS };

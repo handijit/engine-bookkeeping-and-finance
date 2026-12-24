@@ -79,6 +79,8 @@ type DocumentView = {
   readonly dueDate: string | null;
   readonly nextType: DocumentType | null;
   readonly isReturnable: boolean;
+  /** Cancelling it leaves its sale, with its plan, its payments and its goods, as it is. */
+  readonly keepsSale: boolean;
   readonly payments: readonly Payment[];
   readonly links: readonly {
     readonly id: string;
@@ -497,7 +499,9 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
           onClose={close}
           title={`${number} iptal edilsin mi?`}
           description={say(
-            "Belge listede İptal olarak kalır; borcu ve stok çıkışı geri alınır, ödenen para carinin avansına döner."
+            view.keepsSale
+              ? "Yalnız fatura iptal edilir ve listede İptal olarak kalır. Satış, taksitleri, alınan ödemeler ve stok değişmez; satışın sayfasından yeniden fatura kesin."
+              : "Belge listede İptal olarak kalır; borcu ve stok çıkışı geri alınır, ödenen para carinin avansına döner."
           )}
           label="İptal nedeni"
           isRequired

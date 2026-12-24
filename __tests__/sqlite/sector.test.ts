@@ -32,6 +32,8 @@ const SHOP = defineBookkeepingProgram({
       operations: [
         { id: "dukkan.sell", access: "write" },
         { id: "dukkan.change", access: "write" },
+        { id: "dukkan.invoice", access: "write" },
+        { id: "dukkan.cancel", access: "write" },
       ],
       outputs: [{ id: "contract", label: "Sözleşme" }],
       defaults: [{ id: "dukkan.count", value: 10 }],
@@ -46,6 +48,9 @@ const sellInput = z.object({
   count: z.number().default(10),
   isStopped: z.boolean().default(false),
   isLost: z.boolean().default(false),
+  /** Whether the sale is a record of the sector's own, which stands without its invoice. */
+  stands: z.boolean().default(false),
+  item: z.string().nullable().default(null),
 });
 
 const openShop = () => {
@@ -54,13 +59,16 @@ const openShop = () => {
     lineOf?: (document: string) => unknown;
   } = {};
   const moves: [string, string][] = [];
+  const standing = new Set<string>();
   const operations = (
     world: BookkeepingWorld,
     {
       accountLineOf,
       call,
+      cancelSaleWithin,
       issueWithin,
       moneyWithin,
+      reissueWithin,
     }: BillingFaces & {
       readonly accountLineOf: (document: string) => unknown;
       readonly call: <T>(channel: string, input?: unknown) => T;
@@ -69,6 +77,7 @@ const openShop = () => {
     inside.world = world;
     inside.lineOf = accountLineOf;
     world.registry.contactMoves.push((from, to) => moves.push([from, to]));
+    world.registry.standingSales.push((invoice) => standing.has(invoice));
     world.registry.waiting.push(() => [
       {
         id: "1",
@@ -83,7 +92,16 @@ const openShop = () => {
       "dukkan.sell": operation({
         input: sellInput,
         write: true,
-        run: ({ account, count, downPayment, isLost, isStopped, total }) => {
+        run: ({
+          account,
+          count,
+          downPayment,
+          isLost,
+          isStopped,
+          item,
+          stands,
+          total,
+        }) => {
           const date = world.clock.today();
           const draft = call<{ id: string; version: number }>(
             "billing.document.write",
@@ -94,6 +112,10 @@ const openShop = () => {
               pricesIncludeVat: true,
               lines: [
                 {
+                  item:
+                    item === null
+                      ? null
+                      : { type: "product.variant", id: item },
                   description: "Koltuk",
                   quantity: 10_000,
                   unitCode: "C62",
@@ -111,6 +133,7 @@ const openShop = () => {
               firstDue: "2027-01-22",
             },
           });
+          if (stands) standing.add(document.id);
           if (downPayment > 0)
             moneyWithin({
               way: "in",
@@ -128,6 +151,23 @@ const openShop = () => {
               reason: "Yok",
             });
           return { document: document.id, plan: plan?.id };
+        },
+      }),
+      "dukkan.invoice": operation({
+        input: z.object({ document: z.string() }),
+        write: true,
+        run: ({ document }) => {
+          const { id } = reissueWithin(document);
+          standing.add(id);
+          return { id };
+        },
+      }),
+      "dukkan.cancel": operation({
+        input: z.object({ document: z.string() }),
+        write: true,
+        run: ({ document: id }) => {
+          cancelSaleWithin({ id, reason: "Vazgeçti" });
+          return {};
         },
       }),
       "dukkan.change": operation({
@@ -451,6 +491,153 @@ describe("an invoice paid by a plan", () => {
     expect(journal("2027-01-01", "2027-01-31")).toMatchObject([
       { "party_kind:customer": -1_000_000 },
     ]);
+  });
+});
+
+describe("a sale that stands without its invoice", () => {
+  const cancelled = (input: object = {}) => {
+    const shop = openShop();
+    shop.product("Koltuk");
+    const [goods] = shop.call<[{ variant: string }]>("billing.goods.find", {
+      search: "Koltuk",
+    });
+    const { document, plan } = shop.sell({
+      stands: true,
+      item: goods.variant,
+      ...input,
+    });
+    const onHand = () =>
+      shop.read<{ left: number }>(
+        "SELECT COALESCE(SUM(direction * quantity), 0) AS left FROM stock_movement WHERE variant_id = ?",
+        goods.variant
+      )[0]?.left;
+    const cancel = (id = document) =>
+      shop.call("billing.document.cancel", { id, reason: "Unvan yanlış" });
+    return { ...shop, document, plan, onHand, cancel };
+  };
+  const SALE = {
+    "party_kind:customer": 2_800_000,
+    "document_type:sales_invoice": -2_333_333,
+    "vat_rate:2000": -466_667,
+  };
+
+  test("its invoice is cancelled alone: debt, days, payments and goods stay", () => {
+    const { ada, call, cancel, document, dues, get, list, onHand, state } =
+      cancelled();
+    const before = { dues: dues(), state: state(ada), onHand: onHand() };
+    expect(call("billing.document.view", { id: document })).toMatchObject({
+      keepsSale: true,
+    });
+    cancel();
+    expect({ dues: dues(), state: state(ada), onHand: onHand() }).toEqual(
+      before
+    );
+    expect(before.onHand).toBe(-10_000);
+    expect(get("billing.document", document)).toMatchObject({
+      state: "cancelled",
+      open_amount: 0,
+    });
+    expect(call("billing.document.view", { id: document })).toMatchObject({
+      keepsSale: false,
+    });
+    expect(
+      list("billing.document", { filters: { state: ["open", "partial"] } })
+    ).toEqual([]);
+    // Money for the sale still closes its own days.
+    call("billing.collect", { account: ada.id, amount: 240_000, document });
+    expect(dues()).toHaveLength(9);
+  });
+
+  test("it is invoiced again, and neither its debt nor its goods are written twice", () => {
+    const { ada, call, cancel, document, dues, get, onHand, refused, state } =
+      cancelled();
+    expect(refused("dukkan.invoice", { document })?.code).toBe("WRONG_STATUS");
+    expect(refused("dukkan.invoice", { document: "yok" })?.code).toBe(
+      "NOT_FOUND"
+    );
+    cancel();
+    const { id } = call<{ id: string }>("dukkan.invoice", { document });
+    expect(state(ada)).toMatchObject({ balance: 2_400_000 });
+    expect(onHand()).toBe(-10_000);
+    expect(dues()).toHaveLength(10);
+    expect(dues()[0]).toMatchObject({ document: id });
+    expect(get("billing.document", id)).toMatchObject({
+      state: "partial",
+      open_amount: 2_400_000,
+      payable: 2_800_000,
+    });
+    expect(get("billing.document", document)["state"]).toBe("cancelled");
+    expect(refused("dukkan.invoice", { document })?.code).toBe("WRONG_STATUS");
+    // The new one is cancelled as the first was.
+    cancel(id);
+    expect(onHand()).toBe(-10_000);
+    expect(state(ada)).toMatchObject({ balance: 2_400_000 });
+  });
+
+  test("it is taken back while it has no invoice; what was paid stays the customer's", () => {
+    const { ada, call, cancel, document, dues, onHand, state } = cancelled();
+    call("schedules.rule.save", {
+      version: null,
+      earlyPct: 1_000,
+      earlyMinDays: 1,
+      latePct: 0,
+      graceDays: 0,
+    });
+    call("billing.collect", {
+      account: ada.id,
+      amount: 216_000,
+      document,
+      discount: true,
+    });
+    cancel();
+    call("dukkan.cancel", { document });
+    // 4.000 down and 2.160 for an instalment of 2.400: the discount on it is no discount now.
+    expect(state(ada)).toMatchObject({ balance: -616_000 });
+    expect(dues()).toEqual([]);
+    expect(onHand()).toBe(0);
+  });
+
+  test("the books owe its VAT by the invoice that stands", () => {
+    const { call, cancel, document, journal, later, plan } = cancelled({
+      downPayment: 0,
+    });
+    const held = (amount: number) => ({
+      "party_kind:customer": amount,
+      "other:manual": -amount,
+    });
+    later(20);
+    cancel();
+    expect(journal("2026-12-01", "2026-12-31")).toEqual([SALE]);
+    expect(journal("2027-01-01", "2027-01-31")).toEqual([
+      {
+        "party_kind:customer": -2_800_000,
+        "document_type:sales_invoice": 2_333_333,
+        "vat_rate:2000": 466_667,
+      },
+      held(2_800_000),
+    ]);
+    later(31);
+    const { id } = call<{ id: string }>("dukkan.invoice", { document });
+    expect(journal("2027-02-01", "2027-02-28")).toEqual([
+      SALE,
+      held(-2_800_000),
+    ]);
+    // The months before it say what they said.
+    expect(journal("2026-12-01", "2026-12-31")).toEqual([SALE]);
+    call("dukkan.change", { plan, difference: -100_000 });
+    cancel(id);
+    later(31);
+    call("dukkan.cancel", { document: id });
+    expect(journal("2027-03-01", "2027-03-31")).toEqual([
+      held(-2_800_000),
+      { "party_kind:customer": 100_000, "other:discount_given": -100_000 },
+    ]);
+    // Over all of it nothing is left.
+    const left = new Map<string, number>();
+    for (const legs of journal("2026-12-01", "2027-03-31"))
+      for (const [key, amount] of Object.entries(legs))
+        left.set(key, (left.get(key) ?? 0) + amount);
+    expect([...left.values()].every((amount) => amount === 0)).toBe(true);
   });
 });
 

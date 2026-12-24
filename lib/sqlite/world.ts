@@ -143,6 +143,12 @@ type Registry = {
   readonly contactMoves: ((from: string, to: string) => void)[];
   /** What a sector has waiting on Bugün, asked for each time the page is drawn. */
   readonly waiting: (() => readonly WaitingItem[])[];
+  /**
+   * Whether a sector keeps a sale of its own that stands without this invoice. Cancelling it takes
+   * back the invoice alone: the plan, what was paid and the goods stay with the sale, which is
+   * invoiced again (`reissueWithin`) or taken back itself (`cancelSaleWithin`).
+   */
+  readonly standingSales: ((invoice: string) => boolean)[];
 };
 
 /** One open file's services (`createWorld`). */
@@ -278,6 +284,7 @@ const createWorld = (
     services: new Map(),
     contactMoves: [],
     waiting: [],
+    standingSales: [],
   };
   const settings = createSettingStore(data, {
     table: SETTING_TABLE,
@@ -403,7 +410,15 @@ const createWorld = (
         vatOf: (card, use) => product.vat.resolve(card, use),
       }),
     },
-    onEvent: (event) => moveDocumentStock({ data, stock, warehouse }, event),
+    onEvent: (event) => {
+      // The goods of a sale that stands stay with who bought them.
+      if (
+        event.type === "commercialdocument.cancelled" &&
+        registry.standingSales.some((stands) => stands(event.document.id))
+      )
+        return;
+      moveDocumentStock({ data, stock, warehouse }, event);
+    },
   });
   const invoices = createSalesInvoices(documents, {
     contactOf,

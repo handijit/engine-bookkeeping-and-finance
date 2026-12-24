@@ -68,9 +68,10 @@ import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { createDiscountReturns, DISCOUNT_RETURN } from "../discount-returns";
-import { DOCUMENT_ITEM, goodsOf, goodsOfProduct } from "../goods";
+import { DOCUMENT_ITEM, goodsOf, goodsOfProduct, LINE } from "../goods";
 import type { GoodsSource } from "../goods";
 import { hit, IN, quoted, readFound, refuse } from "../kit";
+import { SALE_STANDS } from "../journal";
 import { UNBILLED_TASK } from "../world";
 import type { BookkeepingWorld } from "../world";
 import type { TreasuryFaces } from "./treasury";
@@ -179,6 +180,19 @@ type BillingFaces = {
     readonly document: CommercialDocument;
     readonly plan: PlanDetail | null;
   };
+  /**
+   * Issues the cancelled invoice of a sale that stands again, with the same lines, to the card as
+   * it is now. The plan and the goods go over to the new invoice; neither is written twice.
+   */
+  readonly reissueWithin: (id: string) => CommercialDocument;
+  /**
+   * Takes back a sale whose invoice is cancelled already: its plan and its goods. What was paid
+   * stays the cari's until it is given back.
+   */
+  readonly cancelSaleWithin: (input: {
+    readonly id: string;
+    readonly reason: string;
+  }) => void;
 };
 
 /** The days an invoice is paid on: the lines of its plan (`domain-billing-schedule`). */
@@ -251,6 +265,7 @@ const createBillingFaces = (
 ): BillingFaces => {
   const {
     billingSchedule,
+    clock,
     documents,
     invoices,
     outputs,
@@ -258,6 +273,7 @@ const createBillingFaces = (
     read,
     riskOf,
     settle,
+    stock,
     treasury,
   } = world;
   const discountReturns = createDiscountReturns(world);
@@ -332,10 +348,89 @@ const createBillingFaces = (
       }
     }
   };
+  /** The cancelled invoice of a sale that stands, and the plan that waits with it. */
+  const waitingSale = (
+    id: string
+  ): { readonly document: CommercialDocument; readonly plan: PlanDetail } => {
+    const document =
+      documents.get(id) ??
+      refuse("NOT_FOUND", "Belge bulunamadı.", { field: "id" });
+    const [plan] = billingSchedule.listPlans({
+      sourceType: DOCUMENT_SOURCE,
+      sourceId: id,
+      status: "active",
+    });
+    return document.status !== "cancelled" || plan === undefined
+      ? refuse("WRONG_STATUS", "Bu satışın faturası iptal edilmemiş.")
+      : { document, plan: billingSchedule.getPlan(plan.id) };
+  };
+  const takeGoodsBack = ({ lines }: CommercialDocument): void => {
+    for (const { id } of lines) stock.reverse({ type: LINE, id });
+  };
   return {
     draftOf,
     checkSupplierNumber,
     openDebtsOf,
+    reissueWithin: (id) => {
+      const { document: old, plan } = waitingSale(id);
+      const draft = documents.createDraft({
+        type: old.type,
+        date: clock.today(),
+        dueDate: old.dueDate,
+        accountId: old.accountId,
+        currency: old.currency,
+        rate: old.rate,
+        rateDate: old.rateDate,
+        pricesIncludeVat: old.pricesIncludeVat,
+        documentDiscount: old.documentDiscountInput,
+        note: old.note,
+        lines: old.lines.map((line) => ({
+          item: line.item,
+          itemCode: line.itemCode,
+          description: line.description,
+          quantity: line.quantity,
+          unitCode: line.unitCode,
+          unitPrice: line.unitPrice,
+          discountRates: line.discountRates,
+          discountAmount: line.discountAmount,
+          vatRate: line.vatRate,
+          exemptionCode: line.exemptionCode,
+          withholding: line.withholding,
+          tracksStock: line.tracksStock,
+          note: line.note,
+        })),
+      });
+      // The goods stand under the invoice's lines: they leave the old ones for the new.
+      takeGoodsBack(old);
+      const issued = invoices.issue(draft.id, draft.version, {
+        postsDebt: false,
+      });
+      billingSchedule.movePlanSource(plan.id, plan.version, {
+        sourceType: DOCUMENT_SOURCE,
+        sourceId: issued.id,
+        name: numberOf(issued),
+      });
+      outputs.render({
+        output: outputOfDocument(issued.type as DocumentType),
+        record: issued.id,
+      });
+      return issued;
+    },
+    cancelSaleWithin: ({ id, reason }) => {
+      const { document, plan } = waitingSale(id);
+      for (const { allocation } of read.all<{ allocation: string }>(
+        `SELECT p.id AS allocation FROM party_allocation p
+          WHERE p.reversal_of IS NULL AND p.reversed_by IS NULL
+            AND p.debit_id IN (SELECT line.party_movement_id FROM billingschedule_accrual line
+              WHERE line.source_type = ? AND line.source_id = ? AND line.deleted_at IS NULL)`,
+        DOCUMENT_SOURCE,
+        id
+      ))
+        party.ledger.unallocate(allocation as never);
+      billingSchedule.cancelPlan(plan.id, plan.version, reason, clock.today());
+      takeGoodsBack(document);
+      settle(document.accountId as string);
+    },
     numberOf,
     issueWithin: ({ id, plan, reason = "", version }) => {
       const draft = draftOf(id);
@@ -913,6 +1008,8 @@ const billingModule = (
             ];
       })
     );
+  const saleStands = (id: string): boolean =>
+    registry.standingSales.some((stands) => stands(id));
   const view = (id: string) => {
     const document = documentOf(id);
     const row = service.get(id) as Readonly<Record<string, unknown>>;
@@ -931,6 +1028,8 @@ const billingModule = (
           ? { company: vatRate(), cards: cardRates(document) }
           : null,
       dueDate: row["due_date"] as string | null,
+      // Its sale is a record of its own: cancelling the invoice takes back nothing else.
+      keepsSale: isLive && saleStands(id),
       nextType:
         isLive && row["state"] !== "invoiced"
           ? (NEXT_TYPE[document.type] ?? null)
@@ -1103,6 +1202,16 @@ const billingModule = (
         // A document is taken back by its cancellation, which the books keep.
         write: true,
         run: ({ date = clock.today(), id, reason }) => {
+          if (saleStands(id)) {
+            for (const { id: plan } of billingSchedule.listPlans({
+              sourceType: DOCUMENT_SOURCE,
+              sourceId: id,
+              status: "active",
+            }))
+              documents.recordFollowUp(id, SALE_STANDS, plan);
+            documents.cancel(id, { reason, date });
+            return view(id);
+          }
           // What was charged by it may be charged again; the discount on it is no discount now.
           billingSchedule.reverseCharges({
             document: { type: DOCUMENT_SOURCE, id },

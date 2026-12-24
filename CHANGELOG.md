@@ -18,6 +18,11 @@ All notable changes to this package are documented here. The format follows
 - A payment promise is corrected in its place: its day, its amount and its note.
 - An imported critical level of goods whose stock is not followed is told on its row of the preview; the goods
   still come in.
+- `registry.standingSales`: a sector whose sale is a record of its own says that it stands without its invoice.
+  Cancelling that invoice then takes back the invoice alone; the plan, the payments and the goods stay.
+  `reissueWithin` issues it again with the same lines, writing neither the debt nor the goods twice, and
+  `cancelSaleWithin` takes back a sale that has no invoice at the moment. The accountant's export moves the
+  sale and its VAT by the days of the invoices.
 - What is out of use (a closed till, goods no longer sold) is offered in no form and no cell.
 
 ### Changed
