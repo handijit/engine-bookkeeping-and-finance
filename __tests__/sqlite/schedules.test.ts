@@ -797,3 +797,92 @@ test("a program closed for forty days writes each missed day once", () => {
   ]);
   expect(list("billing.document")).toHaveLength(2);
 });
+
+describe("two caris made one, each with its opening balance", () => {
+  const FAR = "2027-06-30";
+  /** The 10.000 and the 6.000 of one firm's two cards. */
+  const openTwo = (
+    side: "opening_balance" | "opening_payable" = "opening_balance"
+  ) => {
+    const books = openSchedules();
+    const [keep, gone] = [
+      books.account("Ada", { [side]: 1_000_000 }),
+      books.account("Ada Ltd.", { [side]: 600_000 }),
+    ];
+    const days = () =>
+      Object.fromEntries(
+        books.dues().map((due) => [due.open_amount, due.due_date])
+      );
+    const dueOf = (amount: number) =>
+      books.dues().find((due) => due.open_amount === amount) as Due;
+    const postpone = (amount: number, dueDate: string) =>
+      books.call("schedules.postpone", { id: dueOf(amount).id, dueDate });
+    return {
+      ...books,
+      keep,
+      days,
+      postpone,
+      merge: () =>
+        books.call("party.duplicates.merge", { keep: keep.id, merge: gone.id }),
+      unmerge: () =>
+        books.call("party.duplicates.unmerge", {
+          merge: books.call<Id>("party.duplicates.merged", { account: keep.id })
+            .id,
+        }),
+    };
+  };
+
+  test("late interest is asked for on both, month after month", () => {
+    const { call, keep, later, merge, rule } = openTwo();
+    rule({ latePct: 300, graceDays: 0 });
+    merge();
+    const suggested = () =>
+      call<{ lines: { amount: number }[] }>("schedules.lateCharge.suggest", {
+        account: keep.id,
+      }).lines.map(({ amount }) => amount);
+    later(30);
+    expect(suggested()).toEqual([30_000, 18_000]);
+    call("schedules.lateCharge.draft", { account: keep.id });
+    expect(suggested()).toEqual([]);
+    later(30);
+    expect(suggested()).toEqual([30_000, 18_000]);
+  });
+
+  test.each([
+    ["owed to us", "opening_balance"],
+    ["owed by us", "opening_payable"],
+  ] as const)("a day postponed stays with its own, %s", (_, side) => {
+    const { days, merge, postpone, unmerge } = openTwo(side);
+    const own = days()[1_000_000];
+    postpone(600_000, "2027-01-20");
+    const before = days();
+    merge();
+    expect(days()).toEqual({ 600_000: "2027-01-20", 1_000_000: own });
+    unmerge();
+    expect(days()).toEqual(before);
+    merge();
+    postpone(600_000, "2027-02-10");
+    expect(days()).toEqual({ 600_000: "2027-02-10", 1_000_000: own });
+    postpone(1_000_000, "2027-01-15");
+    expect(days()).toEqual({
+      600_000: "2027-02-10",
+      1_000_000: "2027-01-15",
+    });
+  });
+
+  test("one collection closes both with their discounts", () => {
+    const { call, keep, merge, postpone, rule, state, till } = openTwo();
+    rule({ earlyPct: 1_000, earlyMinDays: 5 });
+    postpone(1_000_000, FAR);
+    postpone(600_000, FAR);
+    merge();
+    call("billing.collect", {
+      account: keep.id,
+      amount: 900_000 + 540_000,
+      place: till.id,
+      document: null,
+      discount: true,
+    });
+    expect(state(keep)).toMatchObject({ balance: 0 });
+  });
+});

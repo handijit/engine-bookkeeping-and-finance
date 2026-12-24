@@ -22,7 +22,9 @@ const postponedTo = (key: string): string =>
  * else the day it was postponed to, else its own.
  */
 const DUE_DAY = `COALESCE(d.due_on, ${postponedTo(
-  "COALESCE(m.source_type || ':' || m.source_id, 'party.movement:' || m.id)"
+  `CASE WHEN m.part_id IS NULL
+    THEN COALESCE(m.source_type || ':' || m.source_id, 'party.movement:' || m.id)
+    ELSE 'party.movement:' || m.id END`
 )}, m.due_date)`;
 
 /** A planned payment (`run`) nobody has paid: money written for it and taken back is no payment. */
@@ -30,10 +32,15 @@ const RUN_UNPAID = `COALESCE((SELECT SUM(t.amount) FROM treasury_movement t
     WHERE t.source_type = '${RUN}' AND t.source_id = run.id AND t.deleted_at IS NULL
       AND t.reversed_by IS NULL AND t.reversal_of IS NULL), 0) = 0`;
 
-/** The days open debts were postponed to, by movement: a few rows, read once for every debt. */
+/**
+ * The days open debts were postponed to, by movement: a few rows, read once for every debt. A debt
+ * is known by its source; one a merge of two caris brought beside another of its source
+ * (`part_id`) by its movement, as domain-billing-schedule knows it.
+ */
 const POSTPONED = `(SELECT m.id AS movement_id, p.effective_date
     FROM billingschedule_due_override p
     JOIN party_movement m ON m.source_type = p.source_type AND m.source_id = p.source_id
+      AND m.part_id IS NULL
     WHERE p.deleted_at IS NULL
   UNION ALL
   SELECT p.source_id, p.effective_date FROM billingschedule_due_override p
@@ -90,7 +97,9 @@ const DUE_LINE_SQL = `SELECT o.movement_id AS id,
  * closed the debt they were given for).
  */
 const DUE_SQL = `SELECT o.movement_id AS id, m.version, m.created_at, m.updated_at,
-    COALESCE(m.source_type, 'party.movement') AS source_type, COALESCE(m.source_id, m.id) AS source_id,
+    CASE WHEN m.part_id IS NULL AND m.source_type IS NOT NULL THEN m.source_type
+      ELSE 'party.movement' END AS source_type,
+    CASE WHEN m.part_id IS NULL THEN COALESCE(m.source_id, m.id) ELSE m.id END AS source_id,
     CASE o.side WHEN 'debit' THEN 'receivable' ELSE 'payable' END AS direction,
     CASE WHEN doc.id IS NOT NULL THEN 'invoice' WHEN o.kind = 'opening' THEN 'opening'
       ELSE 'movement' END AS kind,

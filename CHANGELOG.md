@@ -50,6 +50,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- Two caris made one keep their opening balances apart in Vadeler too: a day postponed moves the debt it was given for
+  alone, late interest runs on each, and one collection earns the early discount of both.
 - A payment that earned a discount is taken back, and an invoice with one cancelled, though the month of the
   discount is closed: the discount is reversed on the day it is taken back.
 - Goods returned after an early payment discount take their share of the discount with them: the customer is
