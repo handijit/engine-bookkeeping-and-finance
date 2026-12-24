@@ -1,3 +1,4 @@
+import { documentChoiceOps } from "@handijitcom/doc-template/sqlite";
 import {
   operation,
   operationTable,
@@ -90,37 +91,50 @@ const coreModule = ({
   program,
   settings,
   undo,
-}: BookkeepingWorld): OperationTable => ({
-  ...settingsOps(operations, {
-    settings,
-    schemaOf,
-    terms: program.terms,
-  }),
-  ...operationTable(operations, "core", {
-    "core.undo.peek": operation({
-      input: IN.noInput,
-      run: () => {
-        const step = undo.peek();
-        return step === null ? null : { label: step.label };
-      },
+}: BookkeepingWorld): OperationTable => {
+  const choices = documentChoiceOps(outputs);
+  return {
+    ...settingsOps(operations, {
+      settings,
+      schemaOf,
+      terms: program.terms,
     }),
-    "core.undo": operation({
-      input: IN.noInput,
-      write: true,
-      run: () => {
-        const step = undo.undo();
-        return step === null
-          ? refuse("NOT_FOUND", "Geri alınacak bir işlem yok.")
-          : { label: step.label };
-      },
+    ...operationTable(operations, "core", {
+      "core.undo.peek": operation({
+        input: IN.noInput,
+        run: () => {
+          const step = undo.peek();
+          return step === null ? null : { label: step.label };
+        },
+      }),
+      "core.undo": operation({
+        input: IN.noInput,
+        write: true,
+        run: () => {
+          const step = undo.undo();
+          return step === null
+            ? refuse("NOT_FOUND", "Geri alınacak bir işlem yok.")
+            : { label: step.label };
+        },
+      }),
+      // app-kit's `DOCUMENT_CHOICE_CHANNELS`: Ayarlar › Belge seçenekleri asks by these names.
+      "core.document.choices": operation({
+        input: z.unknown(),
+        run: choices.get,
+      }),
+      "core.document.choices.save": operation({
+        input: z.unknown(),
+        undo: "Belge seçenekleri",
+        run: choices.save,
+      }),
+      "outputs.render": operation({ input: outputItem, run: outputs.render }),
+      "outputs.merge": operation({
+        input: z.object({ items: z.array(outputItem).min(1) }),
+        run: ({ items }) => outputs.merge(items),
+      }),
+      "outputs.excel": operation({ input: outputItem, run: outputs.excel }),
     }),
-    "outputs.render": operation({ input: outputItem, run: outputs.render }),
-    "outputs.merge": operation({
-      input: z.object({ items: z.array(outputItem).min(1) }),
-      run: ({ items }) => outputs.merge(items),
-    }),
-    "outputs.excel": operation({ input: outputItem, run: outputs.excel }),
-  }),
-});
+  };
+};
 
 export { coreModule };

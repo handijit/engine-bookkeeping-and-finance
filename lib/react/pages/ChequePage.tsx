@@ -43,7 +43,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
   id,
   tab = "summary",
 }) => {
-  const { call, has, print, term } = useBooks();
+  const { call, has, print, say, term } = useBooks();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
   const files = useAttachmentApi();
@@ -141,7 +141,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
           ? {}
           : {
               nextStep: {
-                label: MOVES[first],
+                label: say(MOVES[first]),
                 onClick: () => setMoving(first),
                 isWrite: true,
               },
@@ -173,7 +173,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
             .filter((to) => to !== first)
             .map((to) => ({
               id: to,
-              label: MOVES[to],
+              label: say(MOVES[to]),
               onSelect: () => setMoving(to),
               isWrite: true,
             })),

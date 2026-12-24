@@ -72,7 +72,6 @@ import {
   ACCOUNT_CURRENCIES,
   overLimit,
   SETTING,
-  SETTING_DEFAULTS,
   unpaidPapers,
   TREASURY_WORDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -116,6 +115,17 @@ type WorldOptions = {
   readonly stylesheet: string;
 };
 
+/** Something of a sector's that waits on Bugün. */
+type WaitingItem = {
+  readonly id: string;
+  readonly title: string;
+  readonly meta: string;
+  readonly tone: "danger" | "info" | "warning";
+  readonly status: string;
+  /** The sector's screen it opens. */
+  readonly open: { readonly screen: string; readonly id?: string };
+};
+
 /** What the modules tell each other, by name; a module that is off is simply not there. */
 type Registry = {
   /** How a movement's source is named in the statement, by its type. */
@@ -128,6 +138,10 @@ type Registry = {
   readonly sources: SearchSource[];
   /** The record services other records name (a reference's text in an export). */
   readonly services: Map<string, RecordService>;
+  /** What else goes with a person's card when a duplicate of it is merged. */
+  readonly contactMoves: ((from: string, to: string) => void)[];
+  /** What a sector has waiting on Bugün, asked for each time the page is drawn. */
+  readonly waiting: (() => readonly WaitingItem[])[];
 };
 
 /** One open file's services (`createWorld`). */
@@ -137,6 +151,8 @@ type BookkeepingWorld = EngineWorld & {
   /** The context of every write: a day in a locked period is refused before it is written. */
   readonly data: DataContext;
   readonly operations: OperationWorld;
+  /** Runs the engine's operations as parts of the caller's: none is a step of "Geri al" itself. */
+  readonly inside: <T>(work: () => T) => T;
   readonly clock: CompanyClock;
   readonly settings: SettingStore;
   readonly outputs: Outputs;
@@ -232,9 +248,21 @@ const createWorld = (
 ): BookkeepingWorld => {
   const { context, serviceImports, undo } = engine;
   const { data, transaction } = context;
+  let nested = 0;
+  // An operation run inside a sector's is a part of it: "Geri al" never offers the part alone.
+  const track: OperationWorld["track"] = (label, work) =>
+    nested > 0 ? transaction(work) : undo.track(label, work);
+  const inside: BookkeepingWorld["inside"] = (work) => {
+    nested += 1;
+    try {
+      return work();
+    } finally {
+      nested -= 1;
+    }
+  };
   const operations: OperationWorld = {
     isModuleOn: program.isModuleOn,
-    track: undo.track,
+    track,
     transaction,
   };
   const clock = createCompanyClock(data);
@@ -245,10 +273,12 @@ const createWorld = (
     drawings: new Map(),
     sources: [],
     services: new Map(),
+    contactMoves: [],
+    waiting: [],
   };
   const settings = createSettingStore(data, {
     table: SETTING_TABLE,
-    defaults: SETTING_DEFAULTS,
+    defaults: program.settingDefaults,
   });
   const store = <R extends StoredRow = StoredRow>(
     table: BookkeepingTableName
@@ -288,6 +318,7 @@ const createWorld = (
     cash: treasury.cashBridge,
     onContactMerge: (from, to) => {
       moveSubject("party.contact", from, to);
+      for (const move of registry.contactMoves) move(from, to);
     },
     onAccountMerge: (from, to) => {
       documents.movePartyAccount(from, to);
@@ -422,6 +453,7 @@ const createWorld = (
     stylesheet,
     data,
     operations,
+    inside,
     clock,
     read,
     registry,
@@ -457,7 +489,7 @@ const createWorld = (
     record: (definition, service) => {
       registry.services.set(definition.id, service);
       return serviceRecordOps(definition, service, {
-        track: undo.track,
+        track,
         transaction,
         batches: serviceImports,
         isModuleOn: program.isModuleOn,
@@ -474,7 +506,13 @@ const createWorld = (
   };
 };
 
-export type { BookkeepingWorld, Registry, StoredRow, WorldOptions };
+export type {
+  BookkeepingWorld,
+  Registry,
+  StoredRow,
+  WaitingItem,
+  WorldOptions,
+};
 export {
   ACCOUNT_TARGET,
   COUNT_STOCK,

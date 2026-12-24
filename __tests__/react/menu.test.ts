@@ -1,0 +1,63 @@
+// A sector's items stand in the menu in the profile's order; a program without a sector has the
+// engine's items alone.
+import { defineSector } from "@handijitcom/engine-kit";
+import { defineBookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance";
+import type { BookkeepingPoints } from "@handijitcom/engine-bookkeeping-and-finance";
+import { expect, test } from "vitest";
+
+import { isInProgram, itemsOf } from "../../lib/react/menu";
+
+const PLAIN = defineBookkeepingProgram({
+  id: "duz",
+  name: "Düz",
+  glyph: "program-frame",
+});
+const SHOP = defineBookkeepingProgram({
+  id: "dukkan",
+  name: "Dükkân",
+  glyph: "program-frame",
+  menu: ["today", "sale", "accounts", "documents", "reports"],
+  sector: defineSector<never, BookkeepingPoints>({
+    id: "dukkan",
+    label: "Dükkân",
+    points: { menu: [{ id: "sale", label: "Satış" }] },
+  }),
+});
+const SCREENS = {
+  menu: { sale: { icon: null, screens: ["plan"] } },
+  screens: { sale: () => null, plan: () => null },
+};
+
+test("a program without a sector has the engine's menu", () => {
+  expect(itemsOf(PLAIN, undefined).map(({ label }) => label)).toEqual([
+    "Bugün",
+    "Cariler",
+    "Faturalar",
+    "Kasa ve banka",
+    "Vadeler",
+    "Çek ve senet",
+    "Ürünler",
+    "Raporlar",
+  ]);
+  expect(isInProgram(PLAIN)("cheques")).toBe(true);
+});
+
+test("a sector's item stands where the profile puts it, current on its own pages", () => {
+  const items = itemsOf(SHOP, SCREENS);
+  expect(items.map(({ label }) => label)).toEqual([
+    "Bugün",
+    "Satış",
+    "Cariler",
+    "Faturalar",
+    "Raporlar",
+  ]);
+  expect(items[1]).toMatchObject({
+    route: { view: "sector:sale" },
+    matches: ["sector:plan"],
+  });
+  expect(isInProgram(SHOP)("cheques")).toBe(false);
+});
+
+test("an item without a screen is refused as the program starts", () => {
+  expect(() => itemsOf(SHOP, { menu: {}, screens: {} })).toThrow(/sale/);
+});

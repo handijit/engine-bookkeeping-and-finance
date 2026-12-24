@@ -158,7 +158,7 @@ const RECURRING = defineRecord({
       required: true,
       default: "payment",
       options: RECURRING_KINDS,
-      help: "Planlı ödeme Vadeler'de bekler; gider kasadan ya da bankadan düşer; fatura taslağını siz kesersiniz.",
+      help: "Planlı ödeme Vadeler sayfasında bekler; gider kasadan ya da bankadan düşer; fatura taslağını siz kesersiniz.",
     },
     account: {
       kind: "ref",

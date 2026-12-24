@@ -152,7 +152,7 @@ const shared = <Value,>(
 
 /** A document being written: who and when, its lines, and issuing it. */
 const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
-  const { call, term } = useBooks();
+  const { call, say, term } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
@@ -736,7 +736,9 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
           isOpen
           onClose={() => setDialog(null)}
           title="Risk limiti aşılıyor"
-          description="Bu belge cari için belirlenen risk limitini aşıyor. Yine de kesmek için nedenini yazın."
+          description={say(
+            "Bu belge cari için belirlenen risk limitini aşıyor. Yine de kesmek için nedenini yazın."
+          )}
           label="Limit aşımının nedeni"
           isRequired
           maxLength={300}

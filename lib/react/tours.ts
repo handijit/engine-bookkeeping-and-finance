@@ -6,7 +6,9 @@ import type { Route } from "./routes";
 const { action, button, listRow, menu, tab } = tourTargets;
 
 /** The general tour first (the first start offers it), then one for each main task. */
-const TOURS: readonly GuidedTour<Route>[] = [
+const toursOf = (
+  term: (key: string) => string
+): readonly GuidedTour<Route>[] => [
   {
     id: "general",
     title: "Programı tanıyın",
@@ -22,7 +24,7 @@ const TOURS: readonly GuidedTour<Route>[] = [
       },
       {
         id: "accounts",
-        target: menu("Cariler"),
+        target: menu(term("account.plural")),
         title: "Cariler",
         content:
           "Müşterileriniz, tedarikçileriniz ve personeliniz. Her birinin borcu, hesap dökümü ve belgeleri kendi sayfasındadır.",
@@ -30,7 +32,7 @@ const TOURS: readonly GuidedTour<Route>[] = [
       },
       {
         id: "documents",
-        target: menu("Faturalar"),
+        target: menu(term("document.plural")),
         title: "Faturalar",
         content:
           "Satış ve alış faturaları ile irsaliyeler. Sekmeler taslağı, ödenmemişi ve ödenmişi ayırır.",
@@ -38,7 +40,7 @@ const TOURS: readonly GuidedTour<Route>[] = [
       },
       {
         id: "treasury",
-        target: menu("Kasa ve banka"),
+        target: menu(term("moneyAccount.plural")),
         title: "Kasa ve banka",
         content:
           "Paranız nerede, ne kadar: kasalar, bankalar ve kartlar. Gider, virman, gün sonu ve banka ekstresi de buradadır.",
@@ -46,7 +48,7 @@ const TOURS: readonly GuidedTour<Route>[] = [
       },
       {
         id: "dues",
-        target: menu("Vadeler"),
+        target: menu(term("due.plural")),
         title: "Vadeler",
         content:
           "Alınacak ve ödenecek her şey gününe göre sıralanır. Kira gibi tekrarlayan ödemeleri burada bir kez yazarsınız.",
@@ -54,7 +56,7 @@ const TOURS: readonly GuidedTour<Route>[] = [
       },
       {
         id: "cheques",
-        target: menu("Çek ve senet"),
+        target: menu(term("cheque.plural")),
         title: "Çek ve senet",
         content:
           "Aldığınız ve verdiğiniz çekler ile senetler. Satırdaki düğme evrakın sıradaki adımını yapar.",
@@ -62,7 +64,7 @@ const TOURS: readonly GuidedTour<Route>[] = [
       },
       {
         id: "products",
-        target: menu("Ürünler"),
+        target: menu(term("product.plural")),
         title: "Ürünler",
         content:
           "Ürün ve hizmet kartları, fiyatlar ve stok. Kesilen fatura stoğu kendiliğinden düşer.",
@@ -278,4 +280,4 @@ const TOURS: readonly GuidedTour<Route>[] = [
   },
 ];
 
-export { TOURS };
+export { toursOf };

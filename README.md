@@ -27,6 +27,15 @@ own transaction: `movementWithin`, `stockMoveWithin`), its sample and the lists 
 (`setup`), and gives `BookkeepingProgram` its tabs of a cari's page (`cardSections`). `booksSample`
 writes a sample of cariler, goods, money and documents from the program's own names and prices.
 
+A program with work of its own registers it with `defineSector` (`BookkeepingPoints`: menu items,
+channels, records, reports and their groups, printouts, settings) and gives the page its screens,
+help and tours (`SectorScreens`). Its operations may run the engine's own inside their transaction
+(`call`) and issue an invoice whose debt is written as a payment plan's lines (`issueWithin` with a
+`plan`): Vadeler, the aging reports and the letters then go by each line's own day, and the
+accountant's voucher still sees the invoice whole. `sampleParts` names the sector's rows a sample record
+is whole with, so what the company used of the sample stays with them. `host/tests` stays the engine
+without a sector.
+
 ## Commands
 
 - `npm run dev`: the host program (every module on), its screens reloading as they change.

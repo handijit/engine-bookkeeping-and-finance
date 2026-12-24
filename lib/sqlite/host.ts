@@ -2,11 +2,14 @@ import { createPeriodLockGuard } from "@handijitcom/access/sqlite";
 import type { DataHost } from "@handijitcom/data/node";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import { RECORDS } from "@handijitcom/engine-bookkeeping-and-finance";
+import { EngineError } from "@handijitcom/engine-kit";
+import type { EngineErrorCode, Refusal } from "@handijitcom/engine-kit";
 import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
   OperationTable,
   SampleCall,
+  SamplePart,
   SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
@@ -40,6 +43,7 @@ import { transferModule } from "./modules/transfer";
 import { createTreasuryFaces, treasuryModule } from "./modules/treasury";
 import type { TreasuryFaces } from "./modules/treasury";
 import { registerOutputs } from "./outputs";
+import type { OutputFaces } from "./outputs";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { BookkeepingWorld } from "./world";
@@ -65,9 +69,24 @@ type BookkeepingDataHostOptions = {
     readonly modules?: readonly EngineModule[];
     readonly operations?: (
       world: BookkeepingWorld,
-      within: PartyFaces & CatalogFaces & TreasuryFaces & BillingFaces
+      within: PartyFaces &
+        CatalogFaces &
+        TreasuryFaces &
+        BillingFaces &
+        OutputFaces & {
+          /**
+           * An operation of the engine inside the sector's own transaction: its value, its
+           * refusal thrown, so that the whole of the sector's operation is refused with it.
+           */
+          readonly call: SampleCall;
+        }
     ) => OperationTable;
     readonly sample?: SampleScript;
+    /**
+     * The sector's rows a record is whole with, by the column naming it: a sample invoice the
+     * company took money of stays with its sale, and the sale with its guarantors.
+     */
+    readonly sampleParts?: readonly SamplePart[];
     /**
      * What a new file of the program begins with (its income and expense categories), written once
      * through the engine's operations before the first screen. What the user then changes or
@@ -82,25 +101,45 @@ type BookkeepingDataHostOptions = {
 /** The setting that says the file has the program's first lists. */
 const SETUP_MARK = "shell.setup";
 
-const NO_SAMPLE: SampleScript = () => undefined;
+/** The operations as the data process itself calls them: the value, or the refusal thrown. */
+const callerOf =
+  (world: BookkeepingWorld, operations: () => OperationTable): SampleCall =>
+  <T>(channel: string, input?: unknown): T => {
+    const run = operations()[channel];
+    if (run === undefined)
+      throw new TypeError(`The engine has no operation ${channel}`);
+    const answer = world.inside(() => run(input)) as Partial<Refusal> & {
+      readonly value?: unknown;
+    };
+    if (answer?.ok === false)
+      throw new EngineError(
+        String(answer.message),
+        answer.code as EngineErrorCode,
+        { fields: answer.fields, details: answer.details }
+      );
+    return (
+      typeof answer === "object" && answer !== null && "value" in answer
+        ? answer.value
+        : answer
+    ) as T;
+  };
 
 /** Writes the program's first lists into a file that never had them, whole or not at all. */
 const installLists = (
   { context, settings, undo }: BookkeepingWorld,
-  operations: OperationTable,
+  call: SampleCall,
   setup: (call: SampleCall) => void
 ): void => {
   if (settings.entry(SETUP_MARK).version !== null) return;
   context.transaction(() => {
     setup(<T>(channel: string, input?: unknown): T => {
-      const answer = operations[channel]?.(input) as {
-        readonly ok?: boolean;
-        readonly message?: string;
-        readonly value?: unknown;
-      };
-      if (answer.ok === false)
-        throw new Error(`${channel}: ${String(answer.message)}`);
-      return ("value" in answer ? answer.value : answer) as T;
+      try {
+        return call<T>(channel, input);
+      } catch (error) {
+        throw new Error(`${channel}: ${(error as Error).message}`, {
+          cause: error,
+        });
+      }
     });
     settings.save(SETUP_MARK, true);
   });
@@ -138,8 +177,8 @@ const createBookkeepingDataHost = ({
         ...createBillingFaces(world, money),
       };
       const statementOf = createStatementReader(world);
-      registerOutputs(world, statementOf);
-      const operations = {
+      const printed = registerOutputs(world, statementOf);
+      const operations: Record<string, OperationTable[string]> = {
         ...coreModule(world),
         ...settingsModule(world),
         ...remindersModule(world),
@@ -162,14 +201,17 @@ const createBookkeepingDataHost = ({
         }),
         ...dashboardModule(world),
         ...transferModule(world),
-        ...sampleModule(world, sector.sample ?? NO_SAMPLE),
-        ...sector.operations?.(world, faces),
+        ...sampleModule(world, sector),
       };
+      const call = callerOf(world, () => operations);
+      Object.assign(
+        operations,
+        sector.operations?.(world, { ...faces, ...printed, call })
+      );
       world.outputs.install();
       if (program.isModuleOn("catalog")) world.warehouse();
       if (program.isModuleOn("billing")) ensureSeries(world);
-      if (sector.setup !== undefined)
-        installLists(world, operations, sector.setup);
+      if (sector.setup !== undefined) installLists(world, call, sector.setup);
       return operations;
     },
   });

@@ -8,7 +8,7 @@ import {
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { FC } from "react";
 
-import { moneyText } from "../kit";
+import { moneyText, useBooks } from "../kit";
 
 // The small lists the choice boxes are filled from, each a tab of the page it belongs to.
 
@@ -26,15 +26,18 @@ const nameColumn = (label: string) => ({
   render: (row: Row) => row["name"] as string,
 });
 
-const AccountGroupList: FC = () => (
-  <RecordListSettings<Row>
-    record="party.group"
-    label="Cari grupları"
-    addLabel="Yeni cari grubu"
-    emptyMessage="Henüz cari grubu yok."
-    columns={[nameColumn("Grup adı")]}
-  />
-);
+const AccountGroupList: FC = () => {
+  const { say } = useBooks();
+  return (
+    <RecordListSettings<Row>
+      record="party.group"
+      label={say("Cari grupları")}
+      addLabel={say("Yeni cari grubu")}
+      emptyMessage={say("Henüz cari grubu yok.")}
+      columns={[nameColumn("Grup adı")]}
+    />
+  );
+};
 
 const TagList: FC = () => (
   <RecordListSettings<Row>

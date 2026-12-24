@@ -3,7 +3,7 @@ import {
   ENGINE_KIT_OPERATIONS,
   engineChannels,
 } from "@handijitcom/engine-kit";
-import type { ChannelAccess } from "@handijitcom/engine-kit";
+import type { ChannelAccess, RecordDefinition } from "@handijitcom/engine-kit";
 
 import { RECORDS, SERVICE_RECORDS } from "./records";
 
@@ -17,6 +17,8 @@ const BOOKKEEPING_OUTPUT_CHANNELS = Object.freeze([
 /** The hand-written operations (engine document section 5.2), each with its access. */
 const BOOKKEEPING_OPERATIONS: Readonly<Record<string, ChannelAccess>> =
   Object.freeze({
+    "core.document.choices": "read",
+    "core.document.choices.save": "write",
     "core.undo": "write",
     "core.undo.peek": "read",
     "settings.period.list": "read",
@@ -121,16 +123,33 @@ const ATTACHMENT_RECORDS_CHANNEL = "attachment-records";
 /** Main's one channel for the files kept beside a cari: a method's name and its arguments. */
 const ATTACHMENTS_CHANNEL = "attachments:call";
 
-/** The engine's channels: the records', the shared operations and its own. */
-const BOOKKEEPING_CHANNELS = engineChannels({
-  records: [...RECORDS, ...SERVICE_RECORDS],
-  operations: { ...ENGINE_KIT_OPERATIONS, ...BOOKKEEPING_OPERATIONS },
-  internal: [
-    ...ENGINE_KIT_INTERNAL_CHANNELS,
-    ...BOOKKEEPING_OUTPUT_CHANNELS,
-    ATTACHMENT_RECORDS_CHANNEL,
-  ],
-});
+/** A program's channels: the records', the shared operations, the engine's and the sector's. */
+const channelsOf = ({
+  operations,
+  records,
+}: {
+  readonly records: readonly RecordDefinition[];
+  readonly operations: readonly {
+    readonly id: string;
+    readonly access: ChannelAccess;
+  }[];
+}): ReturnType<typeof engineChannels> =>
+  engineChannels({
+    records: [...RECORDS, ...SERVICE_RECORDS, ...records],
+    operations: {
+      ...ENGINE_KIT_OPERATIONS,
+      ...BOOKKEEPING_OPERATIONS,
+      ...Object.fromEntries(operations.map(({ access, id }) => [id, access])),
+    },
+    internal: [
+      ...ENGINE_KIT_INTERNAL_CHANNELS,
+      ...BOOKKEEPING_OUTPUT_CHANNELS,
+      ATTACHMENT_RECORDS_CHANNEL,
+    ],
+  });
+
+/** The engine's channels, as a program without a sector has them. */
+const BOOKKEEPING_CHANNELS = channelsOf({ records: [], operations: [] });
 
 export {
   ATTACHMENT_RECORDS_CHANNEL,
@@ -138,4 +157,5 @@ export {
   BOOKKEEPING_CHANNELS,
   BOOKKEEPING_OPERATIONS,
   BOOKKEEPING_OUTPUT_CHANNELS,
+  channelsOf,
 };

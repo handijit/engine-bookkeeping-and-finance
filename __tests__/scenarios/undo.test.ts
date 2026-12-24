@@ -208,6 +208,16 @@ const CASES: Readonly<Record<string, Case>> = {
         })),
       })
   ),
+  "core.document.choices.save": taken(
+    ({ call }) =>
+      call<{ choices: object }>("core.document.choices", null).choices,
+    ({ call }, choices) =>
+      call("core.document.choices.save", {
+        ...choices,
+        logo: false,
+        note: "Teşekkür ederiz",
+      })
+  ),
   "catalog.stock.settings": taken(
     (books) => first(books, "catalog.product", { search: "Bulgur" }).id,
     ({ call }, product) =>

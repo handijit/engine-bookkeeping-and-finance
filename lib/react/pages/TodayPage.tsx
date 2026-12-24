@@ -47,6 +47,15 @@ type Today = {
     readonly total: number;
   };
   readonly promises: number;
+  /** What the program's sector has waiting. */
+  readonly waiting: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly meta: string;
+    readonly tone: "danger" | "info" | "warning";
+    readonly status: string;
+    readonly open: { readonly screen: string; readonly id?: string };
+  }[];
   readonly critical: number;
   /** What the tills, the banks and the POS hold, in lira. */
   readonly money: number | null;
@@ -61,7 +70,10 @@ const LONG_DAY = new Intl.DateTimeFormat("tr-TR", {
 });
 
 /** Bugün (TASARIM section 3): who is late, what was promised for today, what is running out. */
-const TodayPage: FC = () => {
+const TodayPage: FC<{
+  /** The sector's first action, in place of the engine's. */
+  readonly primary?: { readonly label: string; readonly route: Route };
+}> = ({ primary }) => {
   const { call, has, lower, term } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
@@ -112,7 +124,7 @@ const TodayPage: FC = () => {
                   label: "Bugün tahsil edilecek",
                   count: moneyText(data.dues.receivable.today),
                   tone: "info" as const,
-                  hint: "Vadeleri aç",
+                  hint: "Listeyi aç",
                   onOpen: go({
                     view: "dues",
                     tab: "all",
@@ -125,7 +137,7 @@ const TodayPage: FC = () => {
                   label: "Bugün ödenecek",
                   count: moneyText(data.dues.payable.today),
                   tone: "warning" as const,
-                  hint: "Vadeleri aç",
+                  hint: "Listeyi aç",
                   onOpen: go({
                     view: "dues",
                     tab: "all",
@@ -168,6 +180,16 @@ const TodayPage: FC = () => {
             : []),
         ];
   const waiting: HomeListItem[] = [
+    ...(data?.waiting ?? []).map(({ id, meta, open, status, title, tone }) => ({
+      id,
+      title,
+      meta,
+      status: { label: status, tone },
+      onOpen: go({
+        view: `sector:${open.screen}`,
+        ...(open.id === undefined ? {} : { id: open.id }),
+      }),
+    })),
     ...(data?.tasks.items ?? []).map((task): HomeListItem => ({
       id: task.id,
       title: task.title,
@@ -211,17 +233,23 @@ const TodayPage: FC = () => {
               subtitle: LONG_DAY.format(new Date(`${data.today}T12:00:00Z`)),
             })}
         primaryAction={
-          has("billing")
+          primary !== undefined
             ? {
-                label: TYPE_ACTIONS.sales_invoice.create,
+                label: primary.label,
                 isWrite: true,
-                onClick: go({ view: "document-edit", type: "sales_invoice" }),
+                onClick: go(primary.route),
               }
-            : {
-                label: "Hızlı hareket",
-                isWrite: true,
-                onClick: () => setWriting(true),
-              }
+            : has("billing")
+              ? {
+                  label: TYPE_ACTIONS.sales_invoice.create,
+                  isWrite: true,
+                  onClick: go({ view: "document-edit", type: "sales_invoice" }),
+                }
+              : {
+                  label: "Hızlı hareket",
+                  isWrite: true,
+                  onClick: () => setWriting(true),
+                }
         }
         tiles={tiles}
         nextUp={waiting}

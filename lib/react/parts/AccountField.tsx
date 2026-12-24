@@ -30,8 +30,9 @@ type AccountFieldProps = {
   readonly except?: string;
   /** Opens a new card's dialog, offered under what was found. */
   readonly onNew?: () => void;
-  /** Left empty it says "Tümü": a filter, not a question. */
+  /** Left empty it says "Tümü" (a filter), or `placeholder` where it is a question. */
   readonly isOptional?: boolean;
+  readonly placeholder?: string;
 };
 
 /** The choice that opens a new card; no cari's id. */
@@ -48,6 +49,7 @@ const AccountField: FC<AccountFieldProps> = ({
   except,
   onNew,
   isOptional = false,
+  placeholder,
 }) => {
   const { call, lower } = useBooks();
   const [search, setSearch] = useState("");
@@ -102,7 +104,7 @@ const AccountField: FC<AccountFieldProps> = ({
               : [{ value: NEW, label: `Yeni ${lower("account")} ekle` }]),
           ]}
           labels={{
-            placeholder: isOptional ? "Tümü" : "Seçin",
+            placeholder: placeholder ?? (isOptional ? "Tümü" : "Seçin"),
             searchPlaceholder: "Ad, telefon ya da vergi no",
             emptyMessage: "Bu aramayla kayıt yok.",
             clearLabel: "Temizle",

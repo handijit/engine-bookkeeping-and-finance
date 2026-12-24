@@ -80,7 +80,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
   account,
   onChanged,
 }) => {
-  const { call } = useBooks();
+  const { call, say } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
   const [view, setView] = useState<View>("waiting");
@@ -160,7 +160,9 @@ const StatementMatching: FC<StatementMatchingProps> = ({
       <ContentCard>
         <EmptyState
           title="Henüz ekstre yok."
-          description="Bankanızın internet şubesinden indirdiğiniz Excel ya da CSV ekstresini yükleyin; program satırları cari ve faturalarınızla eşleştirmeyi önerir."
+          description={say(
+            "Bankanızın internet şubesinden indirdiğiniz Excel ya da CSV ekstresini yükleyin; program satırları cari ve faturalarınızla eşleştirmeyi önerir."
+          )}
           action={load}
         />
       </ContentCard>
@@ -389,7 +391,9 @@ const StatementMatching: FC<StatementMatchingProps> = ({
         onClose={() => setAsking(false)}
         kind="neutral"
         title={`${String(ready.length)} önerinin hepsi onaylansın mı?`}
-        description={`${String(guesses)} öneri kesin değil: carisi yalnız açıklamadan ya da tutardan tahmin edildi. Listede gözden geçirdiyseniz onaylayın; yanlış çıkan satırın eşleşmesini sonra kaldırabilirsiniz.`}
+        description={say(
+          `${String(guesses)} öneri kesin değil: carisi yalnız açıklamadan ya da tutardan tahmin edildi. Listede gözden geçirdiyseniz onaylayın; yanlış çıkan satırın eşleşmesini sonra kaldırabilirsiniz.`
+        )}
         confirmLabel="Hepsini onayla"
         onConfirm={async () => {
           setAsking(false);

@@ -1,8 +1,22 @@
 import { checkProfile } from "@handijitcom/engine-kit";
-import type { TermWords, TextRef } from "@handijitcom/engine-kit";
+import type {
+  RecordDefinition,
+  TermWords,
+  TextRef,
+} from "@handijitcom/engine-kit";
+import type { JsonValue } from "@handijitcom/data";
+import type { ReportDefinition, ReportGroup } from "@handijitcom/report";
 
+import { channelsOf } from "./channels";
+import { SETTING_DEFAULTS } from "./messages";
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
+import { OUTPUT_NAMES } from "./outputs";
+import { ALL_RECORDS } from "./records";
+import { REPORT_GROUPS, reportsOf } from "./reports";
+import type { BookkeepingSector } from "./sector";
 import { ENGINE_TERMS } from "./terms";
+import { createWording, sayIn } from "./wording";
+import type { Say } from "./wording";
 
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
 const MENU_ITEMS = Object.freeze([
@@ -26,14 +40,21 @@ type BookkeepingProgramSpec = {
   readonly name: string;
   /** The logo's pictogram (`@handijitcom/program-identity`). */
   readonly glyph: string;
-  /** The sidebar, in order; default every item of the engine. */
-  readonly menu?: readonly MenuItemId[];
+  /** The sidebar, in order: the engine's items and the sector's; default every item of the engine. */
+  readonly menu?: readonly string[];
   /** The program's modules; default every module of the engine. */
   readonly modules?: readonly string[];
   /** The sector's words over the engine's. */
   readonly terms?: TermWords;
   /** Whether a card's prices are the consumer's, VAT in them (an instalment shop). Default false. */
   readonly pricesIncludeVat?: boolean;
+  /**
+   * Whom the program keeps an account of. A shop that writes customers alone shows no suppliers, no
+   * staff and none of the documents bought with. Default everyone.
+   */
+  readonly accounts?: "customers" | "everyone";
+  /** What the program adds to the engine; default nothing. */
+  readonly sector?: BookkeepingSector | null;
 };
 
 /** The prices' names of a program whose prices have VAT in them. */
@@ -51,8 +72,19 @@ type BookkeepingProgramDefinition = Readonly<
   readonly term: (key: string) => string;
   /** The same for the screens: undefined when the program has none. */
   readonly lookup: (key: string) => string | undefined;
+  /** A sentence of the engine in the program's words: "Cari seçin." is "Müşteri seçin." */
+  readonly say: Say;
   /** A text of a definition as the user reads it: a term said in the program's words. */
   readonly text: (ref: TextRef) => string;
+  /** Every record, output, setting, channel and report: the engine's, then the sector's. */
+  readonly records: readonly RecordDefinition[];
+  readonly outputNames: Readonly<Record<string, string>>;
+  readonly settingDefaults: Readonly<Record<string, JsonValue>>;
+  readonly channels: ReturnType<typeof channelsOf>;
+  readonly reportGroups: readonly ReportGroup[];
+  readonly reportsOf: (
+    agingLimits: readonly number[]
+  ) => readonly ReportDefinition[];
 };
 
 /** Builds a program from its sector's definition; a mistake in it is a `TypeError` at start. */
@@ -64,17 +96,42 @@ const defineBookkeepingProgram = ({
   modules = MODULE_LIST,
   terms: words = {},
   pricesIncludeVat = false,
+  accounts = "everyone",
+  sector = null,
 }: BookkeepingProgramSpec): BookkeepingProgramDefinition => {
+  const points = sector?.points ?? {};
+  const items = points.menu ?? [];
   checkProfile(
     { menu, modules },
     {
       owner: "defineBookkeepingProgram",
-      knownItems: MENU_ITEMS,
+      knownItems: [...MENU_ITEMS, ...items.map((item) => item.id)],
       knownModules: MODULE_LIST,
       moduleNeeds: MODULE_NEEDS,
     }
   );
-  const terms = pricesIncludeVat ? { ...INCLUSIVE_PRICES, ...words } : words;
+  // Raporlar shows the groups whose module is on: a sector's own reports stand under its id.
+  const astray = (points.reports ?? []).find(
+    ({ group }) => group !== sector?.id && !MODULE_LIST.some((m) => m === group)
+  );
+  if (astray !== undefined)
+    throw new TypeError(
+      `defineBookkeepingProgram: report "${astray.id}" is in the group "${String(astray.group)}", which is neither the sector's id nor a module`
+    );
+  const own = {
+    ...(pricesIncludeVat ? INCLUSIVE_PRICES : {}),
+    ...sector?.terms,
+    ...words,
+  };
+  const said = ENGINE_TERMS.all(own);
+  const say = createWording({
+    account: said["account"] as string,
+    dues: said["due.plural"] as string,
+  });
+  // "Cari hareketi" is "Müşteri hareketi" by the one word the program changed.
+  const terms = Object.fromEntries(
+    Object.entries(said).map(([key, word]) => [key, say(word)])
+  );
   const term = ENGINE_TERMS.of(terms);
   return Object.freeze({
     id,
@@ -83,11 +140,45 @@ const defineBookkeepingProgram = ({
     menu,
     modules,
     pricesIncludeVat,
-    terms: ENGINE_TERMS.all(terms),
-    isModuleOn: (module: string) => modules.includes(module),
+    accounts,
+    sector,
+    terms,
+    // The sector's own operations, records and reports name the sector as their module.
+    isModuleOn: (module: string) =>
+      modules.includes(module) || module === sector?.id,
     term,
     lookup: ENGINE_TERMS.lookup(terms),
-    text: (ref: TextRef) => (typeof ref === "string" ? ref : term(ref.term)),
+    say,
+    text: (ref: TextRef) =>
+      typeof ref === "string" ? say(ref) : term(ref.term),
+    records: [...sayIn(ALL_RECORDS, say), ...(points.records ?? [])],
+    outputNames: {
+      ...Object.fromEntries(
+        Object.entries(OUTPUT_NAMES).map(([id, label]) => [id, say(label)])
+      ),
+      ...Object.fromEntries(
+        (points.outputs ?? []).map((output) => [output.id, output.label])
+      ),
+    },
+    settingDefaults: {
+      ...SETTING_DEFAULTS,
+      ...Object.fromEntries(
+        (points.defaults ?? []).map((setting) => [setting.id, setting.value])
+      ),
+    },
+    channels: channelsOf({
+      records: points.records ?? [],
+      operations: points.operations ?? [],
+    }),
+    // The sector's headings first: they are what the program is bought for.
+    reportGroups: [
+      ...(points.reportGroups ?? []),
+      ...sayIn(REPORT_GROUPS, say),
+    ],
+    reportsOf: (limits: readonly number[]) => [
+      ...(points.reports ?? []),
+      ...sayIn(reportsOf(limits), say),
+    ],
   });
 };
 

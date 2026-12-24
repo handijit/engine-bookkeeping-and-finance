@@ -73,6 +73,8 @@ type Paper = {
 
 /** A sample's rows; a day is so many days before today and a name one of the sample's own. */
 type BooksSample = {
+  /** How many days ago the business began to keep them; default 60, its tills 40. */
+  readonly since?: number;
   readonly quickTexts?: readonly {
     readonly text: string;
     readonly shortcut: string;
@@ -216,6 +218,11 @@ const booksSample =
         dueDate: due === undefined ? date : shift(today, due - days),
         accountId: idOf(name),
         externalRef: number ?? null,
+        // A shop whose prices have VAT in them writes its bills so too.
+        pricesIncludeVat: call<{ readonly pricesIncludeVat: boolean }>(
+          "billing.document.start",
+          { type }
+        ).pricesIncludeVat,
         lines: lines.map(([text, quantity, lira]) => {
           if (lira !== undefined)
             return {
@@ -271,7 +278,10 @@ const booksSample =
         name: sample.regularTag,
       });
       for (const card of sample.cards) {
-        const oldest = Math.max(60, ...card.lines.map(([days]) => days));
+        const oldest = Math.max(
+          sample.since ?? 60,
+          ...card.lines.map(([days]) => days)
+        );
         on(shift(today, -oldest - 5), () => {
           const { id } = save("party.account", {
             name: card.name,
@@ -334,7 +344,7 @@ const booksSample =
         call("reminders.task.add", { title, dueDate: shift(today, due) });
     if (has("catalog")) {
       const groupOf = once("catalog.group");
-      on(shift(today, -60), () => {
+      on(shift(today, -(sample.since ?? 60)), () => {
         for (const [
           name,
           group,
@@ -388,7 +398,7 @@ const booksSample =
       const kindOf = new Map(
         sample.categories.map(({ kind, name }) => [name, kind])
       );
-      on(shift(today, -40), () => {
+      on(shift(today, -(sample.since ?? 40)), () => {
         for (const { bank: bankName, kind, limit, lira, name } of sample.money)
           accounts.set(
             name,

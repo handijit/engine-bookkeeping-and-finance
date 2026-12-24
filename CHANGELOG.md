@@ -6,6 +6,16 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `defineSector` and `SectorScreens`: a program registers its own menu items, channels, records,
+  reports and their groups, printouts, settings, screens, help and tours. A program that registers
+  none keeps its menu and screens.
+- A sector's operations run the engine's own inside their transaction (`call`) and issue an invoice
+  whose debt is written as a payment plan's lines (`issueWithin` with a `plan`).
+- `sampleParts`: the sector's rows a sample record is whole with; what the company used of the
+  sample stays with them.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

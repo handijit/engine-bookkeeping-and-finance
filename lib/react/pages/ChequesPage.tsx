@@ -94,7 +94,7 @@ type Open =
 const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
   tab = "portfolio",
 }) => {
-  const { call, recordOf, term } = useBooks();
+  const { call, recordOf, say, term } = useBooks();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const settled = useSettled(search).trim();
@@ -182,7 +182,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
         search={{
           value: search,
           onChange: setSearch,
-          placeholder: "Evrak no, cari, keşideci ya da banka",
+          placeholder: say("Evrak no, cari, keşideci ya da banka"),
         }}
         onOpenFilter={() => setOpen({ kind: "filter" })}
         isLoading={list.isLoading && list.data === null}
@@ -196,8 +196,9 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
         }}
         empty={{
           title: empty,
-          description:
-            "Aldığınız ve verdiğiniz çek ve senetler cariye işlenir; vadesi, yeri ve durumu burada izlenir.",
+          description: say(
+            "Aldığınız ve verdiğiniz çek ve senetler cariye işlenir; vadesi, yeri ve durumu burada izlenir."
+          ),
           ...(tab === "dishonoured" ? {} : { action: add }),
         }}
         footer={{
@@ -214,7 +215,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
             navigation.navigate({ view: "cheque", id })
           }
           columns={[
-            ...chequeColumns(false, hides),
+            ...chequeColumns(term("account"), hides),
             {
               key: "actions",
               srLabel: "İşlemler",
@@ -231,7 +232,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
                         size={UISize.SMALL}
                         onClick={() => move(row, next)}
                       >
-                        {MOVES[next]}
+                        {say(MOVES[next])}
                       </WriteButton>
                     )}
                     {row.status === "sent_for_collection" ||

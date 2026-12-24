@@ -127,7 +127,7 @@ const HELP: readonly HelpArticle<Route>[] = [
     summary: "Vadeler: bu hafta, geciken, yaklaşan.",
     body: (
       <p>
-        Vadeler&apos;de alınacak ve ödenecek ne varsa gününe göre listelenir;
+        Vadeler sayfasında alınacak ve ödenecek ne varsa gününe göre listelenir;
         satırdan Tahsil et ya da Öde ile kapatın. Yeni bir gün için
         anlaştıysanız Ertele&apos;ye basıp nedenini yazın. Geciken sekmesinde
         carileri işaretleyip Gecikme mektubu yazdır ile hepsinin mektubunu
@@ -163,7 +163,7 @@ const HELP: readonly HelpArticle<Route>[] = [
       "Vadeler > Tekrarlayanlar: bir kez yazın, günü gelince hazırlansın.",
     body: (
       <p>
-        Planlı ödeme günü gelince Vadeler&apos;de bekler, ödeyince gider
+        Planlı ödeme günü gelince Vadeler sayfasında bekler, ödeyince gider
         yazılır. Gider seçerseniz para kasadan ya da bankadan kendiliğinden
         düşer. Fatura taslağı carinin faturasını hazırlar; siz kontrol edip
         kesersiniz. Program kapalıyken geçen günler açılışta tamamlanır.
@@ -339,6 +339,22 @@ const HELP: readonly HelpArticle<Route>[] = [
     ],
     screens: ["reports"],
     route: { view: "period" },
+  },
+  {
+    id: "document-choices",
+    title: "Belgede ne görüneceğini seçmek",
+    summary: "Ayarlar > Belge seçenekleri: logo, telefon, imza, KDV ve not.",
+    body: (
+      <p>
+        Logonuzu, telefonunuzu ve alt notu bütün belgeler için açıp
+        kapatabilirsiniz. İmza bölümü sevk fişinde ve teklifte, KDV sütunu
+        yalnız teklifte kapanır; faturada KDV her zaman yazar. Kesilmiş ve
+        yazdırılmış belge, yazdırıldığı gibi kalır.
+      </p>
+    ),
+    keywords: ["logo", "imza", "kaşe", "not", "belge", "telefon"],
+    screens: ["settings", "documents"],
+    route: { view: "settings", section: "documents" },
   },
   {
     id: "import",

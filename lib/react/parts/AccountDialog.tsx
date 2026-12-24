@@ -7,6 +7,7 @@ import { DuplicateNotice, useNavigation } from "@handijitcom/app-kit/react";
 import { CURRENCY_OPTIONS } from "@handijitcom/engine-bookkeeping-and-finance";
 import { Input, Select } from "@handijitcom/ui";
 import { useState } from "react";
+import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { FC } from "react";
 
 import { useBooks, useSettled } from "../kit";
@@ -36,6 +37,17 @@ const CARD_FIELDS = {
 
 /** What a new card asks: who it is, and what was owed before the program. */
 const NEW_FIELDS = ["name", "kind", "phone", "tax_number", "currency"] as const;
+
+/** The fields a program asks: one that keeps customers alone never asks what an account is. */
+const asked = (
+  { accounts }: Pick<BookkeepingProgramDefinition, "accounts">,
+  fields: readonly string[]
+): readonly string[] =>
+  accounts === "customers"
+    ? fields.filter(
+        (field) => field !== "kind" && !field.startsWith("opening_payable")
+      )
+    : fields;
 
 type Duplicate = {
   readonly id: string;
@@ -98,7 +110,7 @@ const NewAccountDialog: FC<NewAccountDialogProps> = ({
   onClose,
   onSaved,
 }) => {
-  const { lower } = useBooks();
+  const { lower, profile } = useBooks();
   const [typed, setTyped] = useState(NOTHING);
   // An opening debt in a foreign currency is valued by the rate typed beside it.
   const [currency, setCurrency] = useState("TRY");
@@ -114,7 +126,7 @@ const NewAccountDialog: FC<NewAccountDialogProps> = ({
         record="account"
         title={`Yeni ${lower("account")}`}
         fields={[
-          ...NEW_FIELDS,
+          ...asked(profile, NEW_FIELDS),
           kind === "customer" ? "opening_balance" : "opening_payable",
           ...(currency === "TRY" ? [] : ["opening_rate"]),
         ]}
@@ -172,19 +184,23 @@ const EditAccountDialog: FC<EditAccountDialogProps> = ({
   row,
   onClose,
   onSaved,
-}) => (
-  <ProgramRecordDialog
-    record="account"
-    title={EDIT_TITLES[part]}
-    row={row}
-    fields={
-      part === "opening" && row["currency"] === "TRY"
-        ? ["opening_balance", "opening_payable"]
-        : CARD_FIELDS[part]
-    }
-    onClose={onClose}
-    onSaved={onSaved}
-  />
-);
+}) => {
+  const { profile } = useBooks();
+  return (
+    <ProgramRecordDialog
+      record="account"
+      title={EDIT_TITLES[part]}
+      row={row}
+      fields={asked(
+        profile,
+        part === "opening" && row["currency"] === "TRY"
+          ? ["opening_balance", "opening_payable"]
+          : CARD_FIELDS[part]
+      )}
+      onClose={onClose}
+      onSaved={onSaved}
+    />
+  );
+};
 
 export { EditAccountDialog, NewAccountDialog };

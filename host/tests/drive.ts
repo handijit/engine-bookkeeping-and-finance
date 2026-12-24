@@ -55,10 +55,10 @@ export const leaveTo = async (page: Page, name: string): Promise<void> => {
   if ((await leave.count()) > 0) await leave.click();
 };
 
-/** Holds the program's answer to one operation back, as a busy disk does. */
+/** Holds the program's answer to one operation, or to every one (`null`), back, as a busy disk does. */
 export const slow = (
   app: ElectronApplication,
-  channel: string,
+  channel: string | null,
   milliseconds: number
 ): Promise<void> =>
   app.evaluate(
@@ -70,7 +70,7 @@ export const slow = (
       const answer = handlers.get("program:invoke") as Handler;
       handlers.set("program:invoke", async (event, ...args) => {
         const result = await answer(event, ...args);
-        if (JSON.stringify(args).includes(`"${held}"`))
+        if (held === null || JSON.stringify(args).includes(`"${held}"`))
           await new Promise((done) => setTimeout(done, wait));
         return result;
       });

@@ -17,7 +17,7 @@ type MergeDialogProps = {
 
 /** Birleştir: the card that goes leaves everything it has to the one that stays. */
 const MergeDialog: FC<MergeDialogProps> = ({ keep, onClose, onMerged }) => {
-  const { call, lower } = useBooks();
+  const { call, lower, say } = useBooks();
   const [chosen, setChosen] = useState<AccountRow | null>(null);
   const [reason, setReason] = useState("");
   const [isTouched, setTouched] = useState(false);
@@ -89,7 +89,9 @@ const MergeDialog: FC<MergeDialogProps> = ({ keep, onClose, onMerged }) => {
       </Field>
       <Alert tone="warning">
         {goes === null
-          ? `Seçilen cari kapanır; hareketleri, borcu, notları ve belgeleri ${keep.name} altında toplanır.`
+          ? say(
+              `Seçilen cari kapanır; hareketleri, borcu, notları ve belgeleri ${keep.name} altında toplanır.`
+            )
           : `${goes.name} kapanır; hareketleri, borcu, notları ve belgeleri ${keep.name} altında toplanır.`}{" "}
         Birleştirme geri alınamaz.
       </Alert>

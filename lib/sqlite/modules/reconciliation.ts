@@ -432,11 +432,16 @@ const reconciliationModule = (
         ? []
         : read
             .all<{ movement: string; id: string; number: string }>(
-              `SELECT m.id AS movement, doc.id,
+              `SELECT doc.movement_id AS movement, doc.id,
                   COALESCE(doc.external_ref, doc.number, '') AS number
                 FROM commercialdocument_document doc
-                JOIN party_movement m ON m.id = doc.movement_id
-                JOIN party_open_item o ON o.movement_id = m.id`
+                JOIN party_open_item o ON o.movement_id = doc.movement_id
+              UNION ALL
+              SELECT pa.party_movement_id, doc.id, pa.description
+                FROM party_open_item o JOIN billingschedule_accrual pa
+                  ON pa.party_movement_id = o.movement_id AND pa.plan_id IS NOT NULL
+                JOIN commercialdocument_document doc
+                  ON pa.source_type = '${DOCUMENT_SOURCE}' AND doc.id = pa.source_id`
             )
             .map((document) => [document.movement, document] as const)
     );

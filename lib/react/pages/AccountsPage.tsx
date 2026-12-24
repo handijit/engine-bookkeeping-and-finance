@@ -76,6 +76,11 @@ const TABS: readonly {
   { id: "all", label: "Tümü", kinds: [], kind: "customer" },
 ];
 
+/** The tabs of a program that keeps customers alone. */
+const CUSTOMER_TABS = TABS.filter(
+  ({ id }) => id === "customers" || id === "debtors"
+);
+
 /** The small lists of the page and its rules, after the states (TASARIM section 2). */
 const PANELS: readonly {
   readonly id: AccountsTab;
@@ -101,7 +106,7 @@ const BY_NAME: Sort = { field: "name", direction: "asc" };
 
 /** Cariler > Kurallar: how late debts are split, what an early or a late payment changes. */
 function AccountRules(): ReactElement {
-  const { has } = useBooks();
+  const { has, say } = useBooks();
   const aging = useAgingRule();
   const payment = usePaymentRule();
   return (
@@ -119,8 +124,9 @@ function AccountRules(): ReactElement {
               {
                 id: "payment",
                 label: "Erken ve geç ödeme",
-                description:
-                  "İskonto tahsilat yazarken, faiz carinin sayfasında önerilir; siz onaylamadan hiçbiri uygulanmaz. Yeni faiz oranı yarından başlar.",
+                description: say(
+                  "İskonto tahsilat yazarken, faiz carinin sayfasında önerilir; siz onaylamadan hiçbiri uygulanmaz. Yeni faiz oranı yarından başlar."
+                ),
                 ...payment,
               },
             ]
@@ -134,7 +140,8 @@ function AccountRules(): ReactElement {
 const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
   tab = "customers",
 }) => {
-  const { call, lower, term, recordOf } = useBooks();
+  const { call, lower, profile, recordOf, say, term } = useBooks();
+  const tabs = profile.accounts === "customers" ? CUSTOMER_TABS : TABS;
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
   const [search, setSearch] = useState("");
@@ -145,7 +152,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
     null
   );
   const [revision, reload] = useRevision();
-  const current = TABS.find(({ id }) => id === tab) ?? TABS[0];
+  const current = tabs.find(({ id }) => id === tab) ?? tabs[0];
   const { kind, kinds } = current as (typeof TABS)[number];
   const isDebtors = tab === "debtors";
   const panel = PANELS.find(({ id }) => id === tab);
@@ -153,7 +160,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
 
   const counts = useLoad(async () => {
     const totals = await Promise.all(
-      TABS.map(({ id, kinds: of }) =>
+      tabs.map(({ id, kinds: of }) =>
         id === "debtors"
           ? call<Page<unknown>>("party.account.debtors", { limit: 1 })
           : call<Page<unknown>>("party.account:list", {
@@ -163,7 +170,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
       )
     );
     return Object.fromEntries(
-      TABS.map(({ id }, index) => [id, totals[index]?.total ?? 0])
+      tabs.map(({ id }, index) => [id, totals[index]?.total ?? 0])
     ) as Record<AccountsTab, number>;
   }, [revision]);
   const text = settled.trim() === "" ? {} : { search: settled.trim() };
@@ -274,7 +281,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
         ]}
         tabs={{
           items: [
-            ...TABS.map(({ id, label }) => ({
+            ...tabs.map(({ id, label }) => ({
               id,
               label,
               count: counts.data?.[id] ?? 0,
@@ -312,7 +319,9 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
               }
             : {
                 title: `Burada henüz ${many} yok.`,
-                description: "İlk cariyi ekleyin ya da Excel dosyanızdan alın.",
+                description: say(
+                  "İlk cariyi ekleyin ya da Excel dosyanızdan alın."
+                ),
                 action: {
                   label: `Yeni ${many}`,
                   onClick: () => setDialog("new"),

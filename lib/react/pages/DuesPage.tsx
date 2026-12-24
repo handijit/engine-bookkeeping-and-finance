@@ -161,7 +161,7 @@ type DuesPageProps = {
 
 /** Vadeler (ListPage): what is to be collected and paid by its day, and what repeats. */
 const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
-  const { call, lower, printMerged, recordOf, term } = useBooks();
+  const { call, lower, printMerged, recordOf, say, term } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
   const today = todayIso();
@@ -269,7 +269,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
     },
     {
       key: "name",
-      label: "Cari ya da ödeme",
+      label: say("Cari ya da ödeme"),
       isAlwaysVisible: true,
       render: (row) => row.name,
     },
@@ -444,8 +444,8 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
     if (isCheque(due))
       navigation.navigate({ view: "cheque", id: due.source_id });
     else if (due.kind === "planned") setOpen({ kind: "pay", due });
-    else if (due.kind === "invoice")
-      navigation.navigate({ view: "document", id: due.source_id });
+    else if (due.document !== null)
+      navigation.navigate({ view: "document", id: due.document });
     else if (due.account !== null)
       navigation.navigate({
         view: "account",
@@ -515,7 +515,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
         search={{
           value: search,
           onChange: setSearch,
-          placeholder: isRecurring ? "Ad" : "Cari, ödeme ya da belge no",
+          placeholder: isRecurring ? "Ad" : say("Cari, ödeme ya da belge no"),
         }}
         onOpenFilter={() => setOpen({ kind: "filter" })}
         isLoading={list.isLoading && list.data === null}
@@ -592,10 +592,10 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
         <PaymentDialog
           way={paidFor.direction === "receivable" ? "in" : "out"}
           account={account.data}
-          {...(paidFor.kind === "invoice"
+          {...(paidFor.document !== null
             ? {
                 document: {
-                  id: paidFor.source_id,
+                  id: paidFor.document,
                   number: paidFor.reference,
                   open: paidFor.open_amount,
                 },

@@ -1,9 +1,5 @@
 import { addDays } from "@handijitcom/date";
-import {
-  MONEY_KINDS,
-  REPORT_GROUPS,
-  reportsOf,
-} from "@handijitcom/engine-bookkeeping-and-finance";
+import { MONEY_KINDS } from "@handijitcom/engine-bookkeeping-and-finance";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { reportOutput } from "@handijitcom/report/print";
@@ -28,14 +24,15 @@ const dashboardModule = ({
   party,
   program,
   read,
+  registry,
   tasks,
   treasury,
 }: BookkeepingWorld): OperationTable => {
   registerReportFunctions(db.raw);
   const reports = createReportOperations({
     db: db.raw,
-    definitions: () => reportsOf(agingLimits()),
-    groups: REPORT_GROUPS,
+    definitions: () => program.reportsOf(agingLimits()),
+    groups: program.reportGroups,
     isModuleOn: program.isModuleOn,
     today: clock.today,
     now: clock.now,
@@ -81,6 +78,7 @@ const dashboardModule = ({
                 )
                 .reduce((sum, { balance }) => sum + balance, 0)
             : null,
+          waiting: registry.waiting.flatMap((find) => find()),
           critical: has("catalog") ? item.belowCritical().length : 0,
         };
       },

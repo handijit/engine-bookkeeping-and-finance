@@ -101,7 +101,7 @@ const outputOf = (type: string): string =>
 
 /** An issued document (RecordPage): its lines and totals, what was paid for it, what came of it. */
 const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
-  const { call, print, term } = useBooks();
+  const { call, print, say, term } = useBooks();
   const act = useAct();
   const client = useProgramClient();
   const texts = useCommercialDocumentTexts();
@@ -501,7 +501,9 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
           isOpen
           onClose={close}
           title={`${number} iptal edilsin mi?`}
-          description="Belge listede İptal olarak kalır; borcu ve stok çıkışı geri alınır, ödenen para carinin avansına döner."
+          description={say(
+            "Belge listede İptal olarak kalır; borcu ve stok çıkışı geri alınır, ödenen para carinin avansına döner."
+          )}
           label="İptal nedeni"
           isRequired
           maxLength={300}

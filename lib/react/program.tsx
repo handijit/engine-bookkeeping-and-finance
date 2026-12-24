@@ -12,7 +12,6 @@ import type { SearchHit } from "@handijitcom/app-kit/react";
 import { createAttachmentClient } from "@handijitcom/domain-attachment";
 import { TreasuryTextsProvider } from "@handijitcom/domain-treasury/react";
 import {
-  ALL_RECORDS,
   ATTACHMENTS_CHANNEL,
   TREASURY_WORDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -29,7 +28,8 @@ import {
 
 import { HELP } from "./help";
 import { AttachmentsContext } from "./kit";
-import { menuOf, SETTINGS_ITEM } from "./menu";
+import { isInProgram, itemsOf, SETTINGS_ITEM } from "./menu";
+import type { SectorScreens } from "./menu";
 import { AccountPage } from "./pages/AccountPage";
 import type { CardSections } from "./pages/AccountPage";
 import { AccountsPage } from "./pages/AccountsPage";
@@ -56,7 +56,8 @@ import { TasksPage } from "./pages/TasksPage";
 import { TodayPage } from "./pages/TodayPage";
 import { TreasuryPage } from "./pages/TreasuryPage";
 import type { Route } from "./routes";
-import { TOURS } from "./tours";
+import { articleOf, bridgeOf, tourOf } from "./said";
+import { toursOf } from "./tours";
 
 type BookkeepingProgramProps = {
   readonly program: BookkeepingProgramDefinition;
@@ -64,6 +65,8 @@ type BookkeepingProgramProps = {
   readonly bridge: ProgramBridge;
   /** The tabs the program adds to a cari's page. */
   readonly cardSections?: CardSections;
+  /** The screens of the program's sector package. */
+  readonly sector?: SectorScreens;
 };
 
 /** A route's tab, when it names one. */
@@ -92,14 +95,42 @@ const routeOf = ({ id: found, kind }: SearchHit): Route | null => {
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
   program,
-  bridge,
+  bridge: given,
   cardSections,
+  sector,
 }) => {
+  const bridge = useMemo(() => bridgeOf(given, program.say), [given, program]);
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
-  const items = useMemo(() => {
-    const menu = menuOf(program.term);
-    return program.menu.map((id) => ({ id, ...menu[id] }));
-  }, [program]);
+  const items = useMemo(() => itemsOf(program, sector), [program, sector]);
+  const help = useMemo(
+    () => [
+      ...(sector?.help ?? []),
+      ...HELP.filter(
+        ({ id, route }) =>
+          isInProgram(program)(route?.view ?? "") &&
+          !(sector?.help ?? []).some((own) => own.id === id)
+      ).map((article) => articleOf(article, program.say)),
+    ],
+    [program, sector]
+  );
+  const tours = useMemo(
+    () => [
+      ...(sector?.tours ?? []),
+      // A step on a page the program lacks is left out; a tour that is only of it, whole.
+      // The sector's tour of the same id (the general one) stands in place of the engine's.
+      ...toursOf(program.term)
+        .filter(({ id }) => !(sector?.tours ?? []).some((own) => own.id === id))
+        .flatMap((tour) => {
+          const steps = tour.steps.filter(({ route }) =>
+            isInProgram(program)(route?.view ?? "")
+          );
+          return steps.length === 0
+            ? []
+            : [tourOf({ ...tour, steps }, program.say)];
+        }),
+    ],
+    [program, sector]
+  );
   // The kit calls whoever owes a customer; here it may be a supplier or an employee too.
   const labels = useMemo(
     () => ({ templates: { account: { customer: program.term("account") } } }),
@@ -120,7 +151,13 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
   const screenOf = (route: Route): ReactNode => {
     switch (route.view) {
       case "today":
-        return <TodayPage />;
+        return (
+          <TodayPage
+            {...(sector?.primary === undefined
+              ? {}
+              : { primary: sector.primary })}
+          />
+        );
       case "tasks":
         return (
           <TasksPage
@@ -202,6 +239,12 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
             {...(route.section === undefined ? {} : { section: route.section })}
           />
         );
+      default: {
+        const Screen = sector?.screens[route.view.slice("sector:".length)];
+        return Screen === undefined ? null : (
+          <Screen key={`${route.view}/${route.id ?? ""}`} {...route} />
+        );
+      }
     }
   };
   return (
@@ -237,9 +280,9 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
           ].join(", ")} ara`}
         />
       }
-      help={HELP}
+      help={help}
       helpScreenOf={helpScreenOf}
-      tours={TOURS}
+      tours={tours}
       firstRun={(done) => (
         <FirstStart
           name={program.name}
@@ -253,7 +296,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
         <EngineProvider
           profile={program}
           terms={program.lookup}
-          records={ALL_RECORDS}
+          records={program.records}
         >
           <AttachmentsContext value={files}>
             <TreasuryTextsProvider texts={TREASURY_WORDS}>

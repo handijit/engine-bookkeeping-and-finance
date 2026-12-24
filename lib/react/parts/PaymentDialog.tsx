@@ -71,6 +71,8 @@ type PaymentDialogProps = {
     readonly id: string;
     readonly number: string;
     readonly open: number;
+    /** What is offered instead of all of it: the instalment that is due. */
+    readonly offer?: number;
   };
   readonly onClose: () => void;
   readonly onSaved: () => void;
@@ -88,7 +90,8 @@ const PaymentDialog: FC<PaymentDialogProps> = ({
   const { balance, currency, id, name } = account;
   // A cari owes with a positive balance and is owed with a negative one.
   const owed = Math.max(way === "in" ? balance : -balance, 0);
-  const offered = document?.open ?? (owed === 0 ? null : owed);
+  const offered =
+    document?.offer ?? document?.open ?? (owed === 0 ? null : owed);
   const [amount, setAmount] = useState<number | null>(offered);
   const [chosen, setChosen] = useState<string | null>(null);
   const [date, setDate] = useState(todayIso());

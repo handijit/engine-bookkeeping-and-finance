@@ -50,7 +50,7 @@ const MovementDialog: FC<MovementDialogProps> = ({
   onClose,
   onSaved,
 }) => {
-  const { call, term } = useBooks();
+  const { call, say, term } = useBooks();
   const act = useAct();
   const takenBack = useTakenBack();
   const today = todayIso();
@@ -84,7 +84,7 @@ const MovementDialog: FC<MovementDialogProps> = ({
       setAmount(text.default_amount);
   };
   const missing = {
-    account: account === null ? "Cari seçin." : undefined,
+    account: account === null ? say("Cari seçin.") : undefined,
     amount: amount === null || amount <= 0 ? "Tutarı yazın." : undefined,
     rate: isForeign && rate === null ? "Kuru yazın." : undefined,
     reason: asksReason && reason.trim() === "" ? "Nedeni yazın." : undefined,
@@ -284,8 +284,9 @@ const MovementDialog: FC<MovementDialogProps> = ({
         {asksReason ? (
           <FormGridItem span={12}>
             <Alert tone="warning">
-              Bu hareket cari için belirlenen risk limitini aşıyor. Yine de
-              yazmak için nedenini belirtin.
+              {say(
+                "Bu hareket cari için belirlenen risk limitini aşıyor. Yine de yazmak için nedenini belirtin."
+              )}
             </Alert>
             <Field
               label="Limit aşımının nedeni"

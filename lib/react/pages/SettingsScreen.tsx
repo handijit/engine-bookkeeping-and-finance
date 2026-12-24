@@ -7,6 +7,7 @@ import {
   LicenseSettingsSection,
   SampleSettings,
   useCompanySettings,
+  useDocumentChoiceSettings,
 } from "@handijitcom/app-kit/program-react";
 import { SettingsPage, useNavigation } from "@handijitcom/app-kit/react";
 import type {
@@ -33,6 +34,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   const { has } = useBooks();
   const navigation = useNavigation<Route>();
   const company = useCompanySettings();
+  const documents = useDocumentChoiceSettings();
   const devices = useDeviceSettings();
   const sections: SettingsPageSection[] = [
     {
@@ -41,6 +43,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
       description: "Yazdırdığınız belgelerin başında görünür.",
       ...company,
     },
+    { id: "documents", ...documents },
     ...(has("billing")
       ? ([
           {

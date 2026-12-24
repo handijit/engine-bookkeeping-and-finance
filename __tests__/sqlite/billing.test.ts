@@ -1,3 +1,4 @@
+import { DOCUMENT_CHOICE_CHANNELS } from "@handijitcom/doc-template/sqlite";
 import { formatMoney } from "@handijitcom/app-kit";
 import type { Kurus } from "@handijitcom/decimal";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
@@ -350,6 +351,31 @@ describe("billing: purchases, dispatches and returns", () => {
   });
 });
 
+describe("billing: goods sent back", () => {
+  test("a draft that is not there is not issued", () => {
+    const books = openBilling();
+    expect(
+      books.refused("billing.invoice.issue", { id: NOWHERE, version: 1 })?.code
+    ).toBe("NOT_FOUND");
+  });
+
+  test("a purchase's return closes its own debt before an older one", () => {
+    const books = openBilling();
+    const veli = books.account("Veli", { kind: "supplier" });
+    const older = books.issue("purchase_invoice", veli, { externalRef: "V-1" });
+    const bill = books.issue("purchase_invoice", veli, { externalRef: "V-2" });
+    const { id } = books.call<{ id: string }>("billing.invoice.return", {
+      id: bill,
+    });
+    books.call("billing.invoice.issue", {
+      id,
+      version: books.view(id).document.version,
+    });
+    expect(books.view(bill).openAmount).toBe(0);
+    expect(books.view(older).openAmount).toBeGreaterThan(0);
+  });
+});
+
 describe("billing: the lines' cards, the preview and a document without a cari", () => {
   test("a card brings its withholding; an unknown one is refused", () => {
     const books = openBilling();
@@ -588,6 +614,62 @@ describe("billing: what is printed", () => {
     expect(books.state(ada)["balance"]).toBe(170_000);
     call("billing.document.cancel", { id, reason: "Yanlış cari" });
     expect(print("invoice", id, "A5").html).toMatch(/İPTAL EDİLDİ/u);
+  });
+
+  test("the company leaves out what the law does not ask for, and an issued paper keeps its own", () => {
+    const books = openBilling();
+    const ada = books.account("Ada Market");
+    const html = (output: string, record: string): string =>
+      books.call<{ html: string }>("outputs.render", { output, record }).html;
+    const [offer, invoice, dispatch, before] = [
+      books.issue("proforma", ada),
+      books.issue("sales_invoice", ada),
+      books.issue("sales_dispatch", ada),
+      books.issue("proforma", ada),
+    ];
+    html("proforma", before);
+    const { choices, offered } = books.call<{
+      choices: object;
+      offered: string[];
+    }>(DOCUMENT_CHOICE_CHANNELS.get, null);
+    expect(offered).toEqual(["logo", "phone", "signs", "vat", "note"]);
+    books.call(DOCUMENT_CHOICE_CHANNELS.save, {
+      ...choices,
+      signs: false,
+      vat: false,
+      note: "Bizi tercih ettiğiniz için teşekkürler",
+    });
+    const rootOf = (page: string): string =>
+      /<body[^>]*>\s*<[^>]*>/u.exec(page)?.[0] ?? "";
+    const isWithout = (page: string) => ({
+      note: !page.includes("Bizi tercih ettiğiniz"),
+      signs: rootOf(page).includes("hd-without-signs"),
+      vat: rootOf(page).includes("hd-without-vat"),
+    });
+    expect(isWithout(html("proforma", offer))).toEqual({
+      note: false,
+      signs: true,
+      vat: true,
+    });
+    expect(isWithout(html("despatch", dispatch))).toEqual({
+      note: false,
+      signs: true,
+      vat: false,
+    });
+    expect(isWithout(html("invoice", invoice))).toEqual({
+      note: false,
+      signs: false,
+      vat: false,
+    });
+    expect(isWithout(html("proforma", before))).toEqual({
+      note: true,
+      signs: false,
+      vat: false,
+    });
+    books.call("core.undo");
+    expect(books.call(DOCUMENT_CHOICE_CHANNELS.get, null)).toMatchObject({
+      choices,
+    });
   });
 
   test("a dispatch, a proforma, a receipt and a purchase by its seller's number", () => {

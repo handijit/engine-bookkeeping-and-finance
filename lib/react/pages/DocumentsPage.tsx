@@ -32,7 +32,12 @@ import {
 import type { Page } from "../kit";
 import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
-import { documentColumns, OTHER_NEW, TYPE_ACTIONS } from "../parts/documents";
+import {
+  CUSTOMER_NEW,
+  documentColumns,
+  OTHER_NEW,
+  TYPE_ACTIONS,
+} from "../parts/documents";
 import type { DocumentRow } from "../parts/documents";
 import type { DocumentsTab, Route } from "../routes";
 
@@ -82,7 +87,7 @@ const FILTERS = ["type", "account", "date", "no-e-document"] as const;
 const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
   tab = "unpaid",
 }) => {
-  const { call, lower, printMerged, recordOf, term } = useBooks();
+  const { call, lower, printMerged, profile, recordOf, say, term } = useBooks();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
   const [search, setSearch] = useState("");
@@ -154,7 +159,10 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
           label: TYPE_ACTIONS.sales_invoice.create,
           onClick: () => write("sales_invoice"),
         }}
-        moreActions={OTHER_NEW.map((type) => ({
+        moreActions={(profile.accounts === "customers"
+          ? CUSTOMER_NEW
+          : OTHER_NEW
+        ).map((type) => ({
           id: type,
           label: TYPE_ACTIONS[type].create,
           onSelect: () => write(type),
@@ -176,7 +184,7 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
         search={{
           value: search,
           onChange: setSearch,
-          placeholder: "Belge no ya da cari adı",
+          placeholder: say("Belge no ya da cari adı"),
         }}
         onOpenFilter={() => setFilterOpen(true)}
         isLoading={list.isLoading && list.data === null}
@@ -214,7 +222,9 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
             )
           }
           columns={
-            isDispatches ? [tick, ...documentColumns()] : documentColumns()
+            isDispatches
+              ? [tick, ...documentColumns(term("account"))]
+              : documentColumns(term("account"))
           }
           {...(isDispatches && ticked.length > 0
             ? {

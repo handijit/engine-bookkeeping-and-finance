@@ -35,7 +35,7 @@ type LateChargeDialogProps = {
 
 /** Vade farkı faturası: the interest of each late debt, and the draft that asks for it. */
 const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
-  const { call } = useBooks();
+  const { call, say } = useBooks();
   const land = useLanding<Route>();
   const [failure, setFailure] = useState<unknown>(null);
   const [isSaving, setSaving] = useState(false);
@@ -78,7 +78,9 @@ const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
       {isEmpty ? (
         <EmptyState
           title="Faiz işleyecek geciken borç yok."
-          description="Aylık gecikme faizini Cariler › Kurallar'da yazın; borç geciktikçe vade farkı burada görünür."
+          description={say(
+            "Aylık gecikme faizini Cariler › Kurallar'da yazın; borç geciktikçe vade farkı burada görünür."
+          )}
         />
       ) : (
         <FormGrid>

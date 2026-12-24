@@ -17,6 +17,7 @@ import {
   DUE,
   DUE_LINE_SQL,
   DUE_SQL,
+  PLAN_LINES,
   RECURRING,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type {
@@ -59,6 +60,8 @@ type DueRow = {
   readonly direction: DueDirection;
   readonly kind: string;
   readonly account: string | null;
+  /** The invoice the debt is of, when it is one's. */
+  readonly document: string | null;
   readonly name: string;
   readonly reference: string;
   readonly description: string;
@@ -199,8 +202,11 @@ const schedulesModule = (
             INDEXED BY bookkeeping_document_movement_idx ON doc.movement_id = o.movement_id
           WHERE doc.deleted_at IS NULL AND ${found.sql}`;
     return {
-      sql: `${inOwn} OR id IN (${documents})`,
-      params: [like, like, ...found.params],
+      sql: `${inOwn} OR id IN (${documents})
+        OR id IN (SELECT pa.party_movement_id FROM ${PLAN_LINES} AND pa.source_id IN (
+          SELECT doc.id FROM commercialdocument_document doc
+            WHERE doc.deleted_at IS NULL AND ${found.sql}))`,
+      params: [like, like, ...found.params, ...found.params],
     };
   };
   /**

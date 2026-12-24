@@ -20,7 +20,11 @@ import type {
   MovementId,
 } from "@handijitcom/domain-party";
 import { computeDueDate } from "@handijitcom/domain-party";
-import type { EarlyDiscountLine } from "@handijitcom/domain-billing-schedule";
+import type {
+  EarlyDiscountLine,
+  PlanDetail,
+  PlanInput,
+} from "@handijitcom/domain-billing-schedule";
 import type { TreasuryAccountId } from "@handijitcom/domain-treasury";
 import { TREASURY_RECORD_TYPES } from "@handijitcom/domain-treasury";
 import {
@@ -29,6 +33,7 @@ import {
   DISPATCH_INVOICED,
   DISPATCH_TYPES,
   DOCUMENT,
+  DOCUMENT_OPEN,
   DOCUMENT_STATES,
   DOCUMENT_TYPES,
   DOCUMENT_VOID,
@@ -36,7 +41,11 @@ import {
   DUE_LINE_SQL,
   FALLS_DUE,
   INVOICE_WITHIN,
+  IS_PLANNED,
   MONEY_TEXTS,
+  PLAN_DAY,
+  PLAN_LINES,
+  planMovements,
   PRODUCT,
   SERIES,
   SUPPLIER_TYPES,
@@ -144,7 +153,40 @@ type BillingFaces = {
   };
   /** A document's own number: the other side's for one it numbered. */
   readonly numberOf: (document: CommercialDocument) => string;
+  /** A draft; one that is issued never changes. */
+  readonly draftOf: (id: string) => CommercialDocument;
+  readonly checkSupplierNumber: (
+    draft: Pick<CommercialDocument, "accountId" | "externalRef" | "type">,
+    id: string | null
+  ) => void;
+  /** What is open of a document, the first day first. */
+  readonly openDebtsOf: (document: string) => readonly OpenDebt[];
+  /**
+   * Makes a draft final. With a `plan` its debt is written as the plan's lines, each with its own
+   * day, so that Vadeler, the aging and the lateness letters go by the days agreed.
+   */
+  readonly issueWithin: (input: {
+    readonly id: string;
+    readonly version: number;
+    /** Why it is issued though the cari's risk limit is passed. */
+    readonly reason?: string;
+    readonly plan?: InvoicePlan;
+  }) => {
+    readonly document: CommercialDocument;
+    readonly plan: PlanDetail | null;
+  };
 };
+
+/** The days an invoice is paid on: the lines of its plan (`domain-billing-schedule`). */
+type InvoicePlan = Omit<
+  PlanInput,
+  "accountId" | "date" | "name" | "sourceId" | "sourceType" | "total"
+>;
+
+/** The cari movements of a document (its id twice): its own debt, or the lines of its plan. */
+const DOCUMENT_MOVEMENTS = `SELECT movement_id FROM commercialdocument_document
+    WHERE id = ? AND movement_id IS NOT NULL
+  UNION ALL ${planMovements("?")}`;
 
 const numberOf = ({
   externalRef,
@@ -162,33 +204,33 @@ type Target = {
   readonly isEarly: boolean;
 };
 
+/** An open debt: a document has one, or a line for each day of its plan. */
+type OpenDebt = { readonly movementId: MovementId; readonly open: number };
+
 /** Which debts an amount goes to: the document it is paid for, then those with a discount. */
 const targetsOf = ({
   amount,
   bill,
   early,
-  open,
 }: {
   readonly amount: number;
-  readonly bill: string | null;
+  readonly bill: readonly OpenDebt[];
   readonly early: readonly EarlyDiscountLine[];
-  readonly open: number;
 }): readonly Target[] => {
   const targets: Target[] = [];
   let left = amount;
-  const own = early.find(({ movementId }) => movementId === bill);
-  if (open > 0 && (own === undefined || own.payable > amount)) {
-    targets.push({
-      movementId: bill as MovementId,
-      amount: Math.min(open, amount),
-      isEarly: false,
-    });
-    left -= Math.min(open, amount);
+  const isPaidByPart = new Set<string>();
+  for (const { movementId, open } of bill) {
+    const discounted = early.find((line) => line.movementId === movementId);
+    if (left === 0) break;
+    const isEarly = discounted !== undefined && discounted.payable <= left;
+    const paid = isEarly ? discounted.payable : Math.min(open, left);
+    targets.push({ movementId, amount: paid, isEarly });
+    isPaidByPart.add(movementId);
+    left -= paid;
   }
-  for (const line of own === undefined
-    ? early
-    : [own, ...early.filter((each) => each !== own)])
-    if (line.payable <= left) {
+  for (const line of early)
+    if (!isPaidByPart.has(line.movementId) && line.payable <= left) {
       targets.push({
         movementId: line.movementId,
         amount: line.payable,
@@ -203,9 +245,132 @@ const createBillingFaces = (
   world: BookkeepingWorld,
   { openAccount }: TreasuryFaces
 ): BillingFaces => {
-  const { billingSchedule, documents, party, settle, treasury } = world;
+  const {
+    billingSchedule,
+    documents,
+    invoices,
+    party,
+    read,
+    riskOf,
+    settle,
+    treasury,
+  } = world;
+  /** What is open of a document, the first day first. */
+  const openDebtsOf = (document: string): readonly OpenDebt[] =>
+    read.all<OpenDebt>(
+      `SELECT o.movement_id AS movementId, o.open_amount AS open
+        FROM party_open_item o JOIN party_movement m ON m.id = o.movement_id
+        LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
+        WHERE o.movement_id IN (${DOCUMENT_MOVEMENTS})
+        ORDER BY COALESCE(d.due_on, m.due_date), m.id`,
+      document,
+      document
+    );
+  const draftOf = (id: string): CommercialDocument => {
+    const document =
+      documents.get(id) ??
+      refuse("NOT_FOUND", "Belge bulunamadı.", { field: "id" });
+    if (document.storedStatus !== "draft")
+      refuse(
+        "WRONG_STATUS",
+        "Kesilmiş belge değişmez; iptal edip yenisini kesin."
+      );
+    return document;
+  };
+  /** The other side's number is written once: the same invoice is not entered twice. */
+  const checkSupplierNumber: BillingFaces["checkSupplierNumber"] = (
+    draft,
+    id
+  ) => {
+    if (!isOneOf(SUPPLIER_TYPES, draft.type) || draft.externalRef === null)
+      return;
+    const twin = read.one(
+      `SELECT 1 FROM commercialdocument_document doc WHERE doc.account_id = ? AND doc.type = ?
+          AND doc.external_ref = ? AND doc.id <> ? AND doc.deleted_at IS NULL AND NOT ${DOCUMENT_VOID}`,
+      draft.accountId,
+      draft.type,
+      draft.externalRef,
+      id ?? ""
+    );
+    if (twin !== undefined)
+      refuse(
+        "CONFLICT",
+        `${draft.externalRef} numaralı belge bu cariye zaten yazılmış.`,
+        { field: "externalRef" }
+      );
+  };
+  /** A return closes what is open of the document it takes back, before any other debt. */
+  const closeReturned = ({
+    id,
+    movementId,
+    type,
+  }: CommercialDocument): void => {
+    if (
+      movementId === null ||
+      !Object.values(RETURN_TYPE).includes(type as DocumentType)
+    )
+      return;
+    const back = movementId as MovementId;
+    let left: number = (party.ledger.get(back) as Movement).amount;
+    // What it was drawn from is all a document just issued is linked to.
+    for (const { sourceId } of documents.links(id)) {
+      for (const { movementId: debt, open } of openDebtsOf(sourceId)) {
+        const part = Math.min(open, left) as Kurus;
+        if (part === 0) return;
+        if (type === "sales_return") party.ledger.allocate(debt, back, part);
+        else party.ledger.allocate(back, debt, part);
+        left -= part;
+      }
+    }
+  };
   return {
+    draftOf,
+    checkSupplierNumber,
+    openDebtsOf,
     numberOf,
+    issueWithin: ({ id, plan, reason = "", version }) => {
+      const draft = draftOf(id);
+      const { accountId, totals, type } = draft;
+      if (isOneOf(SUPPLIER_TYPES, type) && (draft.externalRef ?? "") === "")
+        refuse("INVALID", "Satıcının belge numarasını yazın.", {
+          field: "externalRef",
+        });
+      checkSupplierNumber(draft, id);
+      const risk =
+        accountId === null || !isOneOf(COLLECTED_TYPES, type)
+          ? null
+          : riskOf(accountId, totals.payable);
+      if (risk?.exceeded === true && reason === "")
+        refuse(
+          "INVALID",
+          "Bu belge carinin risk limitini aşar; neden kesildiğini belirtin.",
+          {
+            field: "reason",
+            details: { limit: risk.limit, risk: risk.risk },
+          }
+        );
+      const postsDebt = plan === undefined;
+      const issued = isOneOf(SALES_INVOICE_TYPES, type)
+        ? invoices.issue(id, version, { postsDebt })
+        : documents.finalize(id, version, { postsDebt });
+      if (risk?.exceeded === true)
+        documents.recordFollowUp(id, OVER_LIMIT_KEY, reason);
+      const planned =
+        plan === undefined
+          ? null
+          : billingSchedule.createPlan({
+              ...plan,
+              accountId: issued.accountId as never,
+              sourceType: DOCUMENT_SOURCE,
+              sourceId: id,
+              name: numberOf(issued),
+              date: issued.date,
+              total: issued.totals.payable as Kurus,
+            });
+      closeReturned(issued);
+      if (issued.accountId !== null) settle(issued.accountId);
+      return { document: issued, plan: planned };
+    },
     moneyWithin: ({
       account,
       amount,
@@ -236,7 +401,7 @@ const createBillingFaces = (
         refuse("NOT_FOUND", "Belge bulunamadı.", { field: "document" });
       const debts = targetsOf({
         amount,
-        bill: bill?.movementId ?? null,
+        bill: document === null ? [] : openDebtsOf(document),
         early: discount
           ? billingSchedule.previewEarlyDiscounts({
               accountId: owner.id,
@@ -244,7 +409,6 @@ const createBillingFaces = (
               scope: "account",
             })
           : [],
-        open: bill?.openAmount ?? 0,
       });
       const { cash: source } = party.ledger[way === "in" ? "collect" : "pay"]({
         accountId: owner.id,
@@ -290,9 +454,9 @@ const stateSql = (today: string): string => `CASE
   WHEN doc.type IN (${quoted(DISPATCH_TYPES)}) THEN
     CASE WHEN ${DISPATCH_INVOICED} THEN 'invoiced' ELSE 'issued' END
   WHEN doc.type NOT IN (${quoted(DEBT_TYPES)}) THEN 'issued'
-  WHEN o.open_amount IS NULL THEN 'paid'
-  WHEN ${DUE_DAY} < '${today}' THEN 'overdue'
-  WHEN o.open_amount < m.amount THEN 'partial'
+  WHEN ${DOCUMENT_OPEN} IS NULL THEN 'paid'
+  WHEN COALESCE(${PLAN_DAY}, ${DUE_DAY}) < '${today}' THEN 'overdue'
+  WHEN ${DOCUMENT_OPEN} < COALESCE(m.amount, doc.payable_amount) THEN 'partial'
   ELSE 'open' END`;
 const DOCUMENT_FROM = `commercialdocument_document doc
   LEFT JOIN party_movement m ON m.id = doc.movement_id
@@ -309,9 +473,9 @@ const NUMBER = `CASE WHEN doc.type IN (${quoted(SUPPLIER_TYPES)})
   THEN COALESCE(doc.external_ref, doc.number) ELSE doc.number END`;
 const documentSelect = (today: string): string => `doc.id, doc.version,
   doc.created_at, doc.updated_at, doc.deleted_at, ${NUMBER} AS number,
-  doc.type AS document_type, doc.date, COALESCE(${DUE_DAY}, doc.due_date) AS due_date,
+  doc.type AS document_type, doc.date, COALESCE(${PLAN_DAY}, ${DUE_DAY}, doc.due_date) AS due_date,
   doc.account_id AS account, doc.party_name, doc.note, doc.currency, doc.subtotal,
-  doc.vat_total, doc.payable_amount AS payable, COALESCE(o.open_amount, 0) AS open_amount,
+  doc.vat_total, doc.payable_amount AS payable, COALESCE(${DOCUMENT_OPEN}, 0) AS open_amount,
   ${stateSql(today)} AS state, doc.edocument_number AS e_document_number,
   ${LACKS_E_DOCUMENT} AS lacks_e_document, doc.form_number,
   doc.external_ref`;
@@ -325,6 +489,11 @@ const isEveryUnpaid = (states: readonly string[]): boolean =>
   states.length === UNPAID.length &&
   UNPAID.every((state) => states.includes(state));
 const IS_DEBT = `doc.type IN (${quoted(DEBT_TYPES)})`;
+/** The documents the cari movements `lines` are the debts of, their own or one of their plan's. */
+const documentsOf = (lines: string): string => `SELECT own.id
+    FROM (${lines}) line CROSS JOIN commercialdocument_document own
+    WHERE own.movement_id = line.id AND own.deleted_at IS NULL
+  UNION SELECT pa.source_id FROM ${PLAN_LINES} AND pa.party_movement_id IN (${lines})`;
 /**
  * The documents in one of the states. The states a list opens with are read from the open debts
  * and the events; the others are worked out for each document.
@@ -339,13 +508,15 @@ const inStates = (states: readonly string[], today: string): string => {
     // `+`: read from the newest, not by type, so that the first page is found at once.
     return `doc.finalized_at IS NOT NULL AND +${IS_DEBT} AND NOT ${DOCUMENT_VOID}
       AND NOT EXISTS (SELECT 1 FROM party_open_item left_open
-        WHERE left_open.movement_id = doc.movement_id)`;
+        WHERE left_open.movement_id = doc.movement_id)
+      AND NOT (${IS_PLANNED} AND EXISTS (SELECT 1 FROM party_open_item left_open
+        WHERE left_open.movement_id IN (${planMovements("doc.id")})))`;
   const isUnpaid = isEveryUnpaid(states);
   const isLate = isOnly(states, "overdue");
   if (isLate || isUnpaid)
-    return `${IS_DEBT} AND doc.movement_id IN (SELECT id FROM (${DUE_LINE_SQL})${
-      isLate ? ` WHERE due_date < '${today}'` : ""
-    })`;
+    return `${IS_DEBT} AND doc.id IN (${documentsOf(
+      `SELECT id FROM (${DUE_LINE_SQL})${isLate ? ` WHERE due_date < '${today}'` : ""}`
+    )})`;
   return `${stateSql(today)} IN (${quoted(DOCUMENT_STATES.map(({ value }) => value).filter((state) => states.includes(state)))})`;
 };
 /** Past so many open debts the unpaid documents are looked for from the newest day on. */
@@ -355,16 +526,28 @@ const OPEN_DEBT_FROM = `party_open_item o
   LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL`;
 const isDebtDue = (isLate: boolean, today: string): string =>
   `${FALLS_DUE}${isLate ? ` AND ${DUE_DAY} < '${today}'` : ""}`;
+const isPlanOpen = (isLate: boolean, today: string): string =>
+  `(${IS_PLANNED} AND EXISTS (SELECT 1 FROM ${OPEN_DEBT_FROM}
+    WHERE o.movement_id IN (${planMovements("doc.id")}) AND ${isDebtDue(isLate, today)}))`;
 /**
  * The unpaid (or overdue) documents, asked of each document: the first page and a count that stops
  * are soon found in a book with many open debts, where gathering all of them is the slow part.
  */
 const isOpenDebt = (isLate: boolean, today: string): string => `${IS_DEBT}
-  AND EXISTS (SELECT 1 FROM ${OPEN_DEBT_FROM}
-    WHERE o.movement_id = doc.movement_id AND ${isDebtDue(isLate, today)})`;
-/** The same documents walked from their debts: how many they are is known in a few of them. */
-const OPEN_DOCUMENT_FROM = `${OPEN_DEBT_FROM}
-  CROSS JOIN commercialdocument_document doc ON doc.movement_id = o.movement_id`;
+  AND (EXISTS (SELECT 1 FROM ${OPEN_DEBT_FROM}
+    WHERE o.movement_id = doc.movement_id AND ${isDebtDue(isLate, today)})
+  OR ${isPlanOpen(isLate, today)})`;
+/**
+ * The same documents walked from their debts: how many they are is known in a few of them. One
+ * whose debt stands in a plan's lines is there once, however many of them are open.
+ */
+const openDocumentFrom = (isLate: boolean, today: string): string => `(
+  SELECT doc.id FROM ${OPEN_DEBT_FROM}
+    CROSS JOIN commercialdocument_document doc ON doc.movement_id = o.movement_id
+    WHERE doc.deleted_at IS NULL AND ${isDebtDue(isLate, today)}
+  UNION ALL SELECT doc.id FROM commercialdocument_document doc
+    WHERE doc.deleted_at IS NULL AND ${isPlanOpen(isLate, today)}) found
+  CROSS JOIN commercialdocument_document doc ON doc.id = found.id`;
 const SORTS: Readonly<Record<string, string>> = {
   number: "doc.number",
   payable: "doc.payable_amount",
@@ -446,7 +629,7 @@ const cashInput = z.object({
 /** `billing`: the invoices, dispatches and returns, and the money taken and paid for them. */
 const billingModule = (
   world: BookkeepingWorld,
-  { moneyWithin }: BillingFaces
+  { checkSupplierNumber, draftOf, issueWithin, moneyWithin }: BillingFaces
 ): OperationTable => {
   const {
     billingSchedule,
@@ -469,15 +652,6 @@ const billingModule = (
   const documentOf = (id: string): CommercialDocument =>
     documents.get(id) ??
     refuse("NOT_FOUND", "Belge bulunamadı.", { field: "id" });
-  const draftOf = (id: string): CommercialDocument => {
-    const document = documentOf(id);
-    if (document.storedStatus !== "draft")
-      refuse(
-        "WRONG_STATUS",
-        "Kesilmiş belge değişmez; iptal edip yenisini kesin."
-      );
-    return document;
-  };
   const accountOf = (id: string): Account =>
     party.accounts.get(id as AccountId) ??
     refuse("NOT_FOUND", "Cari bulunamadı.", { field: "accountId" });
@@ -539,8 +713,8 @@ const billingModule = (
         limit,
         total: isCountedByDebt
           ? {
-              from: OPEN_DOCUMENT_FROM,
-              where: whereOf(`${IS_DEBT} AND ${isDebtDue(isLate, today)}`),
+              from: openDocumentFrom(isLate, today),
+              where: whereOf(IS_DEBT),
             }
           : isUnpaidOnly && !isAskedEach
             ? "once"
@@ -655,31 +829,7 @@ const billingModule = (
   const dueOf = (account: Account, date: string): string =>
     computeDueDate(date, account.dueRule);
 
-  /** The other side's number is written once: the same invoice is not entered twice. */
-  const checkSupplierNumber = (
-    draft: Pick<CommercialDocument, "accountId" | "externalRef" | "type">,
-    id: string | null
-  ): void => {
-    if (!isOneOf(SUPPLIER_TYPES, draft.type) || draft.externalRef === null)
-      return;
-    const twin = read.one(
-      `SELECT 1 FROM commercialdocument_document doc WHERE doc.account_id = ? AND doc.type = ?
-          AND doc.external_ref = ? AND doc.id <> ? AND doc.deleted_at IS NULL AND NOT ${DOCUMENT_VOID}`,
-      draft.accountId,
-      draft.type,
-      draft.externalRef,
-      id ?? ""
-    );
-    if (twin !== undefined)
-      refuse(
-        "CONFLICT",
-        `${draft.externalRef} numaralı belge bu cariye zaten yazılmış.`,
-        { field: "externalRef" }
-      );
-  };
-
-  const paymentsOf = ({ direction, movementId }: CommercialDocument) => {
-    if (movementId === null) return [];
+  const paymentsOf = ({ direction, id }: CommercialDocument) => {
     const [own, other] =
       direction === "sales"
         ? (["debit_id", "credit_id"] as const)
@@ -691,14 +841,16 @@ const billingModule = (
       amount: number;
       number: string | null;
     }>(
-      `SELECT m.source_id AS id, m.source_type AS type, m.date, a.amount,
+      `SELECT m.source_id AS id, m.source_type AS type, m.date, SUM(a.amount) AS amount,
           COALESCE(t.number, c.number, NULLIF(m.description, '')) AS number
         FROM party_allocation a JOIN party_movement m ON m.id = a.${other}
         LEFT JOIN treasury_movement t ON t.id = m.source_id
         LEFT JOIN commercialdocument_document c ON c.id = m.source_id
-        WHERE a.${own} = ? AND a.reversal_of IS NULL AND a.reversed_by IS NULL
-        ORDER BY m.date, m.id`,
-      movementId
+        WHERE a.${own} IN (${DOCUMENT_MOVEMENTS})
+          AND a.reversal_of IS NULL AND a.reversed_by IS NULL
+        GROUP BY m.id ORDER BY m.date, m.id`,
+      id,
+      id
     );
   };
   const view = (id: string) => {
@@ -898,6 +1050,18 @@ const billingModule = (
               })
               .map((charge) => charge.id),
           });
+          for (const plan of billingSchedule.listPlans({
+            sourceType: DOCUMENT_SOURCE,
+            sourceId: id,
+            status: "active",
+          })) {
+            if (billingSchedule.getPlanStanding(plan.id).paid > 0)
+              refuse(
+                "WRONG_STATUS",
+                "Bu belge için para alınmış; önce tahsilatı geri alın ya da iade faturası kesin."
+              );
+            billingSchedule.cancelPlan(plan.id, plan.version, reason, date);
+          }
           const { accountId } = documents.cancel(id, { reason, date });
           if (accountId !== null) settle(accountId);
           return view(id);
@@ -938,36 +1102,9 @@ const billingModule = (
           reason: IN.note,
         }),
         write: true,
-        run: ({ id, reason, version }) => {
-          const draft = draftOf(id);
-          const { accountId, totals, type } = draft;
-          if (isOneOf(SUPPLIER_TYPES, type) && (draft.externalRef ?? "") === "")
-            refuse("INVALID", "Satıcının belge numarasını yazın.", {
-              field: "externalRef",
-            });
-          checkSupplierNumber(draft, id);
-          const risk =
-            accountId === null || !isOneOf(COLLECTED_TYPES, type)
-              ? null
-              : world.riskOf(accountId, totals.payable);
-          if (risk?.exceeded === true && reason === "")
-            refuse(
-              "INVALID",
-              "Bu belge carinin risk limitini aşar; neden kesildiğini belirtin.",
-              {
-                field: "reason",
-                details: { limit: risk.limit, risk: risk.risk },
-              }
-            );
-          const issued = (SALES_INVOICE_TYPES as readonly string[]).includes(
-            type
-          )
-            ? invoices.issue(id, version)
-            : documents.finalize(id, version);
-          if (risk?.exceeded === true)
-            documents.recordFollowUp(id, OVER_LIMIT_KEY, reason);
-          if (issued.accountId !== null) settle(issued.accountId);
-          return { id, number: numberOf(issued) };
+        run: (input) => {
+          const { document } = issueWithin(input);
+          return { id: document.id, number: numberOf(document) };
         },
       }),
       "billing.invoice.return": operation({
@@ -1089,7 +1226,7 @@ const billingModule = (
   };
 };
 
-export type { BillingFaces, CashInput };
+export type { BillingFaces, CashInput, InvoicePlan };
 export {
   billingModule,
   createBillingFaces,

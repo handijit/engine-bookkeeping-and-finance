@@ -6,7 +6,11 @@ import {
   balanceInWords,
 } from "@handijitcom/domain-party";
 import { ACCOUNT_LINE_PARTIAL, accountLine } from "@handijitcom/domain-party";
-import type { AccountId, ContactId } from "@handijitcom/domain-party";
+import type {
+  AccountId,
+  AccountLine,
+  ContactId,
+} from "@handijitcom/domain-party";
 import {
   COMMERCIAL_DOCUMENT_TEXTS,
   commercialDocumentLiveData,
@@ -14,7 +18,10 @@ import {
   commercialDocumentTemplates,
 } from "@handijitcom/domain-commercial-document";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
-import type { TemplateDefinition } from "@handijitcom/doc-template";
+import type {
+  DocumentChoiceRules,
+  TemplateDefinition,
+} from "@handijitcom/doc-template";
 import type { MovementId, SessionId } from "@handijitcom/domain-treasury";
 import {
   receiptLiveData,
@@ -30,6 +37,7 @@ import {
   FORM_TRIAL,
   MONEY_TEXTS,
   OUTPUT,
+  PLAN_LINES,
   OUTPUT_NAMES,
   SETTING,
 } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -50,6 +58,15 @@ const DUE_NAMES: ReadonlyMap<string, string> = new Map(
 /** What a paper is called where the record's own name would mislead: a dispatch prints no irsaliye. */
 const PRINTED_NAMES: Readonly<Record<string, string | undefined>> =
   COMMERCIAL_DOCUMENT_TEXTS.print.titles;
+
+/**
+ * What the company may leave out of a document. An invoice's VAT and a receipt's signature are what the
+ * law asks for: they are always printed, as is everything a document does not name here.
+ */
+const DOCUMENT_RULES: Readonly<Record<string, DocumentChoiceRules>> = {
+  [OUTPUT.despatch]: { signs: "on" },
+  [OUTPUT.offer]: { signs: "on", vat: "on" },
+};
 
 type Params = Readonly<Record<string, unknown>>;
 
@@ -155,16 +172,23 @@ ${field("Kaşe ve imza", "&nbsp;", " hd-field--2")}
 {{> footer}}`,
 };
 
+/** What a sector's own printouts say as the engine's do. */
+type OutputFaces = {
+  /** "Önceki borcunuz + Bu belge − Ödenen" of an issued document; null when it owes nothing. */
+  readonly accountLineOf: (document: string) => AccountLine | null;
+};
+
 /** The printed outputs of the modules: the statement, the letter and the cari's card. */
 const registerOutputs = (
   world: BookkeepingWorld,
   statementOf: StatementReader
-): void => {
+): OutputFaces => {
   const {
     clock,
     documents,
     outputs,
     party,
+    program,
     read,
     registry,
     settings,
@@ -172,6 +196,16 @@ const registerOutputs = (
     treasury,
   } = world;
   registerChequeOutputs(world);
+  /** A template with the program's words in its headings. */
+  const said = ({
+    name,
+    source,
+    ...template
+  }: TemplateDefinition): TemplateDefinition => ({
+    ...template,
+    name: program.say(name),
+    source: program.say(source),
+  });
   const accountOf = (id: string) => {
     const account =
       party.accounts.get(id as AccountId) ??
@@ -193,7 +227,7 @@ const registerOutputs = (
     };
   };
   const heading = (output: string, subtitle: string) => ({
-    title: (OUTPUT_NAMES[output] as string).toLocaleUpperCase("tr-TR"),
+    title: (program.outputNames[output] as string).toLocaleUpperCase("tr-TR"),
     subtitle,
   });
   const rangeOf = ({ from, to }: Params) => ({
@@ -206,7 +240,7 @@ const registerOutputs = (
     layouts: {
       A4: accountStatementTemplate({
         key: "bookkeeping.account-statement",
-        partyLabel: "Cari",
+        partyLabel: program.say("Cari"),
       }),
     },
     title: (record) => titled(OUTPUT.statement, accountOf(record).card.name),
@@ -245,7 +279,7 @@ const registerOutputs = (
     ) ?? refuse("NOT_FOUND", "Mektup bulunamadı.");
   outputs.register({
     code: OUTPUT.letter,
-    layouts: { A4: LETTER_TEMPLATE },
+    layouts: { A4: said(LETTER_TEMPLATE) },
     title: (_record, _params, printed) =>
       titled(OUTPUT.letter, (printed["party"] as { name: string }).name),
     // The letter given is the letter kept: written once, in the operation that makes it.
@@ -274,7 +308,7 @@ const registerOutputs = (
 
   outputs.register({
     code: OUTPUT.lateness,
-    layouts: { A4: LATENESS_TEMPLATE },
+    layouts: { A4: said(LATENESS_TEMPLATE) },
     title: (record) => titled(OUTPUT.lateness, accountOf(record).card.name),
     data: (record, company) => {
       const { account } = accountOf(record);
@@ -303,8 +337,9 @@ const registerOutputs = (
 
   outputs.register({
     code: OUTPUT.accountCard,
-    layouts: { A4: CARD_TEMPLATE },
-    title: (record) => titled(OUTPUT.accountCard, accountOf(record).card.name),
+    layouts: { A4: said(CARD_TEMPLATE) },
+    title: (record) =>
+      program.say(titled(OUTPUT.accountCard, "")) + accountOf(record).card.name,
     data: (record, company) => {
       const { account, card } = accountOf(record);
       return {
@@ -342,13 +377,25 @@ const registerOutputs = (
     movementId,
     totals,
     type,
-  }: CommercialDocument) =>
-    accountId === null || movementId === null || !COLLECTED_TYPES.includes(type)
+  }: CommercialDocument): AccountLine | null => {
+    if (accountId === null || !COLLECTED_TYPES.includes(type)) return null;
+    // Its own debt, or the lines of the plan that wrote it.
+    const own =
+      movementId !== null
+        ? [id]
+        : read
+            .all<{ id: string }>(
+              `SELECT pa.id FROM ${PLAN_LINES} AND pa.source_id = ?`,
+              id
+            )
+            .map((line) => line.id);
+    return own.length === 0
       ? null
       : accountLine(statementOf(accountId, {}), {
           document: totals.payable,
-          own: [id],
+          own,
         });
+  };
   const templates = commercialDocumentTemplates(undefined, {
     beforeFooter: ACCOUNT_LINE_PARTIAL,
   });
@@ -364,6 +411,7 @@ const registerOutputs = (
     outputs.register({
       code,
       layouts,
+      choices: DOCUMENT_RULES[code] ?? {},
       title: (record) => {
         const document = documentOf(record);
         return [
@@ -438,6 +486,10 @@ const registerOutputs = (
       sessionPrintData(sessionOf(record), { company, texts: MONEY_TEXTS }),
     frozen: (record) => sessionOf(record).session.status === "closed",
   });
+  return {
+    accountLineOf: (document) => accountOfDocument(documentOf(document)),
+  };
 };
 
+export type { OutputFaces };
 export { registerOutputs };

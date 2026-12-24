@@ -1,5 +1,4 @@
 import {
-  ALL_RECORDS,
   isExported,
   isImported,
 } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -16,8 +15,8 @@ const transferModule = ({
   program,
 }: BookkeepingWorld): OperationTable =>
   transferOps(operations, {
-    exports: ALL_RECORDS.filter(isExported),
-    imports: ALL_RECORDS.filter(isImported),
+    exports: program.records.filter(isExported),
+    imports: program.records.filter(isImported),
     ops,
     journal: context.journal,
     term: program.term,

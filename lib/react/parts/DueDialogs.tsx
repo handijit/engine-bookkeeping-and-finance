@@ -34,6 +34,8 @@ type DueRow = {
     | "cheque"
     | "promissory_note";
   readonly account: string | null;
+  /** The invoice the debt is of, when it is one's. */
+  readonly document: string | null;
   readonly name: string;
   readonly reference: string;
   readonly description: string;
@@ -58,7 +60,12 @@ const refusedAt = (failure: unknown, field: string): { error?: string } => {
 };
 
 /** Ertele: the day it is expected on instead, and why. */
-const PostponeDialog: FC<DueDialogProps> = ({ due, onClose, onSaved }) => {
+const PostponeDialog: FC<
+  Omit<DueDialogProps, "due"> & {
+    /** The debt's movement, whose it is and the day it is expected on. */
+    readonly due: Pick<DueRow, "due_date" | "id" | "name">;
+  }
+> = ({ due, onClose, onSaved }) => {
   const { call } = useBooks();
   const today = todayIso();
   const first = addDays(due.due_date > today ? due.due_date : today, 7);

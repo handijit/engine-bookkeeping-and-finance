@@ -1,4 +1,5 @@
 import { BILLING_SCHEDULE_RECORD_TYPES } from "@handijitcom/domain-billing-schedule";
+import { COMMERCIAL_DOCUMENT_RECORD_TYPES } from "@handijitcom/domain-commercial-document";
 import { UNDUE_KINDS } from "@handijitcom/domain-party";
 
 import { SUPPLIER_TYPES } from "./records/billing";
@@ -8,6 +9,8 @@ const quoted = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
 
 const RUN = BILLING_SCHEDULE_RECORD_TYPES.recurringRun;
+const ACCRUAL = BILLING_SCHEDULE_RECORD_TYPES.accrual;
+const DOCUMENT = COMMERCIAL_DOCUMENT_RECORD_TYPES.document;
 
 /** The day a record was postponed to, by its type and id in SQL; null when it was not. */
 const postponedTo = (key: string): string =>
@@ -81,7 +84,8 @@ const DUE_LINE_SQL = `SELECT o.movement_id AS id,
 
 /**
  * Everything the company is still to be paid or to pay, read from the open debts themselves, so
- * that nothing kept beside them can fall behind: the open invoices and hand-written debts, the
+ * that nothing kept beside them can fall behind: the open invoices, line by line when a plan
+ * (`plan`) wrote their debt, the hand-written debts, the
  * planned payments nobody has paid, and the cheques and notes that wait for their day (they have
  * closed the debt they were given for).
  */
@@ -90,10 +94,10 @@ const DUE_SQL = `SELECT o.movement_id AS id, m.version, m.created_at, m.updated_
     CASE o.side WHEN 'debit' THEN 'receivable' ELSE 'payable' END AS direction,
     CASE WHEN doc.id IS NOT NULL THEN 'invoice' WHEN o.kind = 'opening' THEN 'opening'
       ELSE 'movement' END AS kind,
-    o.account_id AS account, c.name, c.name_sort,
+    o.account_id AS account, doc.id AS document, c.name, c.name_sort,
     c.search || ' ' || COALESCE(doc.search, '') AS search,
-    COALESCE(CASE WHEN doc.type IN (${quoted(SUPPLIER_TYPES)}) THEN doc.external_ref END,
-      doc.number, m.reference) AS reference,
+    COALESCE(CASE WHEN plan.id IS NOT NULL THEN m.description
+      WHEN doc.type IN (${quoted(SUPPLIER_TYPES)}) THEN doc.external_ref END, doc.number, m.reference) AS reference,
     m.description, m.date, m.due_date AS original_date, ${OPEN_DAY} AS due_date,
     m.amount, o.open_amount, o.currency,
     CAST(ROUND(o.open_amount * m.rate / 1000000.0) AS INTEGER) AS open_base
@@ -101,19 +105,21 @@ const DUE_SQL = `SELECT o.movement_id AS id, m.version, m.created_at, m.updated_
   JOIN party_movement m ON m.id = o.movement_id
   JOIN party_account a ON a.id = o.account_id
   JOIN party_contact c ON c.id = a.contact_id
-  LEFT JOIN commercialdocument_document doc ON m.source_type = 'commercialdocument.document'
-    AND doc.id = m.source_id
+  LEFT JOIN billingschedule_accrual plan ON m.source_type = '${ACCRUAL}' AND plan.id = m.source_id
+    AND plan.plan_id IS NOT NULL AND plan.source_type = '${DOCUMENT}'
+  LEFT JOIN commercialdocument_document doc
+    ON doc.id = CASE m.source_type WHEN '${DOCUMENT}' THEN m.source_id ELSE plan.source_id END
   WHERE ${FALLS_DUE}
   UNION ALL
   SELECT run.id, run.version, run.created_at, run.updated_at, '${RUN}', run.id, 'payable', 'planned',
-    NULL, task.name, task.name_sort, task.search, '', COALESCE(task.note, ''), run.date, run.date,
+    NULL, NULL, task.name, task.name_sort, task.search, '', COALESCE(task.note, ''), run.date, run.date,
     ${RUN_DAY}, run.amount, run.amount,
     task.currency, run.amount
   FROM ${RUN_FROM}
   UNION ALL
   SELECT q.id, q.version, q.created_at, q.updated_at, '${CHEQUE_TARGET}', q.id,
     CASE q.direction WHEN 'received' THEN 'receivable' ELSE 'payable' END, q.kind,
-    q.party_account_id, COALESCE(q.party_name, q.drawer_name, ''),
+    q.party_account_id, NULL, COALESCE(q.party_name, q.drawer_name, ''),
     COALESCE(qc.name_sort, q.party_name, q.drawer_name, ''), q.search, q.serial_no,
     COALESCE(q.note, ''), COALESCE(q.issue_date, q.due_date), q.due_date, q.due_date, q.amount,
     q.amount, q.currency, q.amount_base

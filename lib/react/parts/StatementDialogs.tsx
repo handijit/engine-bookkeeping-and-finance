@@ -109,7 +109,7 @@ const MatchDialog: FC<MatchDialogProps> = ({
   onClose,
   onSaved,
 }) => {
-  const { call, lower, term } = useBooks();
+  const { call, lower, say, term } = useBooks();
   const { amount, currency, id } = line;
   const isIn = amount > 0;
   const first = offer?.target ?? null;
@@ -271,7 +271,7 @@ const MatchDialog: FC<MatchDialogProps> = ({
                 options={[
                   {
                     value: "account",
-                    label: isIn ? "Tahsilat" : "Cariye ödeme",
+                    label: isIn ? "Tahsilat" : say("Cariye ödeme"),
                   },
                   { value: "category", label: isIn ? "Gelir" : "Gider" },
                   {

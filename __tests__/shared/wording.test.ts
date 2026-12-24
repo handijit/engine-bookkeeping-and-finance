@@ -1,8 +1,9 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import {
   ALL_RECORDS,
+  defineBookkeepingProgram,
   reportsOf,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import { describe, expect, it } from "vitest";
@@ -52,7 +53,9 @@ describe("the words a user reads", () => {
 
   it("start the button of every small list with “Yeni”", () => {
     const labels = [
-      ...read("lib/react/parts/lists.tsx").matchAll(/addLabel="([^"]+)"/gu),
+      ...read("lib/react/parts/lists.tsx").matchAll(
+        /addLabel=(?:\{say\()?"([^"]+)"/gu
+      ),
     ].map(([, label = ""]) => label);
     expect(labels).toHaveLength(8);
     for (const label of labels) expect(label).toMatch(/^Yeni /u);
@@ -62,5 +65,95 @@ describe("the words a user reads", () => {
     expect(read("host/sample.ts")).not.toMatch(
       /Ziraat|Garanti|Halkbank|Akbank|İş Bankası|Yapı Kredi|Vakıf|QNB|Denizbank/iu
     );
+  });
+});
+
+/** The word "cari" in any of its forms, as a whole word. */
+const CARI =
+  /(?<!\p{L})cari(?:ler|leri|lerin|yi|ye|nin|den|de|si|sinde)?(?!\p{L})/iu;
+
+describe("a program that calls a cari a customer", () => {
+  const program = defineBookkeepingProgram({
+    id: "deneme",
+    name: "Deneme",
+    glyph: "program-frame",
+    terms: {
+      account: "Müşteri",
+      "due.plural": "Tahsilat",
+      movement: "Hareket",
+    },
+  });
+
+  it("puts its own word in a sentence with the ending it had", () => {
+    expect(
+      program.say("Cariyi seçin; carinin borcu Cariler > Vadeler sayfasında.")
+    ).toBe(
+      "Müşteriyi seçin; müşterinin borcu Müşteriler > Tahsilat sayfasında."
+    );
+    expect(program.say("Hangi caride, hangi carilere, carisinde?")).toBe(
+      "Hangi müşteride, hangi müşterilere, müşterisinde?"
+    );
+    // Words that only begin so are other words.
+    expect(program.say("Cariyer, carioğlu, vadeleri")).toBe(
+      "Cariyer, carioğlu, vadeleri"
+    );
+  });
+
+  it("has every other term follow from it, but the ones the program says itself", () => {
+    expect(program.term("account.plural")).toBe("Müşteriler");
+    expect(program.term("contactGroup.acc")).toBe("müşteri grubunu");
+    expect(program.term("movement")).toBe("Hareket");
+    expect(program.term("due.plural")).toBe("Tahsilat");
+  });
+
+  it("reads no “cari” in its records, reports and printouts", () => {
+    const labels: string[] = [];
+    const walk = (value: unknown): void => {
+      if (typeof value !== "object" || value === null) return;
+      for (const [key, part] of Object.entries(value))
+        if (typeof part !== "string") walk(part);
+        else if (/^(?:label|title|description|help|placeholder)$/u.test(key))
+          labels.push(part);
+    };
+    walk(program.records);
+    walk(program.reportsOf([30, 60, 90]));
+    walk(program.reportGroups);
+    labels.push(
+      ...Object.values(program.outputNames),
+      ...Object.values(program.terms)
+    );
+    expect(labels.length).toBeGreaterThan(200);
+    expect(labels.filter((label) => CARI.test(label))).toEqual([]);
+  });
+
+  it("reads none on its pages either: every sentence there with the word is said", () => {
+    const found = globSync("lib/react/{pages,parts}/*.tsx").flatMap((path) =>
+      [
+        // Texts in quotes, whose nearest call before them is `say`.
+        ...read(path).matchAll(/(\w*\(\s*)?(["`])((?:(?!\2)[^\\\n])*)\2/gu),
+      ]
+        .filter(([, call = "", , text = ""]) => {
+          const written = text.replaceAll(/\$\{[^}]*\}/gu, "");
+          return CARI.test(written) && !call.startsWith("say(");
+        })
+        .map(([, , , text]) => text)
+    );
+    // Labels kept in tables, said where they are drawn.
+    expect(found).toEqual([
+      "Cariye iade et",
+      "Cariden geri al",
+      "Portföydekileri bir cariye ciro et",
+    ]);
+  });
+
+  it("needs a word that takes the same endings", () => {
+    expect(() =>
+      defineBookkeepingProgram({
+        id: "deneme",
+        name: "Deneme",
+        glyph: "program-frame",
+        terms: { account: "Danışan" },
+      })
+    ).toThrow(TypeError);
   });
 });

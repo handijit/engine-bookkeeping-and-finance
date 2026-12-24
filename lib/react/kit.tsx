@@ -12,12 +12,17 @@ import { Button, toast, UIVariant } from "@handijitcom/ui";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
+type Books = Engine<BookkeepingProgramDefinition> &
+  Pick<BookkeepingProgramDefinition, "say">;
+
 /** A page of a list as the data process answers it. */
 type Page<T> = { readonly rows: readonly T[]; readonly total: number };
 
-/** The engine as this program's pages use it. */
-const useBooks = (): Engine<BookkeepingProgramDefinition> =>
-  useEngine<BookkeepingProgramDefinition>();
+/** The engine as this program's pages use it; `say` puts the program's words in a sentence. */
+const useBooks = (): Books => {
+  const books = useEngine<BookkeepingProgramDefinition>();
+  return { ...books, say: books.profile.say };
+};
 
 /** The files kept beside a cari, over main's own channel; null in a program without them. */
 const AttachmentsContext = createContext<AttachmentApi | null>(null);

@@ -214,7 +214,7 @@ type LineDialogProps = {
 
 /** One line of the notebook: what it says, and taking it back by the line that reverses it. */
 const LineDialog: FC<LineDialogProps> = ({ line, onClose, onReversed }) => {
-  const { call } = useBooks();
+  const { call, say } = useBooks();
   const act = useAct();
   const readOnly = useReadOnly();
   const load = useLoad(
@@ -254,7 +254,7 @@ const LineDialog: FC<LineDialogProps> = ({ line, onClose, onReversed }) => {
       <WriteFormDialog
         isOpen
         onClose={onClose}
-        title="Cari hareketi"
+        title={say("Cari hareketi")}
         submitLabel="Hareketi sil"
         onSubmit={onClose}
       >
@@ -266,7 +266,7 @@ const LineDialog: FC<LineDialogProps> = ({ line, onClose, onReversed }) => {
       isOpen
       kind="destructive"
       onClose={onClose}
-      title="Cari hareketi"
+      title={say("Cari hareketi")}
       confirmLabel="Hareketi sil"
       cancelLabel="Kapat"
       description="Silinen hareket hesap dökümünden çıkar; borç yeniden hesaplanır."
@@ -399,7 +399,7 @@ const DocumentsCard: FC<{
   readonly account: string;
   readonly revision: number;
 }> = ({ account, revision }) => {
-  const { term } = useBooks();
+  const { say, term } = useBooks();
   const navigation = useNavigation<Route>();
   const list = useList<DocumentRow>(
     "billing.document:list",
@@ -413,7 +413,9 @@ const DocumentsCard: FC<{
       {rows.length === 0 && !list.isLoading ? (
         <EmptyState
           title="Henüz belge yok."
-          description="Bu cariye kestiğiniz ve ondan aldığınız belgeler burada listelenir."
+          description={say(
+            "Bu cariye kestiğiniz ve ondan aldığınız belgeler burada listelenir."
+          )}
         />
       ) : (
         <DataTable<DocumentRow>
@@ -428,7 +430,7 @@ const DocumentsCard: FC<{
               id,
             })
           }
-          columns={documentColumns(true)}
+          columns={documentColumns(null)}
         />
       )}
       <MoreRows list={list} />
@@ -441,7 +443,7 @@ const ChequesCard: FC<{
   readonly account: string;
   readonly revision: number;
 }> = ({ account, revision }) => {
-  const { term } = useBooks();
+  const { say, term } = useBooks();
   const navigation = useNavigation<Route>();
   const list = useList<ChequeRow>(
     "cheques.cheque:list",
@@ -455,7 +457,9 @@ const ChequesCard: FC<{
       {rows.length === 0 && !list.isLoading ? (
         <EmptyState
           title="Henüz çek ya da senet yok."
-          description="Bu cariden aldığınız ve ona verdiğiniz evraklar burada listelenir."
+          description={say(
+            "Bu cariden aldığınız ve ona verdiğiniz evraklar burada listelenir."
+          )}
         />
       ) : (
         <DataTable<ChequeRow>
@@ -467,7 +471,7 @@ const ChequesCard: FC<{
           onRowActivate={({ id }) =>
             navigation.navigate({ view: "cheque", id })
           }
-          columns={chequeColumns(true)}
+          columns={chequeColumns(null)}
         />
       )}
       <MoreRows list={list} />
@@ -502,7 +506,7 @@ const AccountPage: FC<AccountPageProps> = ({
   tab = "summary",
   sections,
 }) => {
-  const { call, has, lower, print, term } = useBooks();
+  const { call, has, lower, print, say, term } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
@@ -1004,8 +1008,10 @@ const AccountPage: FC<AccountPageProps> = ({
         onClose={close}
         kind="destructive"
         title={`${account.name} silinsin mi?`}
-        description="Hareketi olan cari silinmez; artık kullanmıyorsanız durumunu Pasif yapın."
-        confirmLabel="Cariyi sil"
+        description={say(
+          "Hareketi olan cari silinmez; artık kullanmıyorsanız durumunu Pasif yapın."
+        )}
+        confirmLabel={say("Cariyi sil")}
         onConfirm={async () => {
           close();
           if (

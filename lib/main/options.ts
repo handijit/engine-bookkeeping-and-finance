@@ -2,11 +2,7 @@ import { engineProgramOptions } from "@handijitcom/app-kit/program";
 import type { ProgramOptions } from "@handijitcom/app-kit/program";
 import { createAttachmentExtension } from "@handijitcom/domain-attachment/electron";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
-import {
-  ATTACHMENTS_CHANNEL,
-  BOOKKEEPING_CHANNELS,
-  OUTPUT_NAMES,
-} from "@handijitcom/engine-bookkeeping-and-finance";
+import { ATTACHMENTS_CHANNEL } from "@handijitcom/engine-bookkeeping-and-finance";
 import { app, nativeImage, shell } from "electron";
 
 type BookkeepingProgramOptions = ReturnType<typeof engineProgramOptions> &
@@ -22,7 +18,7 @@ const bookkeepingProgramOptions = (
   program: BookkeepingProgramDefinition
 ): BookkeepingProgramOptions => ({
   ...engineProgramOptions({
-    channels: BOOKKEEPING_CHANNELS,
+    channels: program.channels,
     mainWrites: [ATTACHMENTS_CHANNEL],
     jobs: [
       {
@@ -54,7 +50,7 @@ const bookkeepingProgramOptions = (
         }) as unknown as NonNullable<ProgramOptions["extension"]>,
       }
     : {}),
-  outputs: () => ({ titleOf: (output: string) => OUTPUT_NAMES[output] }),
+  outputs: () => ({ titleOf: (output: string) => program.outputNames[output] }),
 });
 
 export type { BookkeepingProgramOptions };

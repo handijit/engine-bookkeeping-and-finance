@@ -106,8 +106,16 @@ const lira = (amount: number): number => amount / 100;
  * line under its accounting code, and the month locked behind it.
  */
 const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
-  const { clock, operations, outputs, periods, product, read, treasury } =
-    world;
+  const {
+    clock,
+    operations,
+    outputs,
+    periods,
+    product,
+    program,
+    read,
+    treasury,
+  } = world;
   const codes = world.store<CodeRow>("account_map");
   const runs = world.store<RunRow>("export_run");
 
@@ -140,7 +148,7 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
       } = {}
     ): CodeLine => ({
       ...source,
-      group: CODE_GROUPS[source.type],
+      group: program.say(CODE_GROUPS[source.type]),
       label,
       value,
       suggestion: SUGGESTED_CODES[suggested] ?? null,
@@ -402,8 +410,8 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
               { header: "Belge no", width: 20 },
               { header: "Hesap kodu", width: 14 },
               { header: "Ne için", width: 28 },
-              { header: "Cari kodu", width: 12 },
-              { header: "Cari", width: 30 },
+              { header: program.say("Cari kodu"), width: 12 },
+              { header: program.say("Cari"), width: 30 },
               { header: "Vergi no", width: 14 },
               { header: "Açıklama", width: 36 },
               { header: "Borç", kind: "money" },

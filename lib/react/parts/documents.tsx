@@ -79,13 +79,19 @@ const OTHER_NEW: readonly DocumentType[] = [
   "expense_voucher",
   "proforma",
 ];
+/** The same of a program that keeps customers alone: nothing it buys with. */
+const CUSTOMER_NEW: readonly DocumentType[] = [
+  "sales_dispatch",
+  "expense_voucher",
+  "proforma",
+];
 
 const isDebt = (type: string): boolean => DEBT_TYPES.includes(type);
 const isDispatch = (type: string): boolean => DISPATCH_TYPES.includes(type);
 
-/** The columns of a list of documents; a cari's own page leaves its name out. */
+/** The columns of a list of documents; `account` heads whose each is, null on a cari's own page. */
 const documentColumns = (
-  isOfAccount = false
+  account: string | null
 ): DataTableColumn<DocumentRow>[] => [
   {
     key: "number",
@@ -93,12 +99,12 @@ const documentColumns = (
     isAlwaysVisible: true,
     render: (row) => row.number ?? "Taslak",
   },
-  ...(isOfAccount
+  ...(account === null
     ? []
     : [
         {
           key: "party_name",
-          label: "Cari",
+          label: account,
           isAlwaysVisible: true,
           render: (row: DocumentRow) => row.party_name ?? "–",
         },
@@ -148,6 +154,7 @@ export {
   documentColumns,
   isDebt,
   isDispatch,
+  CUSTOMER_NEW,
   OTHER_NEW,
   stateOf,
   TYPE_ACTIONS,

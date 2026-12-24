@@ -607,6 +607,7 @@ const ROUTES = [
     },
   },
   section("Firma"),
+  section("Belge seçenekleri"),
   section("Belge serileri", ["Yeni belge serisi"]),
   section("Cihazlar"),
   ...["Örnek veri", "Yedekleme", "Lisans"].map((name) => section(name)),

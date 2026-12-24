@@ -21,7 +21,14 @@ export {
 } from "./shared/cheque-form";
 export type { ChequeForm, ChequePart } from "./shared/cheque-form";
 export { DISPATCH_INVOICED, DOCUMENT_VOID } from "./shared/document-sql";
-export { DUE_DAY, DUE_LINE_SQL, DUE_SQL, FALLS_DUE } from "./shared/due-sql";
+export {
+  DUE_DAY,
+  DUE_LINE_SQL,
+  DUE_SQL,
+  FALLS_DUE,
+  OPEN_DAY,
+  OPEN_FROM,
+} from "./shared/due-sql";
 export {
   FIRST_FORM,
   FORM_PAPERS,
@@ -60,6 +67,14 @@ export {
   SERVICE_RECORDS,
 } from "./shared/records";
 export { REPORT_GROUPS, reportsOf } from "./shared/reports";
+export type { BookkeepingPoints, BookkeepingSector } from "./shared/sector";
+export {
+  DOCUMENT_OPEN,
+  IS_PLANNED,
+  PLAN_DAY,
+  planMovements,
+  PLAN_LINES,
+} from "./shared/plan-sql";
 export { overLimit, unpaidPapers } from "./shared/risk-sql";
 export { ENGINE_TERMS } from "./shared/terms";
 export { MONEY_TEXTS, TREASURY_WORDS } from "./shared/treasury-texts";

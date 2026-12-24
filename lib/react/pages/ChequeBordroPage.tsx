@@ -15,7 +15,7 @@ import {
 import { useState } from "react";
 import type { FC } from "react";
 
-import { countText, MoreRows, moneyText, useList } from "../kit";
+import { countText, MoreRows, moneyText, useBooks, useList } from "../kit";
 import { useMoveForm } from "../parts/ChequeDialogs";
 import { chequeColumns, MOVES } from "../parts/cheques";
 import type { ChequeRow } from "../parts/cheques";
@@ -68,6 +68,7 @@ const WAYS: readonly {
 
 /** Bordro: what is done, to which cheques, and where they go; one step for all of them. */
 const ChequeBordroPage: FC = () => {
+  const { say, term } = useBooks();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
   const [wayId, setWayId] = useState("collection");
@@ -88,7 +89,7 @@ const ChequeBordroPage: FC = () => {
   return (
     <Wizard
       title="Bordro hazırla"
-      finishLabel={MOVES[way.to]}
+      finishLabel={say(MOVES[way.to])}
       isDirty={picked.length > 0 || form.isDirty}
       onCancel={leave}
       onFinish={async () => {
@@ -115,7 +116,7 @@ const ChequeBordroPage: FC = () => {
                       }}
                       options={WAYS.map(({ id, label }) => ({
                         value: id,
-                        label,
+                        label: say(label),
                       }))}
                     />
                   )}
@@ -170,7 +171,7 @@ const ChequeBordroPage: FC = () => {
                         />
                       ),
                     },
-                    ...chequeColumns().filter(
+                    ...chequeColumns(term("account")).filter(
                       ({ key }) => key !== "status" && key !== "place"
                     ),
                   ]}

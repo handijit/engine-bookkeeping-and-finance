@@ -82,8 +82,17 @@ type Route =
   | { readonly view: "report"; readonly id: string }
   | { readonly view: "period"; readonly tab?: PeriodTab }
   | { readonly view: "period-close" }
+  | {
+      /** A screen of the program's sector package: `sector:` and the screen's id. */
+      readonly view: `sector:${string}`;
+      readonly id?: string;
+      readonly tab?: string;
+    }
   | { readonly view: "import" }
   | { readonly view: "settings"; readonly section?: SettingsSectionId };
+
+/** A sector's screen as the program is on it. */
+type SectorRoute = Extract<Route, { readonly view: `sector:${string}` }>;
 
 export type {
   AccountsTab,
@@ -93,5 +102,6 @@ export type {
   PeriodTab,
   ProductsTab,
   Route,
+  SectorRoute,
   TreasuryTab,
 };

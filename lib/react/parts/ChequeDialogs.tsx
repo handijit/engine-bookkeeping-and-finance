@@ -103,7 +103,7 @@ const ChequeEntryDialog: FC<ChequeEntryDialogProps> = ({
   onClose,
   onSaved,
 }) => {
-  const { call, print, term } = useBooks();
+  const { call, print, say, term } = useBooks();
   const isTaken = direction === "received";
   const [account, setAccount] = useState<AccountRow | null>(known ?? null);
   const [kind, setKind] = useState<ChequeKind>("cheque");
@@ -284,7 +284,7 @@ const ChequeEntryDialog: FC<ChequeEntryDialogProps> = ({
           <FormGridItem span={6}>
             <TextField
               label={kind === "cheque" ? "Keşideci" : "Borçlu"}
-              hint="Carinin kendisiyse boş bırakın."
+              hint={say("Carinin kendisiyse boş bırakın.")}
               value={drawer}
               onChange={setDrawer}
             />
@@ -636,14 +636,15 @@ const ChequeMoveDialog: FC<ChequeMoveDialogProps> = ({
   onClose,
   onSaved,
 }) => {
+  const { say } = useBooks();
   const { check, content, error, isDirty, run } = useMoveForm([cheque], to);
   const [isSaving, setSaving] = useState(false);
   return (
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title={`${MOVES[to]} · ${kindOfCheque(cheque.kind)} ${cheque.number}`}
-      submitLabel={MOVES[to]}
+      title={`${say(MOVES[to])} · ${kindOfCheque(cheque.kind)} ${cheque.number}`}
+      submitLabel={say(MOVES[to])}
       onSubmit={async () => {
         if (check() !== null) return;
         setSaving(true);
@@ -680,7 +681,7 @@ const TakeBackChequeDialog: FC<TakeBackChequeDialogProps> = ({
   onClose,
   onDone,
 }) => {
-  const { call } = useBooks();
+  const { call, say } = useBooks();
   const { cheque, events } = view;
   const [reason, setReason] = useState("");
   const [failure, setFailure] = useState<unknown>(null);
@@ -727,7 +728,9 @@ const TakeBackChequeDialog: FC<TakeBackChequeDialogProps> = ({
             value={
               isEntry
                 ? `Evrakın girişi (${formatDate(last?.date ?? cheque.dueDate)}); kayıt listeden kalkar.`
-                : `${MOVES[last?.status ?? cheque.status]} (${formatDate(last?.date ?? cheque.dueDate)}); para ve cari hareketi de geri alınır.`
+                : say(
+                    `${MOVES[last?.status ?? cheque.status]} (${formatDate(last?.date ?? cheque.dueDate)}); para ve cari hareketi de geri alınır.`
+                  )
             }
           />
         </FormGridItem>
