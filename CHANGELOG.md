@@ -29,7 +29,8 @@ All notable changes to this package are documented here. The format follows
   it opens again with all that was its own, until something new is written for the one that stayed
   (`party.duplicates.merged` / `.unmerge`). A sector's own rows go back too when it moves them with its record
   store (`registry.contactMoves`). The tasks the day's scans open do not stop it, and are found again for both
-  (`registry.scans`); one the user answered does.
+  (`registry.scans`); one the user answered does. A closed month stops neither, and its
+  figures stay as they were.
 - What is out of use (a closed till, goods no longer sold) is offered in no form and no cell.
 
 ### Changed

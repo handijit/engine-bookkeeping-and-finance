@@ -232,6 +232,64 @@ describe("two cards made one", () => {
     expect(tried).toBeGreaterThanOrEqual(checked.length);
   });
 
+  it("passes a month closed before the merge or since, and leaves its figures", () => {
+    let engine: BookkeepingWorld | undefined;
+    const books = openBooks({
+      sector: {
+        sample: SAMPLE,
+        operations: (world) => {
+          engine = world;
+          return {};
+        },
+      },
+    });
+    books.call("sample.load");
+    const world = engine as BookkeepingWorld;
+    const closed = () =>
+      world.data.db
+        .prepare(
+          `SELECT id, date, due_date, kind, side, amount, amount_base, currency, reversed_by
+             FROM party_movement WHERE date <= '2026-12-31' ORDER BY id`
+        )
+        .all();
+    const merge = (keep: string, gone: string) =>
+      books.call("party.duplicates.merge", { keep, merge: gone });
+    const unmerge = (keep: string) =>
+      books.call("party.duplicates.unmerge", {
+        merge: books.call<{ id: string }>("party.duplicates.merged", {
+          account: keep,
+        }).id,
+      });
+    // The sample's caris, and two that both have a devir in the month.
+    const keep = books.account("Yılmaz", { opening_balance: 50_000 });
+    const twin = books.account("Yılmaz Ticaret", { opening_balance: 30_000 });
+    const others = books
+      .list("party.account", { limit: 200 })
+      .filter(({ id }) => id !== keep.id && id !== twin.id);
+    const before = rowsOf(world);
+    const figures = closed();
+
+    merge(keep.id, twin.id);
+    expect(books.get("party.account", keep.id)).toMatchObject({
+      opening_balance: 80_000,
+      balance: 80_000,
+    });
+    books.later(20);
+    books.call("settings.period.lock", { through: "2026-12-31" });
+    unmerge(keep.id);
+    const rows = { ...rowsOf(world), access_period_lock: [] };
+    expect({ ...before, access_period_lock: [] }).toEqual(rows);
+
+    for (const gone of [twin, ...others]) {
+      merge(keep.id, gone.id);
+      expect(closed()).toEqual(figures);
+      unmerge(keep.id);
+      expect({ ...rowsOf(world), access_period_lock: [] }).toEqual(rows);
+    }
+    expect(closed()).toEqual(figures);
+    expect(world.data.journal.verify().ok).toBe(true);
+  });
+
   it("stays one once something was written for the one that stayed", () => {
     const books = openBooks();
     const [keep, gone] = [books.account("Ada"), books.account("Ada Yılmaz")];
