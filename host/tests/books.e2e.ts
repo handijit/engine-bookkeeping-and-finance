@@ -171,7 +171,14 @@ test("a small company's books, from the first card to the count", async () => {
   await test.step("two cards of one customer become one, with both debts", async () => {
     await openCard(page, "Ali Demir Ticaret");
     await menu(page, "Cariler");
-    await openRow(page.getByRole("row", { name: /Ali Demir 0532/ }));
+    // By its own name, whole: the merged-away card is another row whose name begins the same.
+    await openRow(
+      page.getByRole("row").filter({
+        has: page
+          .locator("[data-ui-record-link]")
+          .filter({ hasText: /^\s*Ali Demir\s*$/ }),
+      })
+    );
     await more(page, "Başka cari ile birleştir");
     await dialog(page).getByRole("combobox").first().click();
     await page.keyboard.type("Ticaret");
@@ -300,9 +307,11 @@ test("a small company's books, from the first card to the count", async () => {
     await page.getByRole("option", { name: /“Nakliye bedeli” yaz/ }).click();
     const cells = page.getByRole("row", { name: /Nakliye bedeli/ });
     await cells.getByRole("gridcell").nth(3).click();
-    await expect(cells.getByText("%20")).toBeVisible();
     await page.keyboard.type("1000");
     await page.keyboard.press("Enter");
+    // VAT is said once, under the lines, never in one.
+    await expect(cells).not.toContainText("%20");
+    await expect(page.getByText("KDV %20", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /^Taslağı kaydet/ }).click();
     await expect(page.getByText(/Taslak kaydedildi/).last()).toBeVisible();
     await quiet(page);
