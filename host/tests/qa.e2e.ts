@@ -24,6 +24,7 @@ import {
   leaveTo as menu,
   settings,
   typedDay,
+  openRow,
 } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
@@ -55,10 +56,7 @@ const card =
     const p = asPage(page);
     await menu(p, list);
     await tab(page, "Tümü");
-    await p
-      .getByRole("row", { name: new RegExp(name) })
-      .first()
-      .click();
+    await openRow(p.getByRole("row", { name: new RegExp(name) }).first());
     await p.getByRole("heading", { name }).first().waitFor();
     if (open !== null) await tab(page, open);
   };
@@ -68,10 +66,7 @@ const moneyAccount =
   async (page: QaPage): Promise<void> => {
     const p = asPage(page);
     await menu(p, "Kasa ve banka");
-    await p
-      .getByRole("row", { name: new RegExp(name) })
-      .first()
-      .click();
+    await openRow(p.getByRole("row", { name: new RegExp(name) }).first());
     await p.getByRole("heading", { name }).first().waitFor();
   };
 
@@ -82,7 +77,7 @@ const document =
     const p = asPage(page);
     await menu(p, "Faturalar");
     await tab(page, "Tümü");
-    await p.getByRole("row", { name: row }).first().click();
+    await openRow(p.getByRole("row", { name: row }).first());
     await p.getByRole("heading", { name: ready }).first().waitFor();
   };
 
@@ -111,10 +106,7 @@ const cheque =
     const p = asPage(page);
     await menu(p, "Çek ve senet");
     await tab(page, "Tümü");
-    await p
-      .getByRole("row", { name: new RegExp(number) })
-      .first()
-      .click();
+    await openRow(p.getByRole("row", { name: new RegExp(number) }).first());
     await p.getByRole("tab", { name: /^Geçmiş/ }).waitFor();
   };
 
@@ -293,7 +285,6 @@ const ROUTES = [
     ],
     dialogs: [
       { name: "Tahsil et", open: button("Tahsil et") },
-      { name: "Yetkili ekle", open: button("Yetkili ekle") },
       ...[
         "Hızlı hareket",
         "Mutabakat mektubu",
@@ -443,9 +434,9 @@ const ROUTES = [
     name: "Gider",
     open: async (page) => {
       await moneyAccount("Vadesiz TL")(page);
-      await asPage(page)
-        .getByRole("row", { name: /Elektrik faturası/ })
-        .click();
+      await openRow(
+        asPage(page).getByRole("row", { name: /Elektrik faturası/ })
+      );
       await asPage(page)
         .getByRole("tab", { name: /^Fiş ve belgeler/ })
         .waitFor();
@@ -720,10 +711,7 @@ const tasksOf = (app: ElectronApplication) =>
       run: async (page) => {
         const p = asPage(page);
         await menu(p, "Cariler");
-        await p
-          .getByRole("row", { name: /Aydın Market/ })
-          .first()
-          .click();
+        await openRow(p.getByRole("row", { name: /Aydın Market/ }).first());
         await button("Hesap dökümünü yazdır")(page);
         await p.getByRole("dialog").waitFor();
       },

@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { menu, slow } from "./drive";
+import { menu, slow, openRow } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 const HELD = 1500;
@@ -47,7 +47,7 @@ test("a write that ends after its page was left pulls nobody back", async () => 
 
   await test.step("an invoice made of a dispatch", async () => {
     await documents(page, "İrsaliyeler");
-    await row(page, /Marmara Otel/).click();
+    await openRow(row(page, /Marmara Otel/));
     await press(page, "Faturala");
     await leaves(page);
     await documents(page, "Taslak");
@@ -56,7 +56,7 @@ test("a write that ends after its page was left pulls nobody back", async () => 
 
   await test.step("a return made of an invoice", async () => {
     await documents(page, "Ödenmemiş");
-    await row(page, /Çınar Kafe.*Kısmen/).click();
+    await openRow(row(page, /Çınar Kafe.*Kısmen/));
     await choose(page, "İadesini kes");
     await leaves(page);
     await documents(page, "Taslak");
@@ -64,7 +64,7 @@ test("a write that ends after its page was left pulls nobody back", async () => 
   });
 
   await test.step("a draft taken away", async () => {
-    await row(page, /Çınar Kafe/).click();
+    await openRow(row(page, /Çınar Kafe/));
     await choose(page, "Taslağı sil");
     await page
       .getByRole("alertdialog")

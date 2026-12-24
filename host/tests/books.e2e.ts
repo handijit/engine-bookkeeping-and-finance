@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { answerDialogs, menu, settings } from "./drive";
+import { answerDialogs, menu, settings, openRow } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 const folder = mkdtempSync(join(tmpdir(), "books-"));
@@ -43,7 +43,7 @@ const more = async (page: Page, item: string): Promise<void> => {
 const openCard = async (page: Page, name: string): Promise<void> => {
   await menu(page, "Cariler");
   await tab(page, "Tümü");
-  await page.getByRole("row", { name: new RegExp(name) }).click();
+  await openRow(page.getByRole("row", { name: new RegExp(name) }));
   await expect(page.getByRole("heading", { name }).first()).toBeVisible();
 };
 
@@ -84,7 +84,7 @@ test("a small company's books, from the first card to the count", async () => {
     await menu(page, "Cariler");
     await tab(page, "Tümü");
     await expect(page.getByText("1 cari", { exact: true })).toBeVisible();
-    await page.getByRole("row", { name: /Ali Demir/ }).click();
+    await openRow(page.getByRole("row", { name: /Ali Demir/ }));
   });
 
   await test.step("a debt and a payment are written, the wrong one is taken back", async () => {
@@ -171,7 +171,7 @@ test("a small company's books, from the first card to the count", async () => {
   await test.step("two cards of one customer become one, with both debts", async () => {
     await openCard(page, "Ali Demir Ticaret");
     await menu(page, "Cariler");
-    await page.getByRole("row", { name: /Ali Demir 0532/ }).click();
+    await openRow(page.getByRole("row", { name: /Ali Demir 0532/ }));
     await more(page, "Başka cari ile birleştir");
     await dialog(page).getByRole("combobox").first().click();
     await page.keyboard.type("Ticaret");
@@ -239,7 +239,7 @@ test("a small company's books, from the first card to the count", async () => {
     await dialog(page).getByRole("textbox", { name: "Ad" }).fill("Yakıt");
     await save(page);
     await menu(page, "Kasa ve banka");
-    await page.getByRole("row", { name: /Merkez kasa/ }).click();
+    await openRow(page.getByRole("row", { name: /Merkez kasa/ }));
     await page.getByRole("button", { name: "Gider yaz" }).click();
     await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("250");
     await dialog(page)

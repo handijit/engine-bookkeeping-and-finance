@@ -1,7 +1,7 @@
 // The parts every program shares, driven in the built host as a user does.
 import { expect, test } from "@playwright/test";
 
-import { menu, settings } from "./drive";
+import { menu, settings, openRow } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 test("the shared parts work in the built host", async () => {
@@ -55,7 +55,7 @@ test("the program is read-only while its license is not valid", async () => {
   await menu(page, "Cariler");
   await greyed("Yeni cari");
   await tab("Tümü");
-  await page.getByRole("row", { name: /Bereket Lokantası/ }).click();
+  await openRow(page.getByRole("row", { name: /Bereket Lokantası/ }));
   await greyed("Tahsil et");
   await open("Hesap dökümünü yazdır");
   await page.getByRole("button", { name: "Diğer işlemler" }).click();
@@ -109,10 +109,7 @@ test("the program is read-only while its license is not valid", async () => {
     ).toBeDisabled();
   await page.keyboard.press("Escape");
   await tab("Tümü");
-  await page
-    .getByRole("row", { name: /Çınar Kafe.*Kısmen/ })
-    .first()
-    .click();
+  await openRow(page.getByRole("row", { name: /Çınar Kafe.*Kısmen/ }).first());
   await greyed("Tahsil et");
   await open("Yazdır");
   await page
@@ -128,7 +125,7 @@ test("the program is read-only while its license is not valid", async () => {
   await page.keyboard.press("Escape");
   await menu(page, "Ürünler");
   await greyed("Yeni ürün");
-  await page.getByRole("row", { name: /Bulgur 5 kg/ }).click();
+  await openRow(page.getByRole("row", { name: /Bulgur 5 kg/ }));
   await greyed("Stok girişi");
   await menu(page, "Kasa ve banka");
   await greyed("Gider yaz");
@@ -149,7 +146,7 @@ test("the program is read-only while its license is not valid", async () => {
   ).toBeVisible();
   await greyed("Gün sonu yap");
   await menu(page, "Kasa ve banka");
-  await page.getByRole("row", { name: /Vadesiz TL/ }).click();
+  await openRow(page.getByRole("row", { name: /Vadesiz TL/ }));
   for (const name of ["Gider yaz", "Virman"]) await greyed(name);
   await page.getByRole("button", { name: "Diğer işlemler" }).click();
   for (const name of ["Gelir yaz", "Bilgileri düzenle", "Kullanımdan kaldır"])
@@ -158,7 +155,7 @@ test("the program is read-only while its license is not valid", async () => {
       name
     ).toBeDisabled();
   await page.keyboard.press("Escape");
-  await page.getByRole("row", { name: /Elektrik faturası/ }).click();
+  await openRow(page.getByRole("row", { name: /Elektrik faturası/ }));
   await greyed("Geri al");
   await tab("Fiş ve belgeler");
   await greyed("Dosya ekle");
@@ -190,12 +187,12 @@ test("the program is read-only while its license is not valid", async () => {
   for (const name of ["Durdur", "Sil"]) await greyed(name);
   await menu(page, "Çek ve senet");
   for (const name of ["Çek ya da senet al", "Tahsile ver"]) await greyed(name);
-  await page.getByRole("row", { name: /4471833/ }).click();
+  await openRow(page.getByRole("row", { name: /4471833/ }));
   await greyed("Tahsile ver");
   await tab("Evrak görseli");
   await greyed("Dosya ekle");
   await menu(page, "Kasa ve banka");
-  await page.getByRole("row", { name: /Vadesiz TL/ }).click();
+  await openRow(page.getByRole("row", { name: /Vadesiz TL/ }));
   await tab("Ekstre eşleştirme");
   for (const name of [
     "Kesin önerileri onayla",

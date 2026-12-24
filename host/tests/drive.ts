@@ -1,5 +1,5 @@
 // What every host test does: go to a menu item or a settings section, answer the file dialogs.
-import type { ElectronApplication, Page } from "@playwright/test";
+import type { ElectronApplication, Locator, Page } from "@playwright/test";
 
 /** The day `days` before today, as the program's own clock has it. */
 export const daysAgo = (days: number): readonly [number, number, number] => {
@@ -77,3 +77,10 @@ export const slow = (
     },
     { channel, milliseconds }
   );
+
+/** Opens a record from its row by its name: a value beside it may be edited in its own cell. */
+export const openRow = async (row: Locator): Promise<void> => {
+  await row.waitFor();
+  const name = row.locator("[data-ui-record-link]");
+  await ((await name.count()) > 0 ? name.first() : row).click();
+};

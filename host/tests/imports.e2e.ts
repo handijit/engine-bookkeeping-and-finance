@@ -8,7 +8,14 @@ import { writeXlsx } from "@handijitcom/data/sheet";
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import { answerDialogs, daysAgo, menu, settings, typedDay } from "./drive";
+import {
+  answerDialogs,
+  daysAgo,
+  menu,
+  settings,
+  typedDay,
+  openRow,
+} from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 /** A cell; a day as `[year, month, day]`, typed as text in the CSV and as a date in Excel. */
@@ -97,9 +104,7 @@ const KINDS: readonly Kind[] = [
     ],
     open: async (page) => {
       await menu(page, "Cariler");
-      await row(page, /Aydın Market/)
-        .first()
-        .click();
+      await openRow(row(page, /Aydın Market/).first());
       await tab(page, "Hesap dökümü");
     },
     seen: /Eski defterden.*432,00/,
@@ -186,9 +191,7 @@ test("every kind of list comes from a CSV and an Excel file", async () => {
       ]);
       await answerDialogs(app, { open: path, save: path });
       await menu(page, "Kasa ve banka");
-      await row(page, /Vadesiz TL/)
-        .first()
-        .click();
+      await openRow(row(page, /Vadesiz TL/).first());
       await tab(page, "Ekstre eşleştirme");
       await button(page, "Ekstre yükle").click();
       await button(page, "Dosya seç").click();
