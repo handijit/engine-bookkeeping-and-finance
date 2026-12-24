@@ -28,6 +28,11 @@ All notable changes to this package are documented here. The format follows
   wait for their first printout, so a choice or a logo changed since leaves them as they were.
 - A preview keeps nothing (`outputs.render`, `outputs.merge`).
 
+### Fixed
+
+- Ayarlar › Cihazlar and the pre-printed form's trial sheet name the form's parts in the program's own words
+  ("Müşteri adı ve adresi"), and the fields of Cihazlar stand in the section's margin.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

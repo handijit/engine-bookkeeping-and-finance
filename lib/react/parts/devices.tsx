@@ -1,5 +1,5 @@
 import { useSettingsForm } from "@handijitcom/app-kit/program-react";
-import { SettingsGroup } from "@handijitcom/app-kit/react";
+import { SettingsGroup, SettingsRow } from "@handijitcom/app-kit/react";
 import { ITEM_LABEL_SIZES } from "@handijitcom/domain-stock";
 import {
   CHEQUE_PARTS,
@@ -48,15 +48,20 @@ const useReceiptSettings = (): Saved => {
     isSaving,
     onSave: save,
     content: (
-      <SegmentedControl<"page" | "roll">
-        label="Makbuz ve gün sonu kâğıdı"
-        options={[
-          { value: "page", label: "A5 ve A4 sayfa" },
-          { value: "roll", label: "80 mm fiş" },
-        ]}
-        value={form === true ? "roll" : "page"}
-        onChange={(paper) => setForm(paper === "roll")}
-      />
+      <SettingsRow
+        label="Kâğıt"
+        hint="Fiş yazıcınız varsa 80 mm’yi seçin; makbuz ve gün sonu tutanağı fişe basılır."
+      >
+        <SegmentedControl<"page" | "roll">
+          label="Makbuz ve gün sonu kâğıdı"
+          options={[
+            { value: "page", label: "A5 ve A4 sayfa" },
+            { value: "roll", label: "80 mm fiş" },
+          ]}
+          value={form === true ? "roll" : "page"}
+          onChange={(paper) => setForm(paper === "roll")}
+        />
+      </SettingsRow>
     ),
   };
 };
@@ -184,12 +189,13 @@ const ShiftFields: FC<ShiftFieldsProps> = ({
   shifts = {},
   errors,
   onChange,
-}) =>
-  [{ id: PAGE_PART, label: whole }, ...parts].flatMap(({ id, label }) =>
+}) => {
+  const { say } = useBooks();
+  return [{ id: PAGE_PART, label: whole }, ...parts].flatMap(({ id, label }) =>
     (["x", "y"] as const).map((axis) => (
       <MmField
         key={`${id}.${axis}`}
-        label={`${label}: ${axis === "x" ? "sağa" : "aşağı"}`}
+        label={`${say(label)}: ${axis === "x" ? "sağa" : "aşağı"}`}
         error={errors[`${id}.${axis}`]}
         value={shifts[id]?.[axis] ?? ""}
         onChange={(text) =>
@@ -201,6 +207,7 @@ const ShiftFields: FC<ShiftFieldsProps> = ({
       />
     ))
   );
+};
 
 /** The pre-printed invoice form's paper and what is moved on it. */
 const useInvoiceFormSettings = (): Saved => {
@@ -391,7 +398,11 @@ const useDeviceSettings = (): Saved => {
       <>
         {parts.map(({ content, id, title }) => (
           <SettingsGroup key={id} title={title}>
-            {content}
+            {id === "receipt" ? (
+              content
+            ) : (
+              <div className="hd-settings-block">{content}</div>
+            )}
           </SettingsGroup>
         ))}
       </>

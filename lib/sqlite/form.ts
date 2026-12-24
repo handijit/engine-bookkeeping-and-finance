@@ -11,6 +11,7 @@ import {
   FORM_PARTS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type {
+  BookkeepingProgramDefinition,
   FormPaper,
   FormPart,
   InvoiceForm,
@@ -216,12 +217,16 @@ const drawForm = (
 };
 
 /** The form's own names in frames, printed on it to see where the printer puts them. */
-const drawCalibration = (form: InvoiceForm, css: string): Drawn => {
+const drawCalibration = (
+  form: InvoiceForm,
+  css: string,
+  say: BookkeepingProgramDefinition["say"]
+): Drawn => {
   const template = templateOf(form, 1, 1);
   const named = calibrationTemplate(template, form.page).template;
   const labels = new Map<string, string>([
-    ...FORM_PARTS.map(({ id, label }) => [id, label] as const),
-    ["address", "Cari adresi"],
+    ...FORM_PARTS.map(({ id, label }) => [id, say(label)] as const),
+    ["address", say("Cari adresi")],
     ["totals0", "Toplamlar"],
     ["name0", "Satırlar"],
     ["quantity0", "Miktar"],

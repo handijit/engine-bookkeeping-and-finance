@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   ALL_RECORDS,
   defineBookkeepingProgram,
+  FORM_PARTS,
   reportsOf,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import { describe, expect, it } from "vitest";
@@ -97,6 +98,12 @@ describe("a program that calls a cari a customer", () => {
     expect(program.say("Cariyer, carioğlu, vadeleri")).toBe(
       "Cariyer, carioğlu, vadeleri"
     );
+  });
+
+  it("names the parts of its pre-printed form in its own words", () => {
+    const labels = FORM_PARTS.map(({ label }) => program.say(label));
+    expect(labels).toContain("Müşteri adı ve adresi");
+    expect(labels.join(" ")).not.toMatch(/cari/iu);
   });
 
   it("has every other term follow from it, but the ones the program says itself", () => {

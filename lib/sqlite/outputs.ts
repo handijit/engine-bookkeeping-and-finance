@@ -447,7 +447,7 @@ const registerOutputs = (
     if (layout !== FORM_LAYOUT) return null;
     const form = settings.read(SETTING.invoiceForm) as unknown as InvoiceForm;
     return record === FORM_TRIAL
-      ? drawCalibration(form, stylesheet)
+      ? drawCalibration(form, stylesheet, program.say)
       : drawForm(form, documentOf(record), stylesheet);
   });
   documentOutput(OUTPUT.invoice, {
