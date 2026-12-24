@@ -1,17 +1,24 @@
 import {
   ProgramRecordDialog,
   useLoad,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import {
   ListPage,
   useLanding,
   useNavigation,
 } from "@handijitcom/app-kit/react";
+import type { RecordCell } from "@handijitcom/app-kit/records";
 import {
   MONEY_ACCOUNT_KINDS,
   MONEY_KINDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
-import { DataTable, formatDate, StatusBadge } from "@handijitcom/ui";
+import {
+  DataTable,
+  formatDate,
+  RecordLink,
+  StatusBadge,
+} from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC, ReactNode } from "react";
@@ -32,6 +39,7 @@ import { CashCategoryList, MatchRuleList, QuickTextList } from "../parts/lists";
 import { EntryDialog, MoveDialog } from "../parts/MoneyDialogs";
 import type { MoneyAccount } from "../parts/MoneyDialogs";
 import type { Route, TreasuryTab } from "../routes";
+import { closedColumns } from "../parts/cells";
 
 type MovementRow = {
   readonly id: string;
@@ -68,16 +76,23 @@ const owes = ({
 }: Pick<MoneyAccount, "balance" | "kind">): boolean =>
   !MONEY_KINDS.includes(kind) && balance < 0;
 
-const ACCOUNT_COLUMNS: DataTableColumn<MoneyAccount>[] = [
+const accountColumns = (
+  cells: (key: string) => RecordCell<MoneyAccount>,
+  open: (row: MoneyAccount) => void
+): DataTableColumn<MoneyAccount>[] => [
   {
     key: "name",
     label: "Ad",
     isAlwaysVisible: true,
-    render: (row) => row.name,
+    readOnly: "page",
+    render: (row) => (
+      <RecordLink onOpen={() => open(row)}>{row.name}</RecordLink>
+    ),
   },
   {
     key: "kind",
     label: "Tür",
+    readOnly: "page",
     render: (row) =>
       row.is_active ? (
         kindOf(row.kind)
@@ -89,6 +104,7 @@ const ACCOUNT_COLUMNS: DataTableColumn<MoneyAccount>[] = [
     key: "balance",
     label: "Bakiye",
     isMoney: true,
+    readOnly: "computed",
     isAlwaysVisible: true,
     render: (row) => moneyText(owes(row) ? null : row.balance, row.currency),
   },
@@ -96,23 +112,26 @@ const ACCOUNT_COLUMNS: DataTableColumn<MoneyAccount>[] = [
     key: "debt",
     label: "Borç",
     isMoney: true,
+    readOnly: "computed",
     render: (row) => moneyText(owes(row) ? -row.balance : null, row.currency),
   },
   {
     key: "limit",
     label: "Limit",
     isMoney: true,
+    ...cells("credit_limit"),
     render: (row) => moneyText(row.credit_limit, row.currency),
   },
   {
     key: "available",
     label: "Kullanılabilir",
     isMoney: true,
+    readOnly: "computed",
     render: (row) => moneyText(row.available, row.currency),
   },
 ];
 
-const MOVEMENT_COLUMNS: DataTableColumn<MovementRow>[] = [
+const MOVEMENT_COLUMNS = closedColumns<MovementRow>("log", [
   { key: "date", label: "Tarih", render: (row) => formatDate(row.date) },
   {
     key: "category",
@@ -144,7 +163,7 @@ const MOVEMENT_COLUMNS: DataTableColumn<MovementRow>[] = [
     isAlwaysVisible: true,
     render: (row) => moneyText(row.money_out, row.currency),
   },
-];
+]);
 
 /** The small lists of the page, after its records (TASARIM section 2). */
 const PANELS: readonly {
@@ -208,6 +227,11 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
   const list = isAccounts ? accounts : movements;
   const shown = list.data?.rows.length ?? 0;
   const definition = recordOf(isAccounts ? "money_account" : "cash_movement");
+  const cells = useProgramRecordCells<MoneyAccount>("money_account", {
+    onChanged: reload,
+  });
+  const openAccount = ({ id }: MoneyAccount): void =>
+    navigation.navigate({ view: "money-account", id });
   const close = (): void => setDialog(null);
   const newAccount = {
     label: "Yeni kasa ya da banka",
@@ -325,10 +349,8 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
             label="Kasa ve bankalar"
             rows={accounts.data?.rows ?? []}
             getRowKey={(row) => row.id}
-            onRowActivate={({ id }) =>
-              navigation.navigate({ view: "money-account", id })
-            }
-            columns={ACCOUNT_COLUMNS}
+            onRowActivate={openAccount}
+            columns={accountColumns(cells, openAccount)}
           />
         ) : (
           <DataTable<MovementRow>

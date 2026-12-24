@@ -1,4 +1,7 @@
-import { useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useLoad,
+  useProgramRecordCells,
+} from "@handijitcom/app-kit/program-react";
 import {
   DebtorsTable,
   ListPage,
@@ -10,6 +13,7 @@ import {
   DataTable,
   formatDate,
   formatPhone,
+  RecordLink,
   StatusBadge,
 } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
@@ -205,17 +209,24 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
         }
       : {}),
   });
+  const cells = useProgramRecordCells<AccountRow>("account", {
+    onChanged: reload,
+  });
   const columns: DataTableColumn<AccountRow>[] = [
     {
       key: "name",
       label: term("account"),
       isAlwaysVisible: true,
       ...sorted("name"),
-      render: (row) => row.name,
+      readOnly: "page",
+      render: (row) => (
+        <RecordLink onOpen={() => open(row.id)}>{row.name}</RecordLink>
+      ),
     },
     {
       key: "phone",
       label: "Telefon",
+      ...cells("phone"),
       render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
     },
     {
@@ -224,6 +235,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
       isNumeric: true,
       isAlwaysVisible: true,
       ...sorted("balance"),
+      readOnly: "computed",
       render: (row) => balanceText(row.balance, row.currency),
     },
     {
@@ -231,6 +243,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
       label: "Vadesi geçen",
       isMoney: true,
       ...sorted("overdue"),
+      readOnly: "computed",
       render: (row) =>
         row.overdue > 0 ? (
           <StatusBadge tone="danger">
@@ -244,6 +257,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
       key: "last_movement",
       label: "Son hareket",
       ...sorted("last_movement"),
+      readOnly: "computed",
       render: (row) =>
         row.last_movement === null ? "–" : formatDate(row.last_movement),
     },

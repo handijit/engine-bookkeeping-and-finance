@@ -54,11 +54,11 @@ describe("a product", () => {
         ...input,
       })?.fields?.[0]?.field;
     expect(refused({ opening_stock: ONE })).toBe("opening_stock");
-    expect(refused({ critical: ONE })).toBe("critical");
-    const loose = books.product("Bardak", {
-      track_stock: false,
-      critical: null,
-    });
+    // A critical level is not asked of it: one it had goes with the stock it kept.
+    const loose = books.product("Bardak", { critical: ONE });
+    expect(
+      books.save("catalog.product", { track_stock: false }, loose)
+    ).toMatchObject({ track_stock: false, critical: null });
     expect(
       books.refused("catalog.stock.enter", { product: loose.id, quantity: ONE })
     ).toMatchObject({ code: "WRONG_STATUS" });

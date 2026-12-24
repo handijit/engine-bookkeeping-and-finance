@@ -165,6 +165,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
               {
                 key: "day",
                 label: "Söz tarihi",
+                readOnly: "final",
                 isAlwaysVisible: true,
                 render: (row) => formatDate(row.promised_on),
               },
@@ -172,17 +173,20 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
                 key: "amount",
                 label: "Tutar",
                 isMoney: true,
+                readOnly: "final",
                 render: (row) => moneyText(row.amount, row.currency),
               },
               {
                 key: "paid",
                 label: "Ödenen",
                 isMoney: true,
+                readOnly: "computed",
                 render: (row) => moneyText(row.paid, row.currency),
               },
               {
                 key: "status",
                 label: "Durum",
+                readOnly: "computed",
                 render: (row) => (
                   <StatusBadge tone={STATUSES[row.status].tone}>
                     {STATUSES[row.status].label}
@@ -192,6 +196,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
               {
                 key: "note",
                 label: "Not",
+                readOnly: "final",
                 render: (row) => row.note ?? "–",
               },
               {
@@ -249,12 +254,14 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
               {
                 key: "text",
                 label: "Not",
+                readOnly: "log",
                 isAlwaysVisible: true,
                 render: (row) => row.text,
               },
               {
                 key: "at",
                 label: "Yazıldığı zaman",
+                readOnly: "log",
                 render: (row) => formatDateTime(row.createdAt),
               },
               {

@@ -2,9 +2,11 @@ import { formatRate } from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
   useLoad,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import {
   ContentCard,
+  LeaveQuestion,
   RecordPage,
   TableCard,
   useLanding,
@@ -33,9 +35,12 @@ import {
   FormGridItem,
   formatPhone,
   ReadOnlyValue,
+  RecordLink,
   StatusBadge,
+  textCell,
   UISize,
   UIVariant,
+  useDraftRows,
 } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC, ReactNode } from "react";
@@ -67,6 +72,7 @@ import { PaymentDialog } from "../parts/PaymentDialog";
 import { StatementCard } from "../parts/StatementCard";
 import type { StatementLine } from "../parts/StatementCard";
 import type { Route } from "../routes";
+import { closedColumns, useNewRow } from "../parts/cells";
 
 type Account = AccountRow &
   Readonly<Record<string, unknown>> & {
@@ -120,6 +126,7 @@ type Movement = {
 type Person = {
   readonly id: string;
   readonly version: number;
+  readonly account: string;
   readonly name: string;
   readonly title: string | null;
   readonly phone: string | null;
@@ -186,7 +193,7 @@ const AgingCard: FC<AgingCardProps> = ({ title, aged, limits, currency }) => (
           amount: aged.buckets[index] ?? 0,
         })),
       ]}
-      columns={[
+      columns={closedColumns("computed", [
         {
           key: "label",
           label: "Gecikme",
@@ -201,7 +208,7 @@ const AgingCard: FC<AgingCardProps> = ({ title, aged, limits, currency }) => (
           render: (row) =>
             row.amount === 0 ? "–" : moneyText(row.amount, currency),
         },
-      ]}
+      ])}
     />
   </TableCard>
 );
@@ -291,16 +298,37 @@ type PeopleCardProps = {
   readonly account: string;
 };
 
-/** Yetkililer: whom to call at a firm. */
+/** Yetkililer: whom to call at a firm; a new one is typed in the table. */
 const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
   const act = useAct();
   const [round, reload] = useRevision();
-  const [editing, setEditing] = useState<Person | "new" | null>(null);
+  const [editing, setEditing] = useState<Person | null>(null);
   const list = useList<Person>(
     "party.person:list",
     { filters: { account: [account] } },
     round
   );
+  const cells = useProgramRecordCells<Person>("contact_person", {
+    onChanged: reload,
+  });
+  const add = useNewRow("contact_person");
+  const drafts = useDraftRows<Person>({
+    blank: () => ({
+      id: "",
+      version: 0,
+      account,
+      name: "",
+      title: null,
+      phone: null,
+      email: null,
+    }),
+    missing: ({ name }) => (name === "" ? "Ad soyadı yazın." : null),
+    onSave: async (row) => {
+      const problem = await add(row);
+      if (problem === null) reload();
+      return problem;
+    },
+  });
   const rows = list.data?.rows ?? [];
   return (
     <TableCard
@@ -309,13 +337,14 @@ const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
         <WriteButton
           type="button"
           variant={UIVariant.SECONDARY}
-          onClick={() => setEditing("new")}
+          onClick={drafts.add}
         >
           Yetkili ekle
         </WriteButton>
       }
     >
-      {rows.length === 0 && !list.isLoading ? (
+      <LeaveQuestion isDirty={drafts.hasUnsaved} />
+      {rows.length === 0 && drafts.items.length === 0 && !list.isLoading ? (
         <EmptyState
           title="Yetkili yok."
           description="Firmada kiminle görüştüğünüzü telefonuyla ekleyin."
@@ -324,31 +353,46 @@ const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
         <DataTable<Person>
           label="Yetkililer"
           rows={rows}
+          draftRows={drafts}
           isLoading={list.isLoading && list.data === null}
           error={list.error}
           getRowKey={(row) => row.id}
-          onRowActivate={(row) => setEditing(row)}
+          onRowActivate={setEditing}
           columns={[
             {
               key: "name",
               label: "Ad soyad",
               isAlwaysVisible: true,
-              render: (row) => row.name,
+              render: (row) => (
+                <RecordLink onOpen={() => setEditing(row)}>
+                  {row.name}
+                </RecordLink>
+              ),
+              // Typed in a new row; one kept already is a link that opens the person.
+              edit: textCell<Person>({
+                value: ({ name }) => name,
+                canEdit: ({ id }) => id === "",
+                onSave: () => null,
+                set: (row, name) => ({ ...row, name }),
+              }),
             },
             {
               key: "title",
               label: "Görevi",
+              ...cells("title"),
               render: (row) => row.title ?? "–",
             },
             {
               key: "phone",
               label: "Telefon",
+              ...cells("phone"),
               render: (row) =>
                 row.phone === null ? "–" : formatPhone(row.phone),
             },
             {
               key: "email",
               label: "E-posta",
+              ...cells("email"),
               render: (row) => row.email ?? "–",
             },
             {
@@ -379,10 +423,9 @@ const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
       {editing === null ? null : (
         <ProgramRecordDialog
           record="contact_person"
-          title={editing === "new" ? "Yeni yetkili" : editing.name}
+          title={editing.name}
           fields={["name", "title", "phone", "email"]}
-          initial={{ account }}
-          row={editing === "new" ? null : editing}
+          row={editing}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);

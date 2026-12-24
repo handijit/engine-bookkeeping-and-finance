@@ -23,6 +23,7 @@ import { AccountCodes } from "../parts/accounting";
 import type { CodeLine } from "../parts/accounting";
 import type { PeriodTab, Route } from "../routes";
 import { monthLabel } from "./PeriodClosePage";
+import { closedColumns } from "../parts/cells";
 
 type Lock = {
   readonly lockedThrough: string;
@@ -223,7 +224,7 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
           label="Aktarımlar"
           rows={rows}
           getRowKey={(row) => row.id}
-          columns={[
+          columns={closedColumns("log", [
             {
               key: "period",
               label: "Ay",
@@ -277,7 +278,7 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
                 </>
               ),
             },
-          ]}
+          ])}
         />
       </ListPage>
       {isLocking ? (

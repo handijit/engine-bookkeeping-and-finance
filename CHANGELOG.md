@@ -6,6 +6,23 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Values entered by hand are edited in their own cell: prices, codes, VAT rates and critical levels of
+  goods, phones, limits, recurring amounts, contact people, and every small list. The name opens the record,
+  and a column that is not edited in place says why.
+- A contact person is typed in a new row of the table; there is no window for it.
+- Etiketler lists each tag's colour; Belge serileri has "Kendiliğinden seçilir" and "Kullanımda" apart.
+
+### Changed
+
+- The lines of an issued document no longer have a VAT column: VAT is told once at the end, by its rates.
+- A critical level is asked only of goods whose stock is followed; it goes when the following is turned off.
+
+### Fixed
+
+- Two help topics had one id, so one of them could be shown in place of the other.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

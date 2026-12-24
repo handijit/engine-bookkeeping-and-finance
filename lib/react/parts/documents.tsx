@@ -1,3 +1,4 @@
+import type { DocumentLine } from "@handijitcom/domain-commercial-document";
 import {
   DEBT_TYPES,
   DISPATCH_TYPES,
@@ -12,6 +13,7 @@ import { formatDate, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
 
 import { moneyText } from "../kit";
+import { closedColumns } from "./cells";
 
 /** A document as Faturalar and a cari's page list it. */
 type DocumentRow = {
@@ -92,68 +94,77 @@ const isDispatch = (type: string): boolean => DISPATCH_TYPES.includes(type);
 /** The columns of a list of documents; `account` heads whose each is, null on a cari's own page. */
 const documentColumns = (
   account: string | null
-): DataTableColumn<DocumentRow>[] => [
-  {
-    key: "number",
-    label: "Belge no",
-    isAlwaysVisible: true,
-    render: (row) => row.number ?? "Taslak",
-  },
-  ...(account === null
-    ? []
-    : [
-        {
-          key: "party_name",
-          label: account,
-          isAlwaysVisible: true,
-          render: (row: DocumentRow) => row.party_name ?? "–",
-        },
-      ]),
-  {
-    key: "document_type",
-    label: "Tür",
-    render: (row) => typeLabel(row.document_type),
-  },
-  { key: "date", label: "Tarih", render: (row) => formatDate(row.date) },
-  {
-    key: "due_date",
-    label: "Vade",
-    render: (row) =>
-      row.due_date === null || !isDebt(row.document_type)
-        ? "–"
-        : formatDate(row.due_date),
-  },
-  {
-    key: "payable",
-    label: "Tutar",
-    isMoney: true,
-    isAlwaysVisible: true,
-    render: (row) => moneyText(row.payable, row.currency),
-  },
-  {
-    key: "open_amount",
-    label: "Kalan",
-    isMoney: true,
-    render: (row) =>
-      row.open_amount === 0 || !isDebt(row.document_type)
-        ? "–"
-        : moneyText(row.open_amount, row.currency),
-  },
-  {
-    key: "state",
-    label: "Durum",
-    render: (row) => {
-      const { label, tone } = stateOf(row.state);
-      return <StatusBadge tone={tone}>{label}</StatusBadge>;
+): DataTableColumn<DocumentRow>[] =>
+  closedColumns("final", [
+    {
+      key: "number",
+      label: "Belge no",
+      isAlwaysVisible: true,
+      render: (row) => row.number ?? "Taslak",
     },
-  },
-];
+    ...(account === null
+      ? []
+      : [
+          {
+            key: "party_name",
+            label: account,
+            isAlwaysVisible: true,
+            render: (row: DocumentRow) => row.party_name ?? "–",
+          },
+        ]),
+    {
+      key: "document_type",
+      label: "Tür",
+      render: (row) => typeLabel(row.document_type),
+    },
+    { key: "date", label: "Tarih", render: (row) => formatDate(row.date) },
+    {
+      key: "due_date",
+      label: "Vade",
+      render: (row) =>
+        row.due_date === null || !isDebt(row.document_type)
+          ? "–"
+          : formatDate(row.due_date),
+    },
+    {
+      key: "payable",
+      label: "Tutar",
+      isMoney: true,
+      isAlwaysVisible: true,
+      render: (row) => moneyText(row.payable, row.currency),
+    },
+    {
+      key: "open_amount",
+      label: "Kalan",
+      isMoney: true,
+      render: (row) =>
+        row.open_amount === 0 || !isDebt(row.document_type)
+          ? "–"
+          : moneyText(row.open_amount, row.currency),
+    },
+    {
+      key: "state",
+      label: "Durum",
+      render: (row) => {
+        const { label, tone } = stateOf(row.state);
+        return <StatusBadge tone={tone}>{label}</StatusBadge>;
+      },
+    },
+  ]);
+
+/** What a line comes to as its price is written: price × quantity less its own discount. */
+const lineAmount = ({
+  grossAmount,
+  lineDiscount,
+}: Pick<DocumentLine, "grossAmount" | "lineDiscount">): number =>
+  grossAmount - lineDiscount;
 
 export type { DocumentRow };
 export {
   documentColumns,
   isDebt,
   isDispatch,
+  lineAmount,
   CUSTOMER_NEW,
   OTHER_NEW,
   stateOf,

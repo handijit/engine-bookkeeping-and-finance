@@ -34,6 +34,7 @@ import {
 import type { Route } from "../routes";
 import { IgnoreDialog, MatchDialog, UnmatchDialog } from "./StatementDialogs";
 import type { Offer, StatementRow } from "./StatementDialogs";
+import { closedColumns } from "./cells";
 
 type State = {
   readonly counts: {
@@ -382,7 +383,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
             isLoading={list.isLoading && list.data === null}
             error={list.error}
             getRowKey={(row) => row.id}
-            columns={columns}
+            columns={closedColumns("log", columns)}
           />
         )}
       </TableCard>

@@ -41,6 +41,7 @@ import { StatementMatching } from "../parts/StatementMatching";
 import type { MoneyAccount } from "../parts/MoneyDialogs";
 import type { Route } from "../routes";
 import { kindOf, owes } from "./TreasuryPage";
+import { closedColumns } from "../parts/cells";
 
 type Account = MoneyAccount & {
   readonly bank_name: string | null;
@@ -301,7 +302,7 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
                     onRowActivate={(row) =>
                       navigation.navigate({ view: "cash-movement", id: row.id })
                     }
-                    columns={[
+                    columns={closedColumns("log", [
                       {
                         key: "date",
                         label: "Tarih",
@@ -351,7 +352,7 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
                             currency
                           ),
                       },
-                    ]}
+                    ])}
                   />
                 )}
               </TableCard>

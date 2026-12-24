@@ -57,9 +57,10 @@ import type { FC, ReactNode } from "react";
 
 import { moneyText, useAct, useBooks, useRevision } from "../kit";
 import type { AccountRow } from "../parts/AccountField";
-import { isDebt, stateOf } from "../parts/documents";
+import { isDebt, lineAmount, stateOf } from "../parts/documents";
 import { PaymentDialog } from "../parts/PaymentDialog";
 import type { Route } from "../routes";
+import { closedColumns } from "../parts/cells";
 
 type Payment = {
   readonly id: string;
@@ -276,18 +277,13 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
           ? "–"
           : line.discountRates.map((rate) => formatPct(rate)).join(" + "),
     },
-    {
-      key: "vat",
-      label: "KDV",
-      isNumeric: true,
-      render: (line) => formatPct(line.vatRate),
-    },
+    // VAT is only told at the end, by its rates (Tutar).
     {
       key: "total",
-      label: "KDV dahil",
+      label: document.pricesIncludeVat ? "Tutar (KDV dahil)" : "Tutar",
       isMoney: true,
       isAlwaysVisible: true,
-      render: (line) => moneyText(line.lineTotal, currency),
+      render: (line) => moneyText(lineAmount(line), currency),
     },
   ];
   const amount = (term_: string, value: number, isTotal = false) =>
@@ -383,7 +379,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
                     label="Satırlar"
                     rows={[...document.lines]}
                     getRowKey={(line) => line.id}
-                    columns={lineColumns}
+                    columns={closedColumns("final", lineColumns)}
                   />
                 </TableCard>
                 {view.links.length === 0 ? null : (
@@ -436,7 +432,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
                           rows={[...payments]}
                           getRowKey={(row) => `${row.id}-${String(row.amount)}`}
                           onRowActivate={openPayment}
-                          columns={[
+                          columns={closedColumns("log", [
                             {
                               key: "date",
                               label: "Tarih",
@@ -455,7 +451,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
                               isAlwaysVisible: true,
                               render: (row) => moneyText(row.amount, currency),
                             },
-                          ]}
+                          ])}
                         />
                       )}
                     </TableCard>

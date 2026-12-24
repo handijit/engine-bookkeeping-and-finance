@@ -73,6 +73,7 @@ const PRODUCT = defineRecord({
       label: "Kritik seviye",
       scale: "qty4",
       min: 0,
+      visibleWhen: { field: "track_stock", is: true },
     },
     opening_stock: {
       kind: "number",

@@ -1,0 +1,238 @@
+// The program's tables over a real company: every column a person fills by hand is edited in its
+// cell or says why not, and a cell writes what was typed.
+import type { ProgramBridge } from "@handijitcom/app-kit";
+import { useNavigation } from "@handijitcom/app-kit/react";
+import { defineBookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance";
+import { BookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance/react";
+import type { Route } from "@handijitcom/engine-bookkeeping-and-finance/react";
+import { undeclaredCells } from "@handijitcom/qa";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+
+import { SAMPLE } from "../../host/sample";
+import { openBooks } from "../support/books";
+
+const door = vi.hoisted(() => ({
+  open: (() => undefined) as (route: unknown) => void,
+}));
+// Bugün only hands the test its navigation.
+vi.mock("../../lib/react/pages/TodayPage", () => ({
+  TodayPage: () => {
+    door.open = useNavigation<Route>().navigate as typeof door.open;
+    return null;
+  },
+}));
+
+const PROGRAM = defineBookkeepingProgram({
+  id: "cells",
+  name: "Ön Muhasebe",
+  glyph: "program-frame",
+});
+const ANSWERS: Readonly<Record<string, unknown>> = {
+  "program:seen": ["first-run", "tour-offer", "whats-new.1.0.0"],
+  "program:info": { name: "Ön Muhasebe", product: "cells", version: "1.0.0" },
+  "encryption:state": { status: "off" },
+  "backup:list": [],
+};
+
+const LICENSE = {
+  status: "active",
+  holder: null,
+  keyLast4: null,
+  expiresAt: null,
+  daysLeft: null,
+  lastCheckedAt: null,
+  isLocal: true,
+  activation: { pending: false, error: null },
+};
+/** The window's own channels: the license is active, the others (theme, updates) stay silent. */
+const everyChannel = (answerOf: (channel: string) => unknown): object =>
+  new Proxy(
+    {},
+    {
+      get: (_target, channel: string) => answerOf(channel),
+      getOwnPropertyDescriptor: (_target, channel: string) => ({
+        configurable: true,
+        enumerable: true,
+        value: answerOf(channel),
+      }),
+    }
+  );
+Object.assign(window, {
+  desktop: {
+    invoke: everyChannel(
+      (channel) => () =>
+        channel === "license:get-state"
+          ? Promise.resolve(LICENSE)
+          : new Promise(() => undefined)
+    ),
+    on: everyChannel(() => () => () => undefined),
+  },
+});
+
+const settle = (ms = 60): Promise<void> =>
+  act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+  });
+const openProgram = async () => {
+  const books = openBooks({ sector: { sample: SAMPLE } });
+  books.call("sample.load");
+  const bridge: ProgramBridge = {
+    invoke: async (channel, input) => {
+      if (channel !== "program:invoke") return ANSWERS[channel] ?? null;
+      const asked = input as { channel: string; input?: unknown };
+      return books.answer(asked.channel, asked.input);
+    },
+  };
+  render(<BookkeepingProgram program={PROGRAM} bridge={bridge} />);
+  await settle();
+  const go = async (route: Route): Promise<void> => {
+    act(() => door.open(route));
+    await settle(300);
+  };
+  return { books, go };
+};
+const cellOf = (row: string, column: string): HTMLElement => {
+  const table = screen.getAllByRole("table")[0] as HTMLTableElement;
+  const index = within(table)
+    .getAllByRole("columnheader")
+    .findIndex((heading) => heading.textContent?.includes(column));
+  const line = [...(table.tBodies[0]?.rows ?? [])].find(({ textContent }) =>
+    textContent?.includes(row)
+  );
+  return line?.cells[index] as HTMLElement;
+};
+/** Presses the cell, writes in it and presses Enter. */
+const write = async (cell: HTMLElement, text: string): Promise<void> => {
+  fireEvent.click(cell.querySelector("[data-ui-cell-stop]") as HTMLElement);
+  const field = cell.querySelector("input") as HTMLInputElement;
+  fireEvent.change(field, { target: { value: text } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await settle(150);
+};
+
+test("every table says of each value whether it is edited in place", async () => {
+  const { books, go } = await openProgram();
+  const first = (record: string, query: object = {}): string =>
+    books.list(record, query)[0]?.id as string;
+  const account = first("party.account");
+  const invoice = books
+    .list("billing.document", { limit: 100 })
+    .find(({ state }) => String(state) !== "draft")?.id as string;
+  books.save("party.letter", { account, as_of: "2026-12-20" });
+  const routes: readonly Route[] = [
+    ...(["customers", "suppliers", "groups", "tags"] as const).map(
+      (tab) => ({ view: "accounts", tab }) as const
+    ),
+    ...["card", "statement", "documents", "cheques", "notes", "letters"].map(
+      (tab) => ({ view: "account", id: account, tab }) as const
+    ),
+    ...(["goods", "services", "critical", "groups", "warehouses"] as const).map(
+      (tab) => ({ view: "products", tab }) as const
+    ),
+    ...(
+      [
+        "accounts",
+        "movements",
+        "categories",
+        "quick-texts",
+        "match-rules",
+      ] as const
+    ).map((tab) => ({ view: "treasury", tab }) as const),
+    { view: "money-account", id: first("treasury.account") },
+    ...(["recurring", "all"] as const).map(
+      (tab) => ({ view: "dues", tab }) as const
+    ),
+    { view: "documents", tab: "all" },
+    { view: "document", id: invoice },
+    { view: "cheques", tab: "all" },
+    { view: "cheque", id: first("cheques.cheque"), tab: "steps" },
+    { view: "day-ends" },
+    { view: "settings", section: "series" as never },
+  ];
+  const missing: string[] = [];
+  let tables = 0;
+  for (const route of routes) {
+    await go(route);
+    const drawn = document.querySelectorAll("th[data-ui-edit]").length;
+    if (drawn === 0) missing.push(`${JSON.stringify(route)} no table`);
+    tables += drawn;
+    missing.push(
+      ...undeclaredCells().map((name) => `${JSON.stringify(route)} ${name}`)
+    );
+  }
+  expect(missing).toEqual([]);
+  expect(tables).toBeGreaterThan(0);
+});
+
+test("a price, a phone and a critical level are written in their cells", async () => {
+  const { books, go } = await openProgram();
+  const product = books.product("Hücre ürünü", { sale_price: 1_000_000 });
+  await go({ view: "products" });
+  await write(cellOf("Hücre ürünü", "Satış fiyatı"), "125,50");
+  await write(cellOf("Hücre ürünü", "Kritik seviye"), "4");
+  expect(books.get("catalog.product", product.id)).toMatchObject({
+    sale_price: 1_255_000,
+    critical: 40_000,
+  });
+
+  const account = books.account("Hücre carisi");
+  await go({ view: "accounts" });
+  await write(cellOf("Hücre carisi", "Telefon"), "0532 111 22 33");
+  expect(books.get("party.account", account.id)).toMatchObject({
+    phone: "+905321112233",
+  });
+});
+
+test("a person of a cari is typed in the table and kept when the row is left", async () => {
+  const { books, go } = await openProgram();
+  const { id } = books.account("Hücre carisi");
+  await go({ view: "account", id });
+  fireEvent.click(screen.getByRole("button", { name: "Yetkili ekle" }));
+  await settle();
+  const field = document.activeElement as HTMLInputElement;
+  fireEvent.change(field, { target: { value: "Ayşe Kaya" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await settle(150);
+  act(() => (document.activeElement as HTMLElement | null)?.blur());
+  await settle(300);
+  expect(
+    books.list("party.person", { filters: { account: [id] } })
+  ).toMatchObject([{ name: "Ayşe Kaya" }]);
+});
+
+test("an issued invoice tells its VAT once, at the end by its rates", async () => {
+  const { books, go } = await openProgram();
+  const account = books.account("Hücre carisi");
+  const line = {
+    description: "Keşif",
+    quantity: 30_000,
+    unitCode: "C62",
+    unitPrice: 1_000_000,
+    vatRate: 2_000,
+    discountRates: [1_000],
+  };
+  for (const [pricesIncludeVat, heading, amount] of [
+    [false, "Tutar", "270,00"],
+    [true, "Tutar (KDV dahil)", "270,00"],
+  ] as const) {
+    const { id, version } = books.call<{
+      id: string;
+      version: number;
+    }>("billing.document.write", {
+      type: "sales_invoice",
+      date: "2026-12-22",
+      accountId: account.id,
+      pricesIncludeVat,
+      lines: [line],
+    });
+    books.call("billing.invoice.issue", { id, version });
+    await go({ view: "document", id });
+    expect(cellOf("Keşif", heading).textContent).toContain(amount);
+    const [table] = screen.getAllByRole("table");
+    expect(table?.textContent).not.toMatch(/%\s?20/u);
+    expect(document.body.textContent).toMatch(/KDV[^0-9]*%?\s?20/u);
+  }
+});

@@ -31,6 +31,7 @@ import { ChequeMoveDialog, TakeBackChequeDialog } from "../parts/ChequeDialogs";
 import type { ChequeView } from "../parts/ChequeDialogs";
 import { chequeState, kindOfCheque, MOVES, nextOf } from "../parts/cheques";
 import type { Route } from "../routes";
+import { closedColumns } from "../parts/cells";
 
 const PICTURES = [
   { value: "on", label: "Ön yüz" },
@@ -218,7 +219,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
                   label="Geçmiş"
                   rows={events}
                   getRowKey={(row) => row.id}
-                  columns={[
+                  columns={closedColumns("log", [
                     {
                       key: "date",
                       label: "Tarih",
@@ -275,7 +276,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
                           </Button>
                         ),
                     },
-                  ]}
+                  ])}
                 />
               </TableCard>
             ),

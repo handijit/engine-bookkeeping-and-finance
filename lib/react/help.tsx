@@ -282,7 +282,7 @@ const HELP: readonly HelpArticle<Route>[] = [
     route: { view: "treasury" },
   },
   {
-    id: "statement",
+    id: "bank-statement",
     title: "Banka ekstresini eşleştirmek",
     summary: "Kasa ve banka > bankanız > Ekstre eşleştirme.",
     body: (

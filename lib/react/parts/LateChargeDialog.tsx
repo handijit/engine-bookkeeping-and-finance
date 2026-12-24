@@ -13,6 +13,7 @@ import type { FC } from "react";
 
 import { moneyText, useBooks } from "../kit";
 import type { Route } from "../routes";
+import { closedColumns } from "./cells";
 
 type Line = {
   readonly baseId: string;
@@ -90,7 +91,7 @@ const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
               rows={suggestion?.lines ?? []}
               isLoading={suggestion === null}
               getRowKey={(line) => line.baseId}
-              columns={[
+              columns={closedColumns("computed", [
                 {
                   key: "reference",
                   label: "Belge",
@@ -122,7 +123,7 @@ const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
                   render: ({ amount }) =>
                     moneyText(amount, suggestion?.currency),
                 },
-              ]}
+              ])}
             />
           </FormGridItem>
           <FormGridItem span={12}>

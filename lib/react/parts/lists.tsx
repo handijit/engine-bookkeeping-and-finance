@@ -4,6 +4,7 @@ import {
   DOCUMENT_TYPES,
   MOVEMENT_SIDES,
   QUICK_TEXT_SCOPES,
+  TAG_TONES,
   WAREHOUSE_KINDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { FC } from "react";
@@ -45,7 +46,14 @@ const TagList: FC = () => (
     label="Etiketler"
     addLabel="Yeni etiket"
     emptyMessage="Henüz etiket yok."
-    columns={[nameColumn("Etiket")]}
+    columns={[
+      nameColumn("Etiket"),
+      {
+        key: "tone",
+        label: "Renk",
+        render: (row) => labelOf(TAG_TONES, row["tone"]),
+      },
+    ]}
   />
 );
 
@@ -58,7 +66,8 @@ const CashCategoryList: FC = () => (
     fields={["name", "kind", "parent", "accounting_code"]}
     columns={[
       {
-        key: "path",
+        // Named by its whole path; pressed, it opens the category.
+        key: "name",
         label: "Ad",
         isAlwaysVisible: true,
         render: (row) => row["path"] as string,
@@ -66,6 +75,7 @@ const CashCategoryList: FC = () => (
       {
         key: "kind",
         label: "Tür",
+        readOnly: "final",
         render: (row) => labelOf(CATEGORY_KINDS, row["kind"]),
       },
       {
@@ -115,7 +125,7 @@ const QuickTextList: FC = () => (
         render: (row) => labelOf(MOVEMENT_SIDES, row["side"]),
       },
       {
-        key: "amount",
+        key: "default_amount",
         label: "Tutar",
         isMoney: true,
         render: (row) => moneyText(row["default_amount"] as number | null),
@@ -142,6 +152,7 @@ const MatchRuleList: FC = () => (
       {
         key: "target",
         label: "Ne sayılır",
+        readOnly: "page",
         isAlwaysVisible: true,
         render: (row) => (row["target_name"] as string) || "–",
       },
@@ -169,7 +180,7 @@ const ProductGroupList: FC = () => (
     columns={[
       nameColumn("Grup adı"),
       {
-        key: "count",
+        key: "product_count",
         label: "Ürün",
         isNumeric: true,
         render: (row) => String(row["product_count"]),
@@ -221,17 +232,18 @@ const SeriesList: FC = () => (
       {
         key: "document_type",
         label: "Belge türü",
+        readOnly: "final",
         render: (row) => labelOf(DOCUMENT_TYPES, row["document_type"]),
       },
       {
         key: "is_default",
-        label: "Kullanımı",
-        render: (row) =>
-          row["is_active"] !== true
-            ? "Kullanımda değil"
-            : row["is_default"] === true
-              ? "Kendiliğinden seçilir"
-              : "–",
+        label: "Kendiliğinden seçilir",
+        render: (row) => (row["is_default"] === true ? "Evet" : "–"),
+      },
+      {
+        key: "is_active",
+        label: "Kullanımda",
+        render: (row) => (row["is_active"] === true ? "Evet" : "Hayır"),
       },
     ]}
   />

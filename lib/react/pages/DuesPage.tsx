@@ -3,6 +3,7 @@ import {
   ProgramRecordDialog,
   sayError,
   useLoad,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import {
   ListPage,
@@ -24,6 +25,7 @@ import {
   ConfirmDialog,
   DataTable,
   formatDate,
+  RecordLink,
   StatusBadge,
   TableCheckbox,
   toast,
@@ -52,6 +54,7 @@ import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
 import { PaymentDialog } from "../parts/PaymentDialog";
 import type { DuesTab, Route } from "../routes";
+import { closedColumns } from "../parts/cells";
 
 type RecurringRow = Readonly<Record<string, unknown>> & {
   readonly id: string;
@@ -350,31 +353,43 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
         ),
     },
   ];
+  const cells = useProgramRecordCells<RecurringRow>("recurring", {
+    onChanged: reload,
+  });
   const recurringColumns: DataTableColumn<RecurringRow>[] = [
     {
       key: "name",
       label: "Ad",
       isAlwaysVisible: true,
-      render: (row) => row.name,
+      readOnly: "page",
+      render: (row) => (
+        <RecordLink onOpen={() => setOpen({ kind: "record", row })}>
+          {row.name}
+        </RecordLink>
+      ),
     },
     {
       key: "kind",
       label: "Günü gelince",
+      readOnly: "page",
       render: (row) => wordOf(RECURRING_KINDS, row.kind),
     },
     {
       key: "frequency",
       label: "Ne sıklıkta",
+      ...cells("frequency"),
       render: (row) => wordOf(FREQUENCIES, row.frequency),
     },
     {
       key: "next_on",
       label: "Sıradaki gün",
+      readOnly: "computed",
       render: (row) => (row.next_on === null ? "–" : formatDate(row.next_on)),
     },
     {
       key: "state",
       label: "Durum",
+      readOnly: "computed",
       render: ({ state }) => (
         <StatusBadge tone={RECURRING_TONES[state]}>
           {wordOf(RECURRING_STATES, state)}
@@ -386,6 +401,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
       label: "Tutar",
       isMoney: true,
       isAlwaysVisible: true,
+      ...cells("amount"),
       render: (row) => moneyText(row.amount, row.currency),
     },
     {
@@ -558,7 +574,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
             rows={dues.data?.rows ?? []}
             getRowKey={(row) => row.id}
             onRowActivate={openSource}
-            columns={columns}
+            columns={closedColumns("final", columns)}
             {...(letters.length === 0
               ? {}
               : {

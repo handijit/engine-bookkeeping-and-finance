@@ -142,14 +142,11 @@ const catalogModule = (
   const saveStock = (id: string, { card, values }: ProductRecordChange) => {
     const opening = values["opening_stock"] ?? null;
     const isTracked = headOf(world, id).tracked === 1;
-    if (Object.hasOwn(values, "critical")) {
-      const critical = values["critical"] as Qty4 | null;
-      if (critical !== null && !isTracked)
-        refuse("INVALID", "Stok takibi kapalı kartta kritik seviye olmaz.", {
-          field: "critical",
-        });
-      if (isTracked) item.settings({ product: id as ProductId, critical });
-    }
+    if (isTracked && Object.hasOwn(values, "critical"))
+      item.settings({
+        product: id as ProductId,
+        critical: values["critical"] as Qty4 | null,
+      });
     if (opening === null) return;
     if (card !== null)
       refuse(

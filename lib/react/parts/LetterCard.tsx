@@ -32,6 +32,7 @@ import { useState } from "react";
 import type { FC } from "react";
 
 import { balanceText, useAct, useBooks, useList, useRevision } from "../kit";
+import { closedColumns } from "./cells";
 
 type Letter = {
   readonly id: string;
@@ -277,7 +278,7 @@ const LetterCard: FC<LetterCardProps> = ({ account, revision, onWrite }) => {
             onRowActivate={(row) =>
               void print({ output: OUTPUT.letter, record: row.id })
             }
-            columns={[
+            columns={closedColumns("final", [
               {
                 key: "as_of",
                 label: "Mutabakat tarihi",
@@ -340,7 +341,7 @@ const LetterCard: FC<LetterCardProps> = ({ account, revision, onWrite }) => {
                     </>
                   ),
               },
-            ]}
+            ])}
           />
         )}
       </TableCard>

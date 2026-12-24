@@ -11,6 +11,7 @@ import { formatDate, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
 
 import { moneyText } from "../kit";
+import { closedColumns } from "./cells";
 
 /** A cheque or note as Çek ve senet and a cari's page list it. */
 type ChequeRow = {
@@ -132,7 +133,9 @@ const chequeColumns = (
   account: string | null,
   hidden: readonly string[] = []
 ): DataTableColumn<ChequeRow>[] =>
-  allColumns(account).filter(({ key }) => !hidden.includes(key as string));
+  closedColumns("final", allColumns(account)).filter(
+    ({ key }) => !hidden.includes(key as string)
+  );
 
 export type { ChequeRow };
 export { chequeColumns, chequeState, kindOfCheque, MOVES, nextOf };

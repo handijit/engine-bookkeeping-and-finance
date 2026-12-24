@@ -23,6 +23,7 @@ import {
   useSettled,
 } from "../kit";
 import type { Route } from "../routes";
+import { closedColumns } from "../parts/cells";
 
 type DayEnd = CashSession & {
   readonly name: string;
@@ -109,7 +110,7 @@ const DayEndsPage: FC = () => {
         onRowActivate={(row) =>
           void print({ output: OUTPUT.cashClose, record: row.id })
         }
-        columns={[
+        columns={closedColumns("final", [
           {
             key: "day",
             label: "Gün",
@@ -139,7 +140,7 @@ const DayEndsPage: FC = () => {
                 : `${difference > 0 ? "Fazla" : "Eksik"} ${moneyText(Math.abs(difference), currency)}`,
           },
           { key: "note", label: "Not", render: (row) => row.note ?? "–" },
-        ]}
+        ])}
       />
     </ListPage>
   );

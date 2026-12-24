@@ -2,13 +2,14 @@ import { formatPct, formatPrice, formatQuantity } from "@handijitcom/app-kit";
 import {
   ProgramRecordDialog,
   useLoad,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import {
   ListPage,
   useLanding,
   useNavigation,
 } from "@handijitcom/app-kit/react";
-import { DataTable, StatusBadge } from "@handijitcom/ui";
+import { DataTable, RecordLink, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC, ReactNode } from "react";
@@ -131,18 +132,27 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
   });
   const quantity = (value: number | null, unit: string): string =>
     value === null ? "–" : formatQuantity(value as never, 3, unit);
+  const cells = useProgramRecordCells<ProductRow>("product", {
+    onChanged: reload,
+  });
+  const open = ({ id }: ProductRow): void =>
+    navigation.navigate({ view: "product", id });
   const columns: DataTableColumn<ProductRow>[] = [
     {
       key: "name",
       label: isService ? "Hizmet" : term("product"),
       isAlwaysVisible: true,
       ...sorted("name"),
-      render: (row) => row.name,
+      readOnly: "page",
+      render: (row) => (
+        <RecordLink onOpen={() => open(row)}>{row.name}</RecordLink>
+      ),
     },
     {
       key: "code",
       label: "Kod",
       ...sorted("code"),
+      ...cells("code"),
       render: (row) => row.code,
     },
     ...(isService
@@ -153,6 +163,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
             label: "Stok",
             isNumeric: true,
             isAlwaysVisible: true,
+            readOnly: "computed",
             render: (row) =>
               !row.track_stock ? (
                 "–"
@@ -168,6 +179,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
             key: "critical",
             label: "Kritik seviye",
             isNumeric: true,
+            ...cells("critical"),
             render: (row) => quantity(row.critical, row.unit),
           },
         ] satisfies DataTableColumn<ProductRow>[])),
@@ -175,6 +187,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
       key: "vat_rate",
       label: "KDV",
       isNumeric: true,
+      ...cells("vat_rate"),
       render: (row) => formatPct(row.vat_rate as never),
     },
     {
@@ -182,6 +195,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
       label: term("salePrice"),
       isMoney: true,
       ...sorted("sale_price"),
+      ...cells("sale_price"),
       render: (row) =>
         row.sale_price === null
           ? "–"
@@ -264,9 +278,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
           label={term("product.plural")}
           rows={list.data?.rows ?? []}
           getRowKey={(row) => row.id}
-          onRowActivate={(row) =>
-            navigation.navigate({ view: "product", id: row.id })
-          }
+          onRowActivate={open}
           onSort={(field, direction) =>
             setSort({
               field,
