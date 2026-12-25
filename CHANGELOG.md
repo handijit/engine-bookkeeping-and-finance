@@ -10,7 +10,10 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- Requires @handijitcom/domain-party ^1.21.0 and @handijitcom/domain-billing-schedule ^1.5.0.
+- Requires @handijitcom/app-kit ^8.22.0, @handijitcom/domain-party ^1.22.0, @handijitcom/domain-product ^4.0.1 and
+  @handijitcom/domain-billing-schedule ^1.5.0.
+- A row stays in its place when what was written in its cell takes it out of the tab or the search (a critical
+  level in Kritik stok, a phone or a code that was searched for), until another tab, filter or search is asked for.
 
 ### Fixed
 

@@ -228,7 +228,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
           ...(tab === "dishonoured" ? {} : { action: add }),
         }}
         footer={{
-          count: countText(rows.length, list.data?.total ?? 0, "evrak"),
+          count: countText(list.data, "evrak"),
           hint: <MoreRows list={list} />,
         }}
         testId="cheques"

@@ -553,11 +553,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
           ...(isRecurring ? { action: add } : {}),
         }}
         footer={{
-          count: countText(
-            shown,
-            list.data?.total ?? 0,
-            isRecurring ? "kayıt" : lower("due")
-          ),
+          count: countText(list.data, isRecurring ? "kayıt" : lower("due")),
           hint: <MoreRows list={list} />,
         }}
         testId="dues"

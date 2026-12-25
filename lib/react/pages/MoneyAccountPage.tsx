@@ -282,7 +282,7 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
                 title="Hareketler"
                 footer={
                   <>
-                    {countText(rows.length, lines.data?.total ?? 0, "hareket")}
+                    {countText(lines.data, "hareket")}
                     <MoreRows list={lines} />
                   </>
                 }

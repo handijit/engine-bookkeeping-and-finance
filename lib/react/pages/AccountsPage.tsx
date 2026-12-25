@@ -343,7 +343,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
               }
         }
         footer={{
-          count: countText(shown, list.data?.total ?? 0, many),
+          count: countText(list.data, many),
           hint: <MoreRows list={list} />,
         }}
         testId="accounts"

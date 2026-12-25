@@ -87,7 +87,7 @@ const DayEndsPage: FC = () => {
         placeholder: "Tarih ya da kasa adı",
       }}
       footer={{
-        count: countText(rows.length, list.data?.total ?? 0, "gün"),
+        count: countText(list.data, "gün"),
         hint: <MoreRows list={list} />,
       }}
       isLoading={list.isLoading && list.data === null}

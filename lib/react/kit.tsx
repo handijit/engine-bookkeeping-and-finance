@@ -2,9 +2,13 @@ import { formatMoney } from "@handijitcom/app-kit";
 import {
   sayError,
   useEngine,
-  useLoad,
+  useMoreList,
 } from "@handijitcom/app-kit/program-react";
-import type { Engine, Load } from "@handijitcom/app-kit/program-react";
+import type {
+  Engine,
+  ListedRows,
+  MoreList,
+} from "@handijitcom/app-kit/program-react";
 import { formatBalance } from "@handijitcom/app-kit/react";
 import type { AttachmentApi } from "@handijitcom/domain-attachment";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
@@ -47,55 +51,17 @@ const useSettled = (value: string, delay = 150): string => {
   return settled;
 };
 
-const PAGE_SIZE = 100;
+type List<Row> = MoreList<Row>;
 
-type List<Row> = Load<Page<Row>> & {
-  /** Reads the next rows under those on screen; undefined when there are none. */
-  readonly more: (() => void) | undefined;
-};
-
-/** A list read a page at a time; `null` reads nothing (its tab is not open). */
+/**
+ * A list read a page at a time; `null` reads nothing (its tab is not open). A row written in its cell
+ * stays in its place until the tab, the filter or the search changes.
+ */
 const useList = <Row,>(
   channel: string | null,
   input: Readonly<Record<string, unknown>>,
   revision: number
-): List<Row> => {
-  const { call } = useBooks();
-  const asked = JSON.stringify([channel, input]);
-  const [pages, setPages] = useState({ asked, count: 1 });
-  const count = pages.asked === asked ? pages.count : 1;
-  const load = useLoad(async (): Promise<Page<Row>> => {
-    if (channel === null) return { rows: [], total: 0 };
-    // A record's list goes on from its cursor, an operation's from a row number.
-    const isRecord = channel.endsWith(":list");
-    const rows: Row[] = [];
-    let total = 0;
-    let cursor: string | null = null;
-    for (let page = 0; page < count; page += 1) {
-      const read: Partial<Page<Row>> & {
-        readonly total: number;
-        readonly nextCursor?: string | null;
-      } = await call(channel, {
-        ...input,
-        ...(isRecord ? { cursor } : { offset: rows.length }),
-        limit: PAGE_SIZE,
-      });
-      rows.push(...(read.rows ?? []));
-      total = read.total;
-      cursor = read.nextCursor ?? null;
-      if (rows.length >= total) break;
-    }
-    return { rows, total };
-  }, [asked, count, revision]);
-  const { data } = load;
-  return {
-    ...load,
-    more:
-      data === null || data.rows.length >= data.total
-        ? undefined
-        : () => setPages({ asked, count: count + 1 }),
-  };
-};
+): List<Row> => useMoreList<Row>(channel, input, [revision]);
 
 /** "Daha fazla göster" under a long list; nothing when every row is shown. */
 const MoreRows = ({
@@ -114,11 +80,14 @@ const MoreRows = ({
     </Button>
   );
 
-/** The rows on screen of all, for a list's footer. */
-const countText = (shown: number, total: number, many: string): string =>
-  shown === total
+/** The rows on screen of all, for a list's footer; one that only stays in its place is not counted. */
+const countText = (list: ListedRows<unknown> | null, many: string): string => {
+  const total = list?.total ?? 0;
+  const shown = list === null ? 0 : list.rows.length - (list.kept ?? 0);
+  return shown === total
     ? `${total.toLocaleString("tr-TR")} ${many}`
     : `${total.toLocaleString("tr-TR")} ${many} içinden ilk ${shown.toLocaleString("tr-TR")}`;
+};
 
 /** A counter that makes the lists read again. */
 const useRevision = (): readonly [number, () => void] => {
@@ -152,7 +121,6 @@ export {
   countText,
   MoreRows,
   moneyText,
-  PAGE_SIZE,
   useAct,
   useAttachmentApi,
   useBooks,

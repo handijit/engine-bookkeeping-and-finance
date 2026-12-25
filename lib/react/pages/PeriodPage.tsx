@@ -206,7 +206,7 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
           onChange: setSearch,
           placeholder: "Ay ya da yıl",
         }}
-        footer={{ count: countText(rows.length, rows.length, "aktarım") }}
+        footer={{ count: countText({ rows, total: rows.length }, "aktarım") }}
         isLoading={load.isLoading && load.data === null}
         error={load.error}
         onRetry={load.reload}

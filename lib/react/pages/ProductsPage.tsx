@@ -263,7 +263,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
               }
         }
         footer={{
-          count: countText(shown, list.data?.total ?? 0, one),
+          count: countText(list.data, one),
           hint: <MoreRows list={list} />,
         }}
         testId="products"

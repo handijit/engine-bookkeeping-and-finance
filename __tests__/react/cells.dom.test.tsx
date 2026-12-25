@@ -200,6 +200,39 @@ test("a price, a phone and a critical level are written in their cells", async (
   });
 });
 
+test("a row stays in its place when its cell takes it out of the tab, until the tab is left", async () => {
+  const { books, go } = await openProgram();
+  const product = books.product("Hücre ürünü", { critical: 40_000 });
+  const total = books.call<{ total: number }>("catalog.product:list", {
+    filters: { critical: true },
+  }).total;
+  await go({ view: "products", tab: "critical" });
+  await write(cellOf("Hücre ürünü", "Kritik seviye"), "0");
+  expect(books.get("catalog.product", product.id)).toMatchObject({
+    is_critical: false,
+  });
+  expect(cellOf("Hücre ürünü", "Kritik seviye").textContent).toMatch(/^0/);
+  // The footer counts what the tab has, not the row that only stays.
+  expect(document.body.textContent).toContain(`${String(total - 1)} ürün`);
+  expect(document.body.textContent).not.toContain("içinden ilk");
+
+  await go({ view: "products" });
+  await go({ view: "products", tab: "critical" });
+  expect(cellOf("Hücre ürünü", "Kritik seviye")).toBeUndefined();
+});
+
+test("a row found by its phone stays when the phone is corrected", async () => {
+  const { books, go } = await openProgram();
+  books.account("Hücre carisi", { phone: "+905321112233" });
+  await go({ view: "accounts" });
+  fireEvent.change(screen.getAllByRole("searchbox")[0] as HTMLElement, {
+    target: { value: "5321112233" },
+  });
+  await settle(400);
+  await write(cellOf("Hücre carisi", "Telefon"), "0533 444 55 66");
+  expect(cellOf("Hücre carisi", "Telefon").textContent).toContain("444 55 66");
+});
+
 test("a promise is corrected in its cells", async () => {
   const { books, go } = await openProgram();
   const { id } = books.account("Hücre carisi");

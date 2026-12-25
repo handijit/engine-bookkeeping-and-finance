@@ -368,7 +368,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
         }
         footer={
           <>
-            {countText(rows.length, list.data?.total ?? 0, "satır")}
+            {countText(list.data, "satır")}
             <MoreRows list={list} />
           </>
         }

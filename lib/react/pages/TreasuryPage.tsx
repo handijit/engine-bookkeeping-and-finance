@@ -335,11 +335,7 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
               }
         }
         footer={{
-          count: countText(
-            shown,
-            list.data?.total ?? 0,
-            isAccounts ? "kayıt" : "hareket"
-          ),
+          count: countText(list.data, isAccounts ? "kayıt" : "hareket"),
           hint: <MoreRows list={list} />,
         }}
         testId="treasury"

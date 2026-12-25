@@ -205,7 +205,7 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
           },
         }}
         footer={{
-          count: countText(rows.length, list.data?.total ?? 0, many),
+          count: countText(list.data, many),
           hint: <MoreRows list={list} />,
         }}
         testId="documents"
