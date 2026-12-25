@@ -277,6 +277,48 @@ describe("income and expense", () => {
       ).toMatchObject({ fields: [{ field: "category", message }] });
   });
 
+  it("keeps an expense taken back later on its day, and takes it off on that one", () => {
+    const books = openTreasury();
+    const { id } = books.spend(12_000, { vat_rate: 2_000 });
+    books.later(1);
+    books.call("treasury.movement:remove", { id, version: 1 });
+    const on = (report: string, day: string) =>
+      books.report(report, { filters: { period: { from: day, to: day } } });
+    const next = "2026-12-23";
+    expect(on("treasury.income-expense", TODAY)).toMatchObject([
+      { category: "Kira", expense: 12_000, net: -12_000 },
+    ]);
+    expect(on("treasury.income-expense", next)).toMatchObject([
+      { category: "Kira", income: 0, expense: -12_000, net: 12_000 },
+    ]);
+    expect(on("treasury.movements", next)).toMatchObject([
+      { kind_name: "Gider", money_in: 12_000, money_out: 0 },
+    ]);
+    expect(on("billing.vat", TODAY)).toMatchObject([
+      { base: 10_000, vat: 2_000 },
+    ]);
+    expect(on("billing.vat", next)).toMatchObject([
+      { base: -10_000, vat: -2_000, net_vat: -2_000 },
+    ]);
+    expect(on("dashboard.daily", TODAY)).toMatchObject([{ spent: 12_000 }]);
+    expect(on("dashboard.daily", next)).toMatchObject([
+      { spent: -12_000, till: 100_000 },
+    ]);
+  });
+
+  it("shows nothing of an expense taken back on its own day", () => {
+    const books = openTreasury();
+    const { id } = books.spend(12_000, { vat_rate: 2_000 });
+    books.call("treasury.movement:remove", { id, version: 1 });
+    expect(books.report("treasury.income-expense")).toEqual([]);
+    expect(books.report("billing.vat")).toEqual([]);
+    expect(
+      books
+        .report("treasury.movements")
+        .filter(({ kind_name: kind }) => kind === "Gider")
+    ).toEqual([]);
+  });
+
   it("never changes a line: it is taken back and written again", () => {
     const books = openTreasury();
     const { id } = books.spend(12_000);

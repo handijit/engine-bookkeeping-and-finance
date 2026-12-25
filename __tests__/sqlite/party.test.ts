@@ -351,7 +351,7 @@ describe("a payment promise (S03)", () => {
       "dashboard.report.page",
       {
         id: "party.promises",
-        request: { filters: { as_of: "2026-12-25" }, grouping: "status" },
+        request: { grouping: "status" },
       }
     );
     expect(report.rows).toHaveLength(2);
@@ -595,6 +595,14 @@ describe("the printouts of a cari", () => {
   });
 });
 
+const reportOf = (books: ReturnType<typeof openBooks>, id: string) =>
+  books
+    .call<{ rows: { values: Record<string, unknown> }[] }>(
+      "dashboard.report.page",
+      { id, request: {} }
+    )
+    .rows.map(({ values }) => values);
+
 describe("aging and the debtors", () => {
   it("split the debts by how late they are, both ways", () => {
     const books = openBooks();
@@ -627,7 +635,7 @@ describe("aging and the debtors", () => {
     const page = (id: string, filters: object = {}) =>
       books.call<{ rows: { values: Record<string, unknown> }[] }>(
         "dashboard.report.page",
-        { id, request: { filters: { as_of: TODAY, ...filters } } }
+        { id, request: { filters } }
       ).rows;
     expect(page("party.debtors")[0]?.values).toMatchObject({
       late_1: 10_000,
@@ -645,7 +653,7 @@ describe("aging and the debtors", () => {
     ).toMatchObject({ code: "INVALID" });
   });
 
-  it("say what was owed on a past day, whatever came after it", () => {
+  it("ask for no day and say what is owed today", () => {
     const books = openBooks();
     const depo = books.account("Depo", { kind: "supplier" });
     const ali = books.account("Ali Demir");
@@ -654,31 +662,82 @@ describe("aging and the debtors", () => {
     books.entry(depo, 17_000, { side: "credit", date: "2026-12-12" });
     books.entry(ali, 100_000, { date: "2026-11-01" });
     books.entry(ali, 60_000, { side: "credit", date: "2026-12-10" });
-    const page = (id: string, day: string) =>
-      books
-        .call<{ rows: { values: Record<string, unknown> }[] }>(
-          "dashboard.report.page",
-          { id, request: { filters: { as_of: day } } }
-        )
-        .rows.map(({ values }) => values);
-    expect(page("party.creditors", "2026-10-31")).toEqual([]);
-    expect(page("party.creditors", "2026-12-01")).toMatchObject([
-      { balance: 80_000, late_1: 80_000, not_due: 0, overdue_days: 30 },
-    ]);
-    expect(page("party.creditors", TODAY)).toMatchObject([
+    const page = (id: string) => reportOf(books, id);
+    expect(page("party.creditors")).toMatchObject([
       { balance: 37_000, late_1: 17_000, late_2: 20_000 },
     ]);
-    expect(page("party.debtors", "2026-12-01")).toMatchObject([
-      { balance: 100_000, late_1: 100_000 },
+    expect(page("party.debtors")).toMatchObject([
+      { balance: 40_000, late_2: 40_000 },
     ]);
-    expect(page("party.debtors", TODAY)).toMatchObject([{ balance: 40_000 }]);
-    // The report and the statement say the same of the same day.
-    expect(
-      books.call("party.account.statement", {
-        account: depo.id,
-        to: "2026-12-01",
-      })
-    ).toMatchObject({ closing: -80_000 });
+    // The day is the company's own: a month on, the same debts are older.
+    books.later(31);
+    expect(page("party.creditors")).toMatchObject([
+      { balance: 37_000, late_1: 0, late_2: 17_000, late_3: 20_000 },
+    ]);
+  });
+
+  it("say of a collection and a payment cancelled later that they were", () => {
+    const books = openBooks();
+    const till = books.save("treasury.account", { name: "Kasa", kind: "cash" });
+    const ali = books.account("Ali Demir");
+    const paid = ["collect", "pay"].map(
+      (way) =>
+        books.call<{ id: string }>(`billing.${way}`, {
+          account: ali.id,
+          amount: 5_000,
+          method: "cash",
+          place: till.id,
+          date: TODAY,
+        }).id
+    );
+    books.later(1);
+    // The payment first: the till has nothing else to give the collection back from.
+    for (const id of paid.reverse())
+      books.call("treasury.movement.takeBack", { id });
+    const { rows } = books.call<{ rows: { date: string; label: string }[] }>(
+      "party.account.statement",
+      { account: ali.id }
+    );
+    const said = (day: string) =>
+      rows
+        .filter(({ date }) => date === day)
+        .map(({ label }) => label.replace(/ \S*\d$/u, ""))
+        .sort();
+    expect(said("2026-12-22")).toEqual(["Tahsilat", "Ödeme"]);
+    expect(said("2026-12-23")).toEqual(["Tahsilat iptali", "Ödeme iptali"]);
+  });
+
+  it("keep a line deleted later on its own day, and take it off on the day it was deleted", () => {
+    const books = openBooks();
+    const ali = books.account("Ali Demir");
+    const id = books.entry(ali, 10_000, { date: "2026-12-12" });
+    const { version } = books.get("party.movement", id);
+    books.later(2);
+    books.call("party.movement:remove", { id, version });
+    const closing = (to: string) =>
+      books.call("party.account.statement", { account: ali.id, to });
+    expect(closing("2026-12-12")).toMatchObject({ closing: 10_000 });
+    expect(closing("2026-12-23")).toMatchObject({ closing: 10_000 });
+    expect(closing("2026-12-24")).toMatchObject({ closing: 0 });
+    expect(reportOf(books, "party.debtors")).toEqual([]);
+  });
+
+  it("write the difference of a corrected earlier debt on the day it is corrected", () => {
+    const books = openBooks();
+    const ali = books.account("Ali Demir", { opening_balance: 10_000 });
+    books.later(2);
+    books.save(
+      "party.account",
+      { opening_balance: 14_000 },
+      books.get("party.account", ali.id)
+    );
+    const closing = (to: string) =>
+      books.call("party.account.statement", { account: ali.id, to });
+    expect(closing("2026-12-23")).toMatchObject({ closing: 10_000 });
+    expect(closing("2026-12-24")).toMatchObject({ closing: 14_000 });
+    expect(reportOf(books, "party.debtors")).toMatchObject([
+      { balance: 14_000 },
+    ]);
   });
 
   it("are on the first page with what waits today", () => {

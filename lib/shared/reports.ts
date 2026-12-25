@@ -1,14 +1,13 @@
-import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
-import { debtorsReport, openItemsOnSql } from "@handijitcom/domain-party";
+import { todayIso, VAT_RATE_SETTING } from "@handijitcom/app-kit";
+import { debtorsReport } from "@handijitcom/domain-party";
 import type {
   ReportColumn,
   ReportDefinition,
   ReportGroup,
 } from "@handijitcom/report";
 
-import { FALLS_DUE, OPEN_DAY, openFrom } from "./due-sql";
+import { FALLS_DUE, OPEN_DAY, OPEN_FROM } from "./due-sql";
 import {
-  AS_OF_FILTER,
   CURRENCY,
   CURRENCY_FILTER,
   money,
@@ -18,10 +17,10 @@ import {
   SEARCH_FILTER,
   withCurrencyLabel,
 } from "./report-columns";
-import { BILLING_REPORTS, DAILY_REPORT } from "./reports-billing";
+import { billingReports, DAILY_REPORT } from "./reports-billing";
 import { CHEQUE_REPORTS } from "./reports-cheques";
 import { UNMATCHED } from "./reports-reconciliation";
-import { SCHEDULE_REPORTS } from "./reports-schedules";
+import { duesReport } from "./reports-schedules";
 import { TREASURY_REPORTS } from "./reports-treasury";
 
 import { ACCOUNT_CURRENCIES } from "./currency";
@@ -49,7 +48,10 @@ const KIND_SQL = `CASE c.kind ${ACCOUNT_KINDS.map(
 ).join(" ")} ELSE '' END`;
 
 /** R02, the other side: whom the company owes, split by how late each open debt is. */
-const creditorsReport = (limits: readonly number[]): ReportDefinition => {
+const creditorsReport = (
+  limits: readonly number[],
+  today: () => string
+): ReportDefinition => {
   const parts = [...limits, null].map((to, index) => {
     const from = index === 0 ? 1 : (limits[index - 1] as number) + 1;
     return {
@@ -74,7 +76,7 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
           SELECT open.*, CAST(julianday(?) - julianday(open.due) AS INTEGER) AS late
           FROM (SELECT o.account_id, o.open_amount, o.side, o.date,
               CASE WHEN ${FALLS_DUE} THEN ${OPEN_DAY} END AS due
-            FROM ${openFrom(openItemsOnSql("?"))}) open),
+            FROM ${OPEN_FROM}) open),
         aged AS (
           SELECT account_id, MIN(CASE WHEN side = 'credit' THEN date END) AS oldest,
             MIN(CASE WHEN side = 'credit' THEN due END) AS due,
@@ -91,7 +93,7 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
         JOIN party_account a ON a.id = aged.account_id AND a.deleted_at IS NULL
         JOIN party_contact c ON c.id = a.contact_id AND c.deleted_at IS NULL
         WHERE aged.balance > 0${values["overdue_only"] === true ? " AND aged.overdue_days > 0" : ""}`,
-      params: [values["as_of"] as string, values["as_of"] as string],
+      params: [today()],
     }),
     rowKey: "account_id",
     columns: [
@@ -116,7 +118,6 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
     fields: ["name_sort", "search"],
     filters: [
       SEARCH_FILTER,
-      AS_OF_FILTER,
       { key: "overdue_only", label: "Yalnız vadesi geçenler", type: "boolean" },
       CURRENCY_FILTER,
     ],
@@ -211,13 +212,13 @@ const PROMISED_PAID = `COALESCE((SELECT SUM(m.amount) FROM party_movement m
     AND m.date <= n.promise_date), 0)`;
 
 /** R05: the promises with what came of them; grouped by outcome it says the kept share. */
-const PROMISES_REPORT: ReportDefinition = {
+const promisesReport = (today: () => string): ReportDefinition => ({
   id: "party.promises",
   group: "party",
   title: "Ödeme sözleri",
   description: "Verilen sözler: kim, ne zaman, ne kadar; tutuldu mu.",
   keywords: "söz tutulma oranı tahsilat",
-  source: (values) => ({
+  source: () => ({
     sql: `SELECT t.*, CASE t.status ${PROMISE_STATUSES.map(
       ({ label, value }) => `WHEN '${value}' THEN '${label}'`
     ).join(" ")} END AS status_name, 1 AS promise_count FROM (
@@ -227,7 +228,7 @@ const PROMISES_REPORT: ReportDefinition = {
             WHEN n.promise_date < ? THEN 'broken' ELSE 'pending' END AS status, n.text AS note
         FROM party_note n JOIN party_contact c ON c.id = n.contact_id AND c.deleted_at IS NULL
         WHERE n.promise_date IS NOT NULL AND n.deleted_at IS NULL) t`,
-    params: [values["as_of"] as string],
+    params: [today()],
   }),
   rowKey: "note_id",
   columns: [
@@ -249,7 +250,6 @@ const PROMISES_REPORT: ReportDefinition = {
   fields: ["name_sort", "search", "status"],
   filters: [
     SEARCH_FILTER,
-    AS_OF_FILTER,
     {
       key: "period",
       label: "Söz tarihi",
@@ -268,7 +268,7 @@ const PROMISES_REPORT: ReportDefinition = {
     { key: "status", label: "Duruma göre", columns: ["status_name"] },
   ],
   sort: { key: "promised_on", direction: "desc" },
-};
+});
 
 const STOCK_FROM = `FROM product_product p
     JOIN product_variant v ON v.product_id = p.id AND v.deleted_at IS NULL
@@ -383,7 +383,10 @@ const priceReport = (vatRate: number): ReportDefinition => ({
 });
 
 /** R02: the party package's report, its account code said as the engine says it. */
-const debtors = (limits: readonly number[]): ReportDefinition => {
+const debtors = (
+  limits: readonly number[],
+  today: () => string
+): ReportDefinition => {
   const report = debtorsReport({
     id: "party.debtors",
     group: "party",
@@ -391,6 +394,7 @@ const debtors = (limits: readonly number[]): ReportDefinition => {
     currencies: ACCOUNT_CURRENCIES,
     dueBy: "terms",
     limits,
+    today,
   });
   return {
     ...report,
@@ -402,21 +406,23 @@ const debtors = (limits: readonly number[]): ReportDefinition => {
 
 /**
  * The engine's reports (Raporlar) with the aging columns of the settings: the screen, printout
- * and Excel of each come from it.
+ * and Excel of each come from it. A report of how things stand asks for no day: it is of `today`,
+ * the company's.
  */
 const reportsOf = (
   limits: readonly number[],
-  vatRate: number
+  vatRate: number,
+  today: () => string = todayIso
 ): readonly ReportDefinition[] =>
   [
     DAILY_REPORT,
-    debtors(limits),
-    creditorsReport(limits),
+    debtors(limits, today),
+    creditorsReport(limits, today),
     RISK_REPORT,
     BALANCES_REPORT,
-    PROMISES_REPORT,
-    ...BILLING_REPORTS,
-    ...SCHEDULE_REPORTS,
+    promisesReport(today),
+    ...billingReports(today),
+    duesReport(today),
     ...CHEQUE_REPORTS,
     ...TREASURY_REPORTS,
     UNMATCHED,

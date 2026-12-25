@@ -346,7 +346,7 @@ it.runIf(process.env["VOLUME"] === "1")(
         "aging report",
         2_000,
         "dashboard.report.page",
-        { id: "party.debtors", request: { filters: { as_of: "2026-12-22" } } },
+        { id: "party.debtors", request: {} },
       ],
       [
         "creditors report",
@@ -354,7 +354,7 @@ it.runIf(process.env["VOLUME"] === "1")(
         "dashboard.report.page",
         {
           id: "party.creditors",
-          request: { filters: { as_of: "2026-12-22" } },
+          request: {},
         },
       ],
       [

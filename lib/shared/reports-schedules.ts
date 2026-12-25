@@ -3,7 +3,6 @@ import type { ReportDefinition } from "@handijitcom/report";
 import { DUE_SQL } from "./due-sql";
 import { DUE_DIRECTIONS, DUE_KINDS } from "./records/schedules";
 import {
-  AS_OF_FILTER,
   caseOf,
   CURRENCY,
   CURRENCY_FILTER,
@@ -16,20 +15,20 @@ const wordsOf = (
 ): readonly (readonly [string, string])[] =>
   options.map(({ label, value }) => [value, label]);
 
-/** R04: what falls due and what is late, on both sides. */
-const DUES: ReportDefinition = {
+/** R04: what falls due and what is late today, on both sides. */
+const duesReport = (today: () => string): ReportDefinition => ({
   id: "schedules.dues",
   group: "schedules",
   title: "Vadesi gelen ve geçenler",
   description: "Hangi gün kimden ne alınacak, kime ne ödenecek; ne gecikti.",
   keywords: "vade ödeme tahsilat geciken yaklaşan takvim",
-  source: (values) => ({
+  source: () => ({
     sql: `SELECT due.*, ${caseOf("due.direction", wordsOf(DUE_DIRECTIONS))} AS direction_name,
         ${caseOf("due.kind", wordsOf(DUE_KINDS))} AS kind_name,
         MAX(CAST(julianday(day.today) - julianday(due.due_date) AS INTEGER), 0) AS days_late,
         due.due_date < day.today AS is_late
       FROM (${DUE_SQL}) due, (SELECT ? AS today) day`,
-    params: [values["as_of"] as string],
+    params: [today()],
   }),
   rowKey: "id",
   columns: [
@@ -51,7 +50,6 @@ const DUES: ReportDefinition = {
       type: "search",
       column: "search",
     },
-    AS_OF_FILTER,
     { key: "period", label: "Vade", type: "dateRange", column: "due_date" },
     {
       key: "direction",
@@ -73,8 +71,6 @@ const DUES: ReportDefinition = {
     { key: "name", label: "Cariye göre", columns: ["name"] },
   ],
   sort: { key: "due_date", direction: "asc" },
-};
+});
 
-const SCHEDULE_REPORTS: readonly ReportDefinition[] = Object.freeze([DUES]);
-
-export { SCHEDULE_REPORTS };
+export { duesReport };

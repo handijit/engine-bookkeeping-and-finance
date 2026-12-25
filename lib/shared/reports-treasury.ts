@@ -1,5 +1,6 @@
 import type { ReportDefinition } from "@handijitcom/report";
 
+import { MONEY_COUNTS, MONEY_FROM, MONEY_KIND } from "./money-sql";
 import { MONEY_ACCOUNT_KINDS } from "./records/treasury";
 import { caseOf, CURRENCY, CURRENCY_FILTER, money } from "./report-columns";
 import { MONEY_TEXTS } from "./treasury-texts";
@@ -9,14 +10,12 @@ const KIND_NAME = caseOf(
   ACCOUNT_KIND,
   MONEY_ACCOUNT_KINDS.map(({ label, value }) => [value, label])
 );
-const MOVEMENT_NAME = caseOf(
-  "m.kind",
-  Object.entries(MONEY_TEXTS.movementKinds)
-);
+const nameOf = (kind: string): string =>
+  caseOf(kind, Object.entries(MONEY_TEXTS.movementKinds));
+/** Which way the money of a line went at first: what takes an expense back is of the expenses. */
+const IS_INCOME = `COALESCE(c.kind, CASE WHEN COALESCE(taken.amount, m.amount) > 0
+  THEN 'income' ELSE 'expense' END) = 'income'`;
 
-/** The lines that count: neither taken back nor the line that took one back. */
-const STANDING =
-  "m.deleted_at IS NULL AND m.reversed_by IS NULL AND m.reversal_of IS NULL";
 /** What earns or spends; a transfer, a collection or an opening does neither. */
 const EARNING = `('income', 'expense', 'bank_charge', 'fx_difference', 'adjustment', 'commission',
   'count_difference')`;
@@ -42,22 +41,20 @@ const INCOME_EXPENSE: ReportDefinition = {
   title: "Gelir ve gider",
   description: "Hangi ay neye ne kadar harcadınız, ne kadar gelir yazdınız.",
   keywords: "masraf kâr zarar kategori ay gider",
-  // A correction of a closed day comes off the kind it was written under.
+  // What takes a line back comes off the kind that line was written under.
   source: `SELECT t.*, income - expense AS net FROM (
       SELECT m.id, m.date AS day, substr(m.date, 6, 2) || '.' || substr(m.date, 1, 4) AS month,
         substr(m.date, 1, 7) AS month_sort,
         COALESCE(CASE WHEN p.name IS NULL THEN c.name ELSE p.name || ' / ' || c.name END,
-          ${MOVEMENT_NAME}) AS category,
+          ${nameOf(MONEY_KIND)}) AS category,
         a.name AS account_name, m.description, m.search,
-        COALESCE(c.kind, CASE WHEN m.amount > 0 THEN 'income' ELSE 'expense' END) AS way,
-        CASE WHEN COALESCE(c.kind, CASE WHEN m.amount > 0 THEN 'income' END) = 'income'
-          THEN m.amount_base ELSE 0 END AS income,
-        CASE WHEN COALESCE(c.kind, CASE WHEN m.amount > 0 THEN 'income' END) = 'income'
-          THEN 0 ELSE -m.amount_base END AS expense
-      FROM treasury_movement m JOIN treasury_account a ON a.id = m.account_id
+        CASE WHEN ${IS_INCOME} THEN 'income' ELSE 'expense' END AS way,
+        CASE WHEN ${IS_INCOME} THEN m.amount_base ELSE 0 END AS income,
+        CASE WHEN ${IS_INCOME} THEN 0 ELSE -m.amount_base END AS expense
+      FROM ${MONEY_FROM} JOIN treasury_account a ON a.id = m.account_id
       LEFT JOIN treasury_category c ON c.id = m.category_id
       LEFT JOIN treasury_category p ON p.id = c.parent_id
-      WHERE ${STANDING} AND (m.kind IN ${EARNING} OR m.category_id IS NOT NULL)) t`,
+      WHERE ${MONEY_COUNTS} AND (${MONEY_KIND} IN ${EARNING} OR m.category_id IS NOT NULL)) t`,
   rowKey: "id",
   columns: [
     { key: "day", label: "Tarih", kind: "date", sort: true, width: 12 },
@@ -106,12 +103,12 @@ const MOVEMENTS: ReportDefinition = {
   description: "Kasaya, bankaya ve karta giren çıkan bütün para.",
   keywords: "kasa defteri banka virman tahsilat ödeme",
   source: `SELECT m.id, m.date AS day, m.created_at, a.name AS account_name, a.id AS account_id,
-      ${ACCOUNT_KIND} AS account_kind, ${MOVEMENT_NAME} AS kind_name, m.party_name,
+      ${ACCOUNT_KIND} AS account_kind, ${nameOf("m.kind")} AS kind_name, m.party_name,
       m.description, m.document_ref, m.search, m.currency,
       CASE WHEN m.amount > 0 THEN m.amount ELSE 0 END AS money_in,
       CASE WHEN m.amount < 0 THEN -m.amount ELSE 0 END AS money_out
     FROM treasury_movement m JOIN treasury_account a ON a.id = m.account_id
-    WHERE ${STANDING}`,
+    WHERE ${MONEY_COUNTS}`,
   rowKey: "id",
   columns: [
     { key: "day", label: "Tarih", kind: "date", sort: true, width: 12 },

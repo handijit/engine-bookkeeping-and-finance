@@ -206,7 +206,7 @@ describe("what falls due", () => {
     expect(
       call("dashboard.report.page", {
         id: "party.creditors",
-        request: { filters: { as_of: TODAY } },
+        request: {},
       })
     ).toMatchObject({
       rows: [{ values: { due: "2027-01-10", not_due: 2_400 } }],
@@ -238,7 +238,7 @@ describe("what falls due", () => {
     const page = (filters: object) =>
       books.call<{ rows: { values: object }[] }>("dashboard.report.page", {
         id: "schedules.dues",
-        request: { filters: { as_of: "2026-12-25", ...filters } },
+        request: { filters },
       }).rows;
     expect(page({ late: true }).map(({ values }) => values)).toMatchObject([
       {

@@ -73,7 +73,11 @@ export {
   SERVICE_RECORDS,
 } from "./shared/records";
 export { REPORT_GROUPS, reportsOf } from "./shared/reports";
-export type { BookkeepingPoints, BookkeepingSector } from "./shared/sector";
+export type {
+  BookkeepingPoints,
+  BookkeepingSector,
+  TodayReport,
+} from "./shared/sector";
 export {
   DOCUMENT_OPEN,
   IS_PLANNED,

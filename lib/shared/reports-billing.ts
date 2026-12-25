@@ -2,6 +2,7 @@ import { COMMERCIAL_DOCUMENT_TEXTS } from "@handijitcom/domain-commercial-docume
 import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
 import { DISPATCH_INVOICED, DOCUMENT_VOID } from "./document-sql";
+import { MONEY_COUNTS, MONEY_FROM, MONEY_KIND } from "./money-sql";
 import {
   DISPATCH_TYPES,
   DOCUMENT_TYPES,
@@ -149,6 +150,9 @@ const TRADE: ReportDefinition = {
   sort: { key: "day", direction: "desc" },
 };
 
+/** An expense's VAT is the company's; one taken back gives it back. */
+const SPENT_SIGN = "(CASE WHEN m.amount < 0 THEN 1 ELSE -1 END)";
+
 /**
  * R09: VAT by rate and withholding. A return stands on its own row and an expense written with its
  * VAT counts, so the accountant reads the declaration's lines from it.
@@ -176,11 +180,10 @@ const VAT: ReportDefinition = {
       UNION ALL
       SELECT m.id, m.date, ${MONTH("m.date")}, substr(m.date, 1, 7), 'Gider fişi', m.document_ref,
         m.party_name, m.search, m.vat_rate, '',
-        CAST(ROUND((ABS(m.amount) - m.vat_amount) * m.rate / 1000000.0) AS INTEGER),
-        CAST(ROUND(m.vat_amount * m.rate / 1000000.0) AS INTEGER), 0
-      FROM treasury_movement m
-      WHERE m.kind = 'expense' AND m.vat_amount > 0 AND m.deleted_at IS NULL
-        AND m.reversed_by IS NULL AND m.reversal_of IS NULL) t`,
+        CAST(ROUND((-m.amount - ${SPENT_SIGN} * m.vat_amount) * m.rate / 1000000.0) AS INTEGER),
+        CAST(ROUND(${SPENT_SIGN} * m.vat_amount * m.rate / 1000000.0) AS INTEGER), 0
+      FROM ${MONEY_FROM}
+      WHERE ${MONEY_KIND} = 'expense' AND m.vat_amount > 0 AND ${MONEY_COUNTS}) t`,
   rowKey: "id",
   columns: [
     DAY,
@@ -227,14 +230,14 @@ const VAT: ReportDefinition = {
 };
 
 /** R10: the dispatches still to be invoiced, with the last day for it. */
-const UNBILLED: ReportDefinition = {
+const unbilledReport = (today: () => string): ReportDefinition => ({
   id: "billing.unbilled",
   group: "billing",
   title: "Faturalanmamış irsaliyeler",
   description:
     "Faturası kesilmemiş ya da gelmemiş irsaliyeler ve fatura için son gün.",
   keywords: "irsaliye sevk teslim yedi gün",
-  source: (values) => ({
+  source: () => ({
     sql: `SELECT doc.id, doc.date AS day, ${TYPE_NAME} AS type_name, ${NUMBER} AS number,
         doc.party_name, doc.search, doc.currency, doc.payable_amount AS amount,
         date(doc.date, '+${String(INVOICE_WITHIN)} days') AS last_day,
@@ -242,7 +245,7 @@ const UNBILLED: ReportDefinition = {
           AS late_days
       FROM commercialdocument_document doc
       WHERE doc.type IN (${quoted(DISPATCH_TYPES)}) AND ${STANDING} AND NOT ${DISPATCH_INVOICED}`,
-    params: [values["as_of"] as string],
+    params: [today()],
   }),
   rowKey: "id",
   columns: [
@@ -256,25 +259,15 @@ const UNBILLED: ReportDefinition = {
     { key: "late_days", label: "Geciken gün", kind: "integer", sort: true },
   ],
   fields: ["search"],
-  filters: [
-    {
-      key: "as_of",
-      label: "Bugünün tarihi",
-      type: "date",
-      default: "today",
-      required: true,
-    },
-    SEARCH,
-    CURRENCY_FILTER,
-  ],
+  filters: [SEARCH, CURRENCY_FILTER],
   sort: { key: "last_day", direction: "asc" },
-};
+});
 
-const BILLING_REPORTS: readonly ReportDefinition[] = Object.freeze([
+const billingReports = (today: () => string): readonly ReportDefinition[] => [
   TRADE,
   VAT,
-  UNBILLED,
-]);
+  unbilledReport(today),
+];
 
 /**
  * R01: a day a row, in lira: what was sold and bought (VAT in), what came and went, and what the
@@ -295,11 +288,11 @@ const DAILY_REPORT: ReportDefinition = {
       WHERE doc.type IN (${quoted(TRADED)}) AND ${STANDING} GROUP BY doc.date),
     cash AS (
       SELECT m.date AS day,
-        SUM(CASE WHEN m.kind = 'collection' THEN m.amount_base ELSE 0 END) AS collected,
-        SUM(CASE WHEN m.kind = 'payment' THEN -m.amount_base ELSE 0 END) AS paid,
-        SUM(CASE WHEN m.kind = 'expense' THEN -m.amount_base ELSE 0 END) AS spent,
+        SUM(CASE WHEN ${MONEY_KIND} = 'collection' THEN m.amount_base ELSE 0 END) AS collected,
+        SUM(CASE WHEN ${MONEY_KIND} = 'payment' THEN -m.amount_base ELSE 0 END) AS paid,
+        SUM(CASE WHEN ${MONEY_KIND} = 'expense' THEN -m.amount_base ELSE 0 END) AS spent,
         SUM(CASE WHEN a.kind = 'cash' AND a.currency = 'TRY' THEN m.amount ELSE 0 END) AS moved
-      FROM treasury_movement m JOIN treasury_account a ON a.id = m.account_id
+      FROM ${MONEY_FROM} JOIN treasury_account a ON a.id = m.account_id
       WHERE m.deleted_at IS NULL GROUP BY m.date),
     days AS (SELECT day FROM paper UNION SELECT day FROM cash)
     SELECT days.day, COALESCE(paper.sold, 0) AS sold, COALESCE(paper.bought, 0) AS bought,
@@ -321,4 +314,4 @@ const DAILY_REPORT: ReportDefinition = {
   sort: { key: "day", direction: "desc" },
 };
 
-export { BILLING_REPORTS, DAILY_REPORT };
+export { billingReports, DAILY_REPORT };

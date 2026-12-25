@@ -51,7 +51,6 @@ const lateOf = (row: Row): number =>
  * for the creditors what is not due yet either.
  */
 const agingGaps = (host: TestWorld): string[] => {
-  const { today } = host.call<{ today: string }>("dashboard.today");
   const dues = everyRow<Due>(host, "schedules.due:list").filter(({ kind }) =>
     DEBTS.includes(kind)
   );
@@ -68,7 +67,7 @@ const agingGaps = (host: TestWorld): string[] => {
     host
       .call<{ rows: { values: Omit<Row, "account_id">; key: string }[] }>(
         "dashboard.report.page",
-        { id, request: { filters: { as_of: today }, limit: 200 } }
+        { id, request: { limit: 200 } }
       )
       .rows.map(({ key, values }) => ({ ...values, account_id: key }));
   const gap = (row: Row, name: string, said: number, due: number): string[] =>

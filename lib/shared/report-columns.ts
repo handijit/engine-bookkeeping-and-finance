@@ -93,14 +93,6 @@ const SEARCH_FILTER = {
   type: "search",
   column: "search",
 } as const;
-const AS_OF_FILTER = {
-  key: "as_of",
-  label: "Tarih",
-  type: "date",
-  default: "today",
-  required: true,
-} as const;
-
 /** A phone as the screens write it (0532 900 00 00); a foreign number stays as it is. */
 const phoneSql = (value: string): string =>
   `CASE WHEN ${value} LIKE '+90%' AND length(${value}) = 13 THEN '0' || substr(${value}, 4, 3)
@@ -108,7 +100,6 @@ const phoneSql = (value: string): string =>
     || ' ' || substr(${value}, 12, 2) ELSE NULLIF(${value}, '') END`;
 
 export {
-  AS_OF_FILTER,
   caseOf,
   CURRENCY,
   CURRENCY_FILTER,

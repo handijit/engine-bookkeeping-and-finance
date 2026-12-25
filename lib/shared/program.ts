@@ -1,4 +1,4 @@
-import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
+import { todayIso, VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import { checkProfile } from "@handijitcom/engine-kit";
 import type {
   RecordDefinition,
@@ -92,7 +92,9 @@ type BookkeepingProgramDefinition = Readonly<
   readonly channels: ReturnType<typeof channelsOf>;
   readonly reportGroups: readonly ReportGroup[];
   readonly reportsOf: (
-    agingLimits: readonly number[]
+    agingLimits: readonly number[],
+    /** The company's day; default today in Turkey. */
+    today?: () => string
   ) => readonly ReportDefinition[];
 };
 
@@ -121,7 +123,13 @@ const defineBookkeepingProgram = ({
     }
   );
   // Raporlar shows the groups whose module is on: a sector's own reports stand under its id.
-  const astray = (points.reports ?? []).find(
+  const ownReports = (
+    today: () => string = () => todayIso()
+  ): readonly ReportDefinition[] =>
+    (points.reports ?? []).map((report) =>
+      "ofToday" in report ? report.ofToday(today) : report
+    );
+  const astray = ownReports().find(
     ({ group }) => group !== sector?.id && !MODULE_LIST.some((m) => m === group)
   );
   if (astray !== undefined)
@@ -187,9 +195,9 @@ const defineBookkeepingProgram = ({
       ...(points.reportGroups ?? []),
       ...sayIn(REPORT_GROUPS, say),
     ],
-    reportsOf: (limits: readonly number[]) => [
-      ...(points.reports ?? []),
-      ...sayIn(reportsOf(limits, vatRate), say),
+    reportsOf: (limits: readonly number[], today?: () => string) => [
+      ...ownReports(today),
+      ...sayIn(reportsOf(limits, vatRate, today), say),
     ],
   });
 };

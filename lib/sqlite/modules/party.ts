@@ -216,7 +216,8 @@ const partyModule = (
     CASE m.side WHEN 'debit' THEN m.amount END AS debit,
     CASE m.side WHEN 'credit' THEN m.amount END AS credit,
     COALESCE(o.open_amount, 0) AS open_amount, m.source_type`;
-  const reverseEntry = (id: string): void => {
+  /** With a `day` the line stood until then; without one it never was (an entry undone). */
+  const reverseEntry = (id: string, day?: string): void => {
     const movement = ledger.get(id as MovementId);
     if (movement?.sourceType !== ENTRY_SOURCE)
       refuse(
@@ -224,7 +225,10 @@ const partyModule = (
         "Bu satır başka bir kayıttan gelir; onu yazıldığı yerden düzeltin."
       );
     else {
-      ledger.reverse(movement.id, { reason: "Hareket silindi" });
+      ledger.reverse(movement.id, {
+        reason: "Hareket silindi",
+        ...(day === undefined || day < movement.date ? {} : { date: day }),
+      });
       settle(movement.accountId);
     }
   };
@@ -268,7 +272,7 @@ const partyModule = (
       }).id;
     },
     remove: ({ id }) => {
-      reverseEntry(id);
+      reverseEntry(id, clock.today());
     },
     undoInsert: ({ id }) => {
       reverseEntry(id);

@@ -146,16 +146,14 @@ describe("the reports of the documents", () => {
       date: "2026-12-10",
       lines: [line("Pirinç", 1_000_000)],
     });
-    expect(
-      report("billing.unbilled", { filters: { as_of: TODAY } })
-    ).toMatchObject([{ last_day: "2026-12-17", late_days: 5, amount: 24_000 }]);
+    expect(report("billing.unbilled")).toMatchObject([
+      { last_day: "2026-12-17", late_days: 5, amount: 24_000 },
+    ]);
     const bill = call<{ id: string }>("billing.document.convert", {
       ids: [id],
     });
     issueDraft(bill);
-    expect(report("billing.unbilled", { filters: { as_of: TODAY } })).toEqual(
-      []
-    );
+    expect(report("billing.unbilled")).toEqual([]);
   });
 
   test("a day's summary: the papers, the money, and what the till held after it", () => {

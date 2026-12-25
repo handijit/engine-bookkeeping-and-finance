@@ -22,6 +22,12 @@ type SectorOutput = { readonly id: string; readonly label: string };
 /** A setting the sector's own operations keep in the file (`world.settings`). */
 type SectorDefault = { readonly id: string; readonly value: JsonValue };
 
+/** A report of how things stand today: it asks for no day and is made with the company's. */
+type TodayReport = {
+  readonly id: string;
+  readonly ofToday: (today: () => string) => ReportDefinition;
+};
+
 /**
  * The engine's registration points: what a program's sector package (`defineSector` of
  * engine-kit) adds to it. The engine itself knows nothing of what is registered.
@@ -30,7 +36,7 @@ type BookkeepingPoints = {
   readonly menu: readonly SectorMenuItem[];
   readonly operations: readonly SectorOperation[];
   readonly records: readonly RecordDefinition[];
-  readonly reports: readonly ReportDefinition[];
+  readonly reports: readonly (ReportDefinition | TodayReport)[];
   readonly reportGroups: readonly ReportGroup[];
   readonly outputs: readonly SectorOutput[];
   readonly defaults: readonly SectorDefault[];
@@ -39,4 +45,4 @@ type BookkeepingPoints = {
 /** The sector package of a program on the engine. */
 type BookkeepingSector = Sector<never, BookkeepingPoints>;
 
-export type { BookkeepingPoints, BookkeepingSector };
+export type { BookkeepingPoints, BookkeepingSector, TodayReport };

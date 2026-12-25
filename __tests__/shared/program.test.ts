@@ -1,3 +1,4 @@
+import { todayIso } from "@handijitcom/app-kit";
 import {
   defineBookkeepingProgram,
   isExported,
@@ -13,9 +14,19 @@ import {
   SETTING_DEFAULTS,
   BOOKKEEPING_CHANNELS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
+import type { BookkeepingPoints } from "@handijitcom/engine-bookkeeping-and-finance";
+import { defineSector } from "@handijitcom/engine-kit";
 import { describe, expect, it } from "vitest";
 
 const SPEC = { id: "deneme", name: "Deneme", glyph: "program-frame" };
+
+const REPORT = {
+  id: "deneme.sales",
+  title: "Satışlar",
+  source: () => ({ sql: "SELECT 1 AS id", params: [] }),
+  rowKey: "id",
+  columns: [{ key: "id", label: "No", kind: "text" }],
+} as const;
 
 describe("a program on the engine", () => {
   it("has the engine's whole menu and every module unless its sector names fewer", () => {
@@ -93,6 +104,40 @@ describe("the engine's lists", () => {
       expect(MODULE_LIST).toContain(module);
     for (const { group } of reportsOf([30, 60], 2_000))
       expect(MODULE_LIST).toContain(group);
+  });
+
+  it("asks for a day in no report: how things stand is of today, a period is two days", () => {
+    for (const { filters = [], id } of reportsOf([30, 60], 2_000))
+      expect(
+        filters.filter(({ type }) => type === "date"),
+        id
+      ).toEqual([]);
+  });
+
+  it("gives a sector's reports the company's day, today where none is said", () => {
+    const days: string[] = [];
+    const program = defineBookkeepingProgram({
+      ...SPEC,
+      sector: defineSector<never, BookkeepingPoints>({
+        id: "deneme",
+        label: "Deneme",
+        points: {
+          reports: [
+            {
+              id: "deneme.sales",
+              ofToday: (today) => {
+                days.push(today());
+                return { ...REPORT, group: "deneme" };
+              },
+            },
+          ],
+        },
+      }),
+    });
+    program.reportsOf([30], () => "2026-12-22");
+    program.reportsOf([30]);
+    expect(days.at(-2)).toBe("2026-12-22");
+    expect(days.at(-1)).toBe(todayIso());
   });
 
   it("has a default for every message text, with only the marks the text fills", () => {

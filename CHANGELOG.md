@@ -8,17 +8,31 @@ All notable changes to this package are documented here. The format follows
 
 ## [1.2.1] - 2026-12-25
 
+### Added
+
+- `qa-screens.json`: the screens the engine's own window tested in full, for its programs' `qaScopes`.
+
 ### Changed
 
-- Requires @handijitcom/app-kit ^8.22.0, @handijitcom/domain-party ^1.22.0, @handijitcom/domain-product ^4.0.1 and
-  @handijitcom/domain-billing-schedule ^1.5.0.
+- Requires @handijitcom/app-kit ^8.22.0, @handijitcom/domain-party ^1.23.2, @handijitcom/domain-treasury ^3.16.0,
+  @handijitcom/domain-stock ^2.8.1, @handijitcom/domain-product ^4.0.1 and @handijitcom/domain-billing-schedule ^1.5.0.
+- The reports of how things stand ask for no day and are always of today: Borçlular, Alacaklılar, Vadesi gelen ve
+  geçenler, Ödeme sözleri, Faturalanmamış irsaliyeler. `program.reportsOf(limits, today)` takes the company's day,
+  and a sector registers such a report of its own as `{ id, ofToday: (today) => definition }`.
+- Money taken back on a later day stands on its own day and comes off on the day it was taken back, in Gelir ve
+  gider, Kasa ve banka hareketleri, KDV özeti and Günlük özet. Taken back on its own day, neither line is shown.
+- A cari line deleted later stays on its own day and is taken off on the day it was deleted; an "Önceki borç"
+  corrected later shows the difference on the day of the correction. The statement shows both on their days, a
+  collection or a payment cancelled later as "Tahsilat iptali" and "Ödeme iptali".
 - A row stays in its place when what was written in its cell takes it out of the tab or the search (a critical
   level in Kritik stok, a phone or a code that was searched for), until another tab, filter or search is asked for.
 
 ### Fixed
 
-- Alacaklılar ve yaşlandırma, and Borçlular, show what was owed on the day chosen: a payment, a debt or a
-  cancellation written after it no longer changes a past day.
+- Borçlular and Alacaklılar read the open debts as they are kept, not the whole history: they open faster in a large book.
+- Vadesi gelen ve geçenler, Ödeme sözleri and Faturalanmamış irsaliyeler counted today's debts and papers by a past day.
+- Günlük özet: a collection or an expense of a closed day taken back later comes off the collections and expenses.
+- The day a debt began (Vadeler) stays when its amount is changed later.
 
 ## [1.2.0] - 2026-12-25
 

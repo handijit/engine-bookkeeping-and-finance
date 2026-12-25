@@ -31,7 +31,7 @@ const dashboardModule = ({
   registerReportFunctions(db.raw);
   const reports = createReportOperations({
     db: db.raw,
-    definitions: () => program.reportsOf(agingLimits()),
+    definitions: () => program.reportsOf(agingLimits(), clock.today),
     groups: program.reportGroups,
     isModuleOn: program.isModuleOn,
     today: clock.today,

@@ -11,6 +11,8 @@ import {
   DEFAULT_TERMS,
   defineQa,
   electronHooks,
+  engineOf,
+  keepScreenList,
   runQa,
 } from "@handijitcom/qa";
 import type { CheckGroup, QaDefinition, QaPage } from "@handijitcom/qa";
@@ -27,6 +29,11 @@ import {
   openRow,
 } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
+
+/** The engine's own folder, and the folder of the runs' reports. */
+const ROOT = join(import.meta.dirname, "../..");
+const REPORTS = join(import.meta.dirname, "../qa-report");
+const ENGINE = engineOf(ROOT);
 
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;
@@ -836,6 +843,7 @@ const gate = async (
     page,
     defineQa({
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+      engine: ENGINE,
       terms: TERMS,
       allow: ALLOW,
       // A till's balance and a month's difference are signed sums, nobody's debt.
@@ -857,7 +865,7 @@ const gate = async (
       ...config(app),
     }),
     {
-      out: join(import.meta.dirname, "../qa-report", folder),
+      out: join(REPORTS, folder),
       checks: [...checks],
     }
   );
@@ -909,4 +917,14 @@ test("QA: guided tours and imports", async () => {
     },
     imports: IMPORTS,
   }));
+});
+
+// Last: what passed above, for the programs of this engine to leave out of their own runs.
+test("QA screen list", () => {
+  keepScreenList({
+    reports: REPORTS,
+    engine: ENGINE,
+    program: PROGRAM,
+    file: join(ROOT, "qa-screens.json"),
+  });
 });
