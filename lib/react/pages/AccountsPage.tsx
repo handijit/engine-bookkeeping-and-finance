@@ -48,6 +48,7 @@ type Debtor = {
   readonly oldestOpenDate: string | null;
   readonly dueDate: string | null;
   readonly overdueDays: number;
+  readonly overdueAmount: number;
 };
 
 const TABS: readonly {

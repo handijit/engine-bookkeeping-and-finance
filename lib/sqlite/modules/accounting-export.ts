@@ -483,7 +483,9 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
             date: string;
             name: string | null;
           }>(
-            `SELECT id, type, date, party_name AS name FROM commercialdocument_document
+            // The list's index holds what tells a draft: the month's other papers are not read.
+            `SELECT id, type, date, party_name AS name
+              FROM commercialdocument_document INDEXED BY bookkeeping_document_list_idx
               WHERE deleted_at IS NULL AND finalized_at IS NULL AND date BETWEEN ? AND ?
               ORDER BY date, id`,
             from,

@@ -628,6 +628,18 @@ describe("aging and the debtors", () => {
       total: 1,
       rows: [{ balance: 30_000, dueDate: "2026-10-23", overdueDays: 60 }],
     });
+    // Only what is past its day is late, on the card as on the list.
+    books.entry(ali, 5_000, { date: "2026-12-12", due_date: "2027-01-10" });
+    expect(
+      books.call("party.account.state", { account: ali.id })
+    ).toMatchObject({
+      balance: 35_000,
+      dueDate: "2026-10-23",
+      overdueAmount: 30_000,
+    });
+    expect(books.call("party.account.debtors", {})).toMatchObject({
+      rows: [{ balance: 35_000, overdueAmount: 30_000, overdueDays: 60 }],
+    });
     books.call("core.settings.save", {
       key: "party.agingLimits",
       value: [15, 45],

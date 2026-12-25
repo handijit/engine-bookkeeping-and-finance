@@ -247,6 +247,33 @@ describe("an invoice paid by a plan", () => {
     expect(state(ada)).toMatchObject({ balance: 2_400_000 });
   });
 
+  test("only the lines past their day are late, on every screen that says so", () => {
+    const { ada, call, dues, later, sell, state } = openShop();
+    sell();
+    later(63);
+    // Ten of 2.400,00 TL: January's and February's are past, eight are to come.
+    const late = {
+      balance: 2_400_000,
+      dueDate: "2027-01-22",
+      overdueAmount: 480_000,
+    };
+    expect(dues().filter((due) => due["state"] === "overdue")).toHaveLength(2);
+    expect(state(ada)).toMatchObject({
+      ...late,
+      receivable: { notDue: 1_920_000, total: 2_400_000 },
+    });
+    expect(call("party.account.debtors", {})).toMatchObject({ rows: [late] });
+    expect(call("dashboard.today")).toMatchObject({
+      debtors: { rows: [late] },
+      dues: { receivable: { overdue: 480_000 } },
+    });
+    expect(
+      call("dashboard.report.page", { id: "party.debtors", request: {} })
+    ).toMatchObject({
+      rows: [{ values: { balance: 2_400_000, not_due: 1_920_000 } }],
+    });
+  });
+
   test("money for the invoice closes its first lines, not an older debt", () => {
     const { ada, call, dues, entry, get, later, list, sell } = openShop();
     const { document } = sell();

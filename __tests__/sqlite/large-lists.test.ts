@@ -102,6 +102,16 @@ it("counts a long list no further than the screen asks", () => {
     total: 2,
     isTotalCapped: true,
   });
+  const owed = { filters: { direction: ["receivable"] } };
+  const dues = books.list("schedules.due", owed);
+  expect(dues.length).toBeGreaterThan(2);
+  expect(
+    books.call("schedules.due:list", { ...owed, limit: 1, countLimit: 2 })
+  ).toMatchObject({
+    rows: [{ id: dues[0]?.id }],
+    total: 2,
+    isTotalCapped: true,
+  });
   const [till] = books.list("treasury.account");
   expect(
     books.call("treasury.movement:list", {

@@ -119,6 +119,9 @@ type Page = {
   readonly isTotalCapped?: true;
 };
 
+/** What a clause asks, for a `WHERE` of its own: one that asks nothing holds for every row. */
+const conditionOf = ({ sql }: Clause): string => (sql === "" ? "1" : sql);
+
 const pageOf = (
   db: SqlConnection,
   query: Parameters<typeof readPage>[1],
@@ -129,13 +132,13 @@ const pageOf = (
   if (total !== "once") {
     const rows = db
       .prepare(
-        `SELECT ${select} FROM ${from} WHERE ${where.sql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
+        `SELECT ${select} FROM ${from} WHERE ${conditionOf(where)} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
       )
       .all(...where.params, limit, offset) as { id: string }[];
     const { countLimit = -1 } = query;
     const { count } = db
       .prepare(
-        `SELECT COUNT(*) AS count FROM (SELECT 1 FROM ${total.from} WHERE ${total.where.sql} LIMIT ?)`
+        `SELECT COUNT(*) AS count FROM (SELECT 1 FROM ${total.from} WHERE ${conditionOf(total.where)} LIMIT ?)`
       )
       .get(
         ...total.where.params,
@@ -148,7 +151,7 @@ const pageOf = (
   const rows = db
     .prepare(
       `SELECT ${select}, COUNT(*) OVER () AS found FROM ${from}
-        WHERE ${where.sql === "" ? "1" : where.sql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
+        WHERE ${conditionOf(where)} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
     )
     .all(...where.params, limit, offset) as { id: string; found: number }[];
   const [first] = rows;
@@ -183,4 +186,4 @@ const quoted = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
 
 export type { BookkeepingRefusal, Reader };
-export { createReader, hit, IN, quoted, readFound, refuse };
+export { conditionOf, createReader, hit, IN, quoted, readFound, refuse };

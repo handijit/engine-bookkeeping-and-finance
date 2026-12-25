@@ -29,8 +29,12 @@ type SectorScreens = {
   >;
   /** Its screens by id; a menu item opens the screen of its own id. */
   readonly screens: Readonly<Record<string, FC<SectorRoute>>>;
-  /** Bugün's one primary action, in place of the engine's. */
-  readonly primary?: { readonly label: string; readonly route: SectorRoute };
+  /** Bugün's one primary action, in place of the engine's; `isNew`: it opens a new record (Ctrl+N). */
+  readonly primary?: {
+    readonly label: string;
+    readonly route: SectorRoute;
+    readonly isNew?: boolean;
+  };
   readonly help?: readonly HelpArticle<Route>[];
   readonly tours?: readonly GuidedTour<Route>[];
 };

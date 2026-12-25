@@ -1,3 +1,4 @@
+import type { MovementId } from "@handijitcom/domain-party";
 import { checkWorlds, runWorld } from "@handijitcom/engine-kit/testing";
 import type { Invariant, WorldStep } from "@handijitcom/engine-kit/testing";
 import { checkStatements } from "@handijitcom/matching/testing";
@@ -6,7 +7,7 @@ import { createTestWorld } from "@handijitcom/engine-bookkeeping-and-finance/tes
 import type { TestWorld } from "@handijitcom/engine-bookkeeping-and-finance/testing";
 import { describe, expect, it } from "vitest";
 
-import { agingGaps, letterGaps } from "../support/equalities";
+import { agingGaps, duePageGaps, letterGaps } from "../support/equalities";
 
 type World = {
   readonly host: TestWorld;
@@ -143,7 +144,13 @@ const chequesOf = (world: World) =>
 
 const duesOf = ({ host }: World) =>
   host.call<{
-    rows: { id: string; kind: string; open_amount: number; account: string }[];
+    rows: {
+      id: string;
+      kind: string;
+      direction: string;
+      open_amount: number;
+      account: string;
+    }[];
   }>("schedules.due:list", { limit: 200 }).rows;
 
 const waitingLine = (world: World, draw: number) => {
@@ -541,6 +548,21 @@ const STEPS: Readonly<
       reason: "Anlaştık",
     });
   },
+  /** A day agreed for a debt to us in the ledger alone, without a postponement beside it. */
+  agree: (world, [which = 0, ahead = 0]) => {
+    const debts = duesOf(world).filter(
+      ({ direction, kind }) =>
+        direction === "receivable" &&
+        ["invoice", "opening", "movement"].includes(kind)
+    );
+    if (debts.length === 0) return "none";
+    world.engine.party.ledger.setDue({
+      movementId: pick(debts, which).id as MovementId,
+      dueOn: dayOf(world, -Math.floor(ahead * 40)),
+    });
+    done.add("party.ledger.setDue");
+    return "ok";
+  },
   payPlanned: (world, [which = 0, from = 0, way = 0]) => {
     const planned = duesOf(world).filter(({ kind }) => kind === "planned");
     if (planned.length === 0) return "none";
@@ -821,6 +843,13 @@ const INVARIANTS: readonly Invariant<World>[] = [
       steps % AGING_EVERY === 0 ? agingGaps(host) : [],
   },
   {
+    name: "a page of Vadeler is the page of every line in order",
+    check: (world) =>
+      world.steps % AGING_EVERY === 0
+        ? duePageGaps(world.host, world.engine, dayOf(world))
+        : [],
+  },
+  {
     name: "an account has one open promise task at most",
     check: (world) =>
       all<{ id: string }>(
@@ -879,6 +908,7 @@ describe("S17: random worlds keep section 3.5's promises", () => {
       "core.undo",
       "party.account:save",
       "party.duplicates.merge",
+      "party.ledger.setDue",
       "party.letter:save",
       "party.movement:remove",
       "party.promise.scan",

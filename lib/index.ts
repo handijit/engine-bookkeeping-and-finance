@@ -24,6 +24,8 @@ export { DISPATCH_INVOICED, DOCUMENT_VOID } from "./shared/document-sql";
 export {
   DUE_DAY,
   DUE_LINE_SQL,
+  DUE_OWN_DAY_SQL,
+  DUE_REST_SQL,
   DUE_SQL,
   FALLS_DUE,
   OPEN_DAY,

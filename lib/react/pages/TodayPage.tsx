@@ -1,4 +1,4 @@
-import { formatMoney } from "@handijitcom/app-kit";
+import { debtParts } from "@handijitcom/app-kit";
 import { useLoad, useSeen } from "@handijitcom/app-kit/program-react";
 import {
   HomePage,
@@ -33,6 +33,7 @@ type Today = {
       readonly currency: string;
       readonly balance: number;
       readonly overdueDays: number;
+      readonly overdueAmount: number;
     }[];
     readonly total: number;
   } | null;
@@ -72,7 +73,11 @@ const LONG_DAY = new Intl.DateTimeFormat("tr-TR", {
 /** Bugün (TASARIM section 3): who is late, what was promised for today, what is running out. */
 const TodayPage: FC<{
   /** The sector's first action, in place of the engine's. */
-  readonly primary?: { readonly label: string; readonly route: Route };
+  readonly primary?: {
+    readonly label: string;
+    readonly route: Route;
+    readonly isNew?: boolean;
+  };
 }> = ({ primary }) => {
   const { call, has, lower, term } = useBooks();
   const act = useAct();
@@ -212,16 +217,20 @@ const TodayPage: FC<{
           ).then(reload),
       },
     })),
-    ...late.map((debtor): HomeListItem => ({
-      id: debtor.accountId,
-      title: debtor.name,
-      meta: `${formatMoney(debtor.balance as never, debtor.currency)} borcu var`,
-      status: {
-        label: `${String(debtor.overdueDays)} gün gecikti`,
-        tone: "danger",
-      },
-      onOpen: go({ view: "account", id: debtor.accountId }),
-    })),
+    ...late.map((debtor): HomeListItem => {
+      const debt = debtParts(debtor);
+      return {
+        id: debtor.accountId,
+        title: debtor.name,
+        meta: debt.owed,
+        // The late part alone is red; its days alone when all of the debt is late.
+        status: {
+          label: debt.late ?? `${String(debtor.overdueDays)} gün gecikti`,
+          tone: "danger",
+        },
+        onOpen: go({ view: "account", id: debtor.accountId }),
+      };
+    }),
   ];
   const started = start.data;
   return (
@@ -237,17 +246,20 @@ const TodayPage: FC<{
             ? {
                 label: primary.label,
                 isWrite: true,
+                ...(primary.isNew === true ? { isNew: true } : {}),
                 onClick: go(primary.route),
               }
             : has("billing")
               ? {
                   label: TYPE_ACTIONS.sales_invoice.create,
                   isWrite: true,
+                  isNew: true,
                   onClick: go({ view: "document-edit", type: "sales_invoice" }),
                 }
               : {
                   label: "Hızlı hareket",
                   isWrite: true,
+                  isNew: true,
                   onClick: () => setWriting(true),
                 }
         }

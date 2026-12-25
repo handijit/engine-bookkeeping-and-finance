@@ -1,3 +1,5 @@
+import { DUE_LINE_SQL } from "@handijitcom/engine-bookkeeping-and-finance";
+import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
 import type { TestWorld } from "@handijitcom/engine-bookkeeping-and-finance/testing";
 
 type Row = Readonly<Record<string, unknown>> & { readonly account_id: string };
@@ -114,4 +116,59 @@ const letterGaps = (host: TestWorld, only?: string): string[] =>
         : [`${name} ${to}: ${String(balance)}, lines ${String(closing)}`];
     });
 
-export { agingGaps, everyRow, letterGaps };
+/**
+ * Where a page of Vadeler by the day, which reads the debts on their own day apart from the rest,
+ * is not the page of every line put in order.
+ */
+const duePageGaps = (
+  host: TestWorld,
+  { data }: BookkeepingWorld,
+  today: string
+): string[] => {
+  const [line] = everyRow<Due>(host, "schedules.due:list");
+  const questions = [
+    { filters: {}, where: "1" },
+    { filters: { direction: ["payable"] }, where: "direction = 'payable'" },
+    { filters: { state: ["overdue"] }, where: `due_date < '${today}'` },
+    {
+      filters: { date: { from: today, to: null }, direction: ["receivable"] },
+      where: `due_date >= '${today}' AND direction = 'receivable'`,
+    },
+    ...(line?.account === undefined || line.account === null
+      ? []
+      : [
+          {
+            filters: { account: [line.account] },
+            where: `account = '${line.account}'`,
+          },
+        ]),
+  ];
+  return questions.flatMap(({ filters, where }) =>
+    (["asc", "desc"] as const).flatMap((direction) => {
+      const ids = data.db
+        .prepare(
+          `SELECT id FROM (${DUE_LINE_SQL}) WHERE ${where} ORDER BY due_date ${direction}, id`
+        )
+        .all()
+        .map((row) => (row as { id: string }).id);
+      return [0, 3].flatMap((offset) => {
+        const page = host.call<{ rows: { id: string }[]; total: number }>(
+          "schedules.due:list",
+          {
+            filters,
+            sort: { field: "due_date", direction },
+            cursor: String(offset),
+            limit: 4,
+          }
+        );
+        const found = page.rows.map(({ id }) => id).join();
+        return found === ids.slice(offset, offset + 4).join() &&
+          page.total === ids.length
+          ? []
+          : [`${where} ${direction} from ${offset}: ${found}`];
+      });
+    })
+  );
+};
+
+export { duePageGaps, agingGaps, everyRow, letterGaps };

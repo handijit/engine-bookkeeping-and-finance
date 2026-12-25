@@ -9,6 +9,7 @@ import {
   assertQaPassed,
   DEFAULT_ALLOW,
   DEFAULT_TERMS,
+  DEFAULT_VIEWPORTS,
   defineQa,
   electronHooks,
   engineOf,
@@ -878,10 +879,7 @@ test("QA: every screen in both themes and sizes", async () => {
   await gate("screens", ["tour"], () => ({
     routes: ROUTES,
     themes: ["light", "dark"],
-    viewports: [
-      { width: 1280, height: 800 },
-      { width: 1920, height: 1080 },
-    ],
+    viewports: [...DEFAULT_VIEWPORTS.desktop],
   }));
 });
 

@@ -66,21 +66,15 @@ const RUN_FROM = `billingschedule_recurring_run run
   JOIN billingschedule_recurring_task task ON task.id = run.task_id AND task.kind = 'payment'
   WHERE run.deleted_at IS NULL AND ${RUN_UNPAID}`;
 
-/**
- * The lines of `DUE_SQL` by what a count, a total and an order read: which side, whose, when and
- * how much in lira. It reads the open debts alone, so that a large book answers at once; `own` is
- * the search text of a line that is no debt of a cari's account.
- */
-const DUE_LINE_SQL = `SELECT o.movement_id AS id,
+/** An open debt (`o`) as a line of `DUE_LINE_SQL`, falling due on `day`. */
+const debtLine = (day: string): string => `SELECT o.movement_id AS id,
     CASE o.side WHEN 'debit' THEN 'receivable' ELSE 'payable' END AS direction,
-    o.account_id AS account, NULL AS own, NULL AS own_name, ${OPEN_DAY} AS due_date,
+    o.account_id AS account, NULL AS own, NULL AS own_name, ${day} AS due_date,
     o.open_amount, CASE o.currency WHEN 'TRY' THEN o.open_amount ELSE (SELECT
       CAST(ROUND(o.open_amount * m.rate / 1000000.0) AS INTEGER) FROM party_movement m
-      WHERE m.id = o.movement_id) END AS open_base
-  FROM ${OPEN_FROM}
-  WHERE ${FALLS_DUE}
-  UNION ALL
-  SELECT run.id, 'payable', NULL, task.search, task.name_sort, ${RUN_DAY}, run.amount,
+      WHERE m.id = o.movement_id) END AS open_base`;
+/** The lines that are no debt of a cari's account: the planned payments and the cheques. */
+const OTHER_LINES = `SELECT run.id, 'payable', NULL, task.search, task.name_sort, ${RUN_DAY}, run.amount,
     run.amount
   FROM ${RUN_FROM}
   UNION ALL
@@ -89,6 +83,33 @@ const DUE_LINE_SQL = `SELECT o.movement_id AS id,
     q.amount, q.amount_base
   FROM treasury_cheque q
   WHERE ${WAITING}`;
+
+/**
+ * The lines of `DUE_SQL` by what a count, a total and an order read: which side, whose, when and
+ * how much in lira. It reads the open debts alone, so that a large book answers at once; `own` is
+ * the search text of a line that is no debt of a cari's account.
+ */
+const DUE_LINE_SQL = `${debtLine(OPEN_DAY)}
+  FROM ${OPEN_FROM}
+  WHERE ${FALLS_DUE}
+  UNION ALL
+  ${OTHER_LINES}`;
+
+/** The debts whose day is no longer their own: one was agreed for them, or they were postponed. */
+const MOVED = `(SELECT movement_id FROM party_item_due WHERE deleted_at IS NULL
+    UNION ALL SELECT movement_id FROM ${POSTPONED})`;
+/**
+ * The lines of `DUE_LINE_SQL` in two halves. The debts on their own day are nearly all of a large
+ * book and are read by the day from party's index, no further than a page needs; the rest are few.
+ */
+const DUE_OWN_DAY_SQL = `${debtLine("o.due_date")}
+  FROM party_open_item o
+  WHERE o.movement_id NOT IN ${MOVED} AND ${FALLS_DUE}`;
+const DUE_REST_SQL = `${debtLine(OPEN_DAY)}
+  FROM ${OPEN_FROM}
+  WHERE o.movement_id IN ${MOVED} AND ${FALLS_DUE}
+  UNION ALL
+  ${OTHER_LINES}`;
 
 /**
  * Everything the company is still to be paid or to pay, read from the open debts themselves, so
@@ -138,4 +159,13 @@ const DUE_SQL = `SELECT o.movement_id AS id, m.version, m.created_at, m.updated_
   LEFT JOIN party_contact qc ON qc.id = qa.contact_id
   WHERE ${WAITING}`;
 
-export { DUE_DAY, DUE_LINE_SQL, DUE_SQL, FALLS_DUE, OPEN_DAY, OPEN_FROM };
+export {
+  DUE_DAY,
+  DUE_LINE_SQL,
+  DUE_OWN_DAY_SQL,
+  DUE_REST_SQL,
+  DUE_SQL,
+  FALLS_DUE,
+  OPEN_DAY,
+  OPEN_FROM,
+};

@@ -170,7 +170,10 @@ const MONEY_LINES = `SELECT m.id, m.date, m.created_at, m.kind, m.currency, m.ac
   ORDER BY m.date, m.created_at, m.id`;
 
 const RATE = "COALESCE(doc.rate, 1000000)";
-/** The lines of the documents that wrote a cari's account in the period, by rate and group. */
+/**
+ * The lines of the documents that wrote a cari's account in the period, by rate and group. The day's
+ * index is named: by the source's one every document's debt of all years is read for its day.
+ */
 const GOODS_LINES = `SELECT l.document_id, l.vat_rate, p.group_id,
     ${inBase("SUM(l.base_amount + l.otv_amount + l.other_tax_amount)", RATE)} AS net,
     ${inBase("SUM(l.vat_amount)", RATE)} AS vat,
@@ -180,7 +183,8 @@ const GOODS_LINES = `SELECT l.document_id, l.vat_rate, p.group_id,
   JOIN commercialdocument_document doc ON doc.id = l.document_id
   LEFT JOIN product_variant v ON l.item_type = 'product.variant' AND v.id = l.item_id
   LEFT JOIN product_product p ON p.id = v.product_id
-  WHERE l.deleted_at IS NULL AND l.document_id IN (SELECT m.source_id FROM party_movement m
+  WHERE l.deleted_at IS NULL AND l.document_id IN (SELECT m.source_id
+    FROM party_movement m INDEXED BY bookkeeping_movement_day_idx
     WHERE m.source_type = 'commercialdocument.document' AND m.date BETWEEN ? AND ?
     UNION SELECT value FROM json_each(?))
   GROUP BY l.document_id, l.vat_rate, p.group_id

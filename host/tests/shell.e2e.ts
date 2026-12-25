@@ -30,6 +30,15 @@ test("the shared parts work in the built host", async () => {
       page.getByRole("heading", { name: "Bugün" }).first()
     ).toBeVisible();
   });
+
+  await test.step("Ctrl+N presses a screen's own button for a new record, whatever its name", async () => {
+    await menu(page, "Kasa ve banka");
+    await expect(
+      page.getByRole("button", { name: "Gider yaz" }).first()
+    ).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+n");
+    await expect(page.getByRole("dialog", { name: "Gider yaz" })).toBeVisible();
+  });
   await app.close();
 });
 

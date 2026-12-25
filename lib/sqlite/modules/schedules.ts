@@ -15,6 +15,8 @@ import {
   CHEQUE_TARGET,
   DUE,
   DUE_LINE_SQL,
+  DUE_OWN_DAY_SQL,
+  DUE_REST_SQL,
   DUE_SQL,
   PLAN_LINES,
   RECURRING,
@@ -35,11 +37,11 @@ import {
   rangeClause,
   searchClause,
 } from "@handijitcom/engine-kit/sqlite";
-import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { searchWords, uniqueKey } from "@handijitcom/data";
 import { z } from "zod";
 
-import { IN, readFound, refuse } from "../kit";
+import { conditionOf, IN, readFound, refuse } from "../kit";
 import type { Reader } from "../kit";
 import type { BookkeepingWorld } from "../world";
 import { DOCUMENT_SOURCE } from "./billing";
@@ -122,6 +124,21 @@ const dueTotals = (
 const LINE_SORTS: Readonly<Record<string, string>> = {
   name: `COALESCE((SELECT c.name_sort FROM party_account a
     JOIN party_contact c ON c.id = a.contact_id WHERE a.id = account), own_name)`,
+};
+
+/**
+ * The first `count` lines of Vadeler by their day: as many of the debts on their own day, which are
+ * read in that order, beside all of the few others.
+ */
+const firstByDay = (where: Clause, orderBy: string, count: number) => {
+  const chosen = conditionOf(where);
+  return {
+    from: `(SELECT * FROM (SELECT id, due_date FROM (${DUE_OWN_DAY_SQL})
+        WHERE ${chosen} ORDER BY ${orderBy} LIMIT ?)
+      UNION ALL SELECT id, due_date FROM (${DUE_REST_SQL}) WHERE ${chosen})`,
+    // The marks stand inside `from`, before any of the page's own.
+    where: { sql: "1", params: [...where.params, count, ...where.params] },
+  };
 };
 
 /** How often a record repeats, as the calendar rule says it and back. */
@@ -226,32 +243,39 @@ const schedulesModule = (
   const readOnly = (): never =>
     refuse("WRONG_STATUS", "Vade kaynağından gelir; belgesinden değiştirin.");
   const dues: RecordService = {
-    list: ({ filters, limit, offset, search, sort }) => {
+    list: ({ countLimit, filters, limit, offset, search, sort }) => {
       const today = clock.today();
       const way = sort.direction === "desc" ? "DESC" : "ASC";
       const column = LINE_SORTS[sort.field] ?? sort.field;
       const kinds = inClause("kind", filters["kind"]);
+      const isChosenByLine = search !== "" || kinds.sql !== "";
+      const where = allOf([
+        matchesSearch(search),
+        inClause("direction", filters["direction"]),
+        kinds.sql === ""
+          ? kinds
+          : {
+              sql: `id IN (SELECT id FROM (${DUE_SQL}) WHERE ${kinds.sql})`,
+              params: kinds.params,
+            },
+        inClause("account", filters["account"]),
+        rangeClause("due_date", filters["date"] ?? {}),
+        stateClause((filters["state"] ?? []) as readonly DueState[], today),
+      ]);
+      const orderBy = `${column} ${way}, due_date, id`;
+      const lines = { from: `(${DUE_LINE_SQL})`, where };
       // The page's lines are found among the few columns that choose them, then read whole.
       return readFound(data.db, {
         select: "id",
-        from: `(${DUE_LINE_SQL})`,
-        where: allOf([
-          matchesSearch(search),
-          inClause("direction", filters["direction"]),
-          kinds.sql === ""
-            ? kinds
-            : {
-                sql: `id IN (SELECT id FROM (${DUE_SQL}) WHERE ${kinds.sql})`,
-                params: kinds.params,
-              },
-          inClause("account", filters["account"]),
-          rangeClause("due_date", filters["date"] ?? {}),
-          stateClause((filters["state"] ?? []) as readonly DueState[], today),
-        ]),
-        orderBy: `${column} ${way}, due_date, id`,
+        ...(column === "due_date" && !isChosenByLine
+          ? firstByDay(where, orderBy, offset + limit)
+          : lines),
+        orderBy,
         offset,
         limit,
-        total: "once",
+        // A search and a kind read every line to choose them; without one a count is soon done.
+        total: isChosenByLine ? "once" : lines,
+        ...(countLimit === undefined ? {} : { countLimit }),
         rows: (ids, marks) =>
           read.all(
             `SELECT ${dueSelect(today)} FROM (${DUE_SQL}) WHERE id IN (${marks})`,

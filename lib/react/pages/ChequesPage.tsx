@@ -172,7 +172,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
     <>
       <ListPage
         title={term("cheque.plural")}
-        primaryAction={add}
+        primaryAction={{ ...add, isNew: true }}
         moreActions={[
           {
             id: "other-way",

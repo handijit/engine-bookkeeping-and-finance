@@ -691,13 +691,16 @@ const partyModule = (
         run: ({ account }) => {
           const { contactId, creditLimit, currency, id } = accountOf(account);
           const today = clock.today();
-          const due = read.one<{ due: string | null }>(
-            `SELECT MIN(${dueDaySql("terms")}) AS due FROM party_open_item o
-              JOIN party_movement m ON m.id = o.movement_id AND m.side = 'debit'
-              LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL
-              WHERE o.account_id = ?`,
+          // Sums are always one row.
+          const owed = read.one<{ due: string | null; late: number }>(
+            `SELECT MIN(day) AS due,
+                COALESCE(SUM(CASE WHEN day < ? THEN open_amount END), 0) AS late
+              FROM (SELECT ${dueDaySql("terms", "o")} AS day, o.open_amount FROM party_open_item o
+                LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
+                WHERE o.account_id = ? AND o.side = 'debit')`,
+            today,
             id
-          )?.due;
+          ) as { due: string | null; late: number };
           const aging = (side: "debit" | "credit") => {
             const [row] = ledger.aging({
               accountIds: [id],
@@ -721,7 +724,8 @@ const partyModule = (
             currency,
             balance: risk.balance,
             hasLateDebt: lateDuesOf(read, id, today).length > 0,
-            dueDate: due ?? null,
+            dueDate: owed.due,
+            overdueAmount: owed.late,
             receivable: aging("debit"),
             payable: aging("credit"),
           };

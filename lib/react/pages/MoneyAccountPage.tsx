@@ -202,6 +202,7 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
                 label: "Gider yaz",
                 onClick: () => setDialog("expense"),
                 isWrite: true,
+                isNew: true,
               },
               secondaryActions: [
                 kind === "cash"

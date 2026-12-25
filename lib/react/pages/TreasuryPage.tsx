@@ -242,7 +242,9 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
     <>
       <ListPage
         title={term("moneyAccount.plural")}
-        {...(panel === undefined ? { primaryAction: spend } : {})}
+        {...(panel === undefined
+          ? { primaryAction: { ...spend, isNew: true } }
+          : {})}
         moreActions={[
           {
             id: "day-end",

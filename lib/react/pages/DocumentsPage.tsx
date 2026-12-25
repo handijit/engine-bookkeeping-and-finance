@@ -157,6 +157,7 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
         title={term("document.plural")}
         primaryAction={{
           label: TYPE_ACTIONS.sales_invoice.create,
+          isNew: true,
           onClick: () => write("sales_invoice"),
         }}
         moreActions={(profile.accounts === "customers"

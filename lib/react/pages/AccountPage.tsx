@@ -107,6 +107,8 @@ type State = {
   readonly currency: string;
   readonly balance: number;
   readonly dueDate: string | null;
+  /** What is open of the debts past their day. */
+  readonly overdueAmount: number;
   readonly receivable: Aged | null;
   readonly payable: Aged | null;
 };
@@ -596,6 +598,7 @@ const AccountPage: FC<AccountPageProps> = ({
     balance: state?.balance ?? 0,
     currency: state?.currency ?? "TRY",
     dueDate: state?.dueDate ?? null,
+    overdueAmount: state?.overdueAmount ?? 0,
     today: state?.today ?? "",
   });
   const close = (): void => setDialog(null);

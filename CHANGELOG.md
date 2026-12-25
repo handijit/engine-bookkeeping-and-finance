@@ -6,15 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.2.1] - 2026-12-25
+## [1.2.1] - 2026-12-26
 
 ### Added
 
+- Ctrl+N presses the open screen's own button for a new record whatever its name: Fatura kes, Çek ya da senet al or
+  ver, Gider yaz, Hızlı hareket. A sector's `primary` says it with `isNew`.
+- Bugün, Cariler and a cari's page say how much of a debt is late, and only that part is red: "8.625,00 TL borç",
+  "gecikmiş 2.875,00 TL (2 gün)". `party.account.state` gives it as `overdueAmount`.
 - `qa-screens.json`: the screens the engine's own window tested in full, for its programs' `qaScopes`.
 
 ### Changed
 
-- Requires @handijitcom/app-kit ^8.22.0, @handijitcom/domain-party ^1.23.2, @handijitcom/domain-treasury ^3.16.0,
+- Requires @handijitcom/app-kit ^8.23.1, @handijitcom/domain-party ^1.24.0, @handijitcom/domain-treasury ^3.16.1,
   @handijitcom/domain-stock ^2.8.1, @handijitcom/domain-product ^4.0.1 and @handijitcom/domain-billing-schedule ^1.6.0.
 - The reports of how things stand ask for no day and are always of today: Borçlular, Alacaklılar, Vadesi gelen ve
   geçenler, Ödeme sözleri, Faturalanmamış irsaliyeler. `program.reportsOf(limits, today)` takes the company's day,
@@ -31,6 +35,9 @@ All notable changes to this package are documented here. The format follows
 ### Fixed
 
 - Borçlular and Alacaklılar read the open debts as they are kept, not the whole history: they open faster in a large book.
+- The unpaid and the overdue documents are counted from the debts in the order of their days: twice as fast.
+- Vadeler reads the first page alone from the debts in the order of their days, and a month's books are read by the
+  day: both open faster in a large book.
 - Vadesi gelen ve geçenler, Ödeme sözleri and Faturalanmamış irsaliyeler counted today's debts and papers by a past day.
 - Günlük özet: a collection or an expense of a closed day taken back later comes off the collections and expenses.
 - The day a debt began (Vadeler) stays when its amount is changed later.

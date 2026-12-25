@@ -39,6 +39,8 @@ import {
   DOCUMENT_VOID,
   DUE_DAY,
   DUE_LINE_SQL,
+  DUE_OWN_DAY_SQL,
+  DUE_REST_SQL,
   FALLS_DUE,
   INVOICE_WITHIN,
   IS_PLANNED,
@@ -649,9 +651,14 @@ const isOpenDebt = (isLate: boolean, today: string): string => `${IS_DEBT}
  * whose debt stands in a plan's lines is there once, however many of them are open.
  */
 const openDocumentFrom = (isLate: boolean, today: string): string => `(
-  SELECT doc.id FROM ${OPEN_DEBT_FROM}
-    CROSS JOIN commercialdocument_document doc ON doc.movement_id = o.movement_id
-    WHERE doc.deleted_at IS NULL AND ${isDebtDue(isLate, today)}
+  SELECT doc.id FROM (${[DUE_OWN_DAY_SQL, DUE_REST_SQL]
+    .map(
+      (lines) =>
+        `SELECT id FROM (${lines})${isLate ? ` WHERE due_date < '${today}'` : ""}`
+    )
+    .join(" UNION ALL ")}) line
+    CROSS JOIN commercialdocument_document doc ON doc.movement_id = line.id
+    WHERE doc.deleted_at IS NULL
   UNION ALL SELECT doc.id FROM commercialdocument_document doc
     WHERE doc.deleted_at IS NULL AND ${isPlanOpen(isLate, today)}) found
   CROSS JOIN commercialdocument_document doc ON doc.id = found.id`;
