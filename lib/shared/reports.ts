@@ -1,12 +1,12 @@
 import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
-import { debtorsReport } from "@handijitcom/domain-party";
+import { debtorsReport, openItemsOnSql } from "@handijitcom/domain-party";
 import type {
   ReportColumn,
   ReportDefinition,
   ReportGroup,
 } from "@handijitcom/report";
 
-import { FALLS_DUE, OPEN_DAY, OPEN_FROM } from "./due-sql";
+import { FALLS_DUE, OPEN_DAY, openFrom } from "./due-sql";
 import {
   AS_OF_FILTER,
   CURRENCY,
@@ -74,24 +74,24 @@ const creditorsReport = (limits: readonly number[]): ReportDefinition => {
           SELECT open.*, CAST(julianday(?) - julianday(open.due) AS INTEGER) AS late
           FROM (SELECT o.account_id, o.open_amount, o.side, o.date,
               CASE WHEN ${FALLS_DUE} THEN ${OPEN_DAY} END AS due
-            FROM ${OPEN_FROM}) open),
+            FROM ${openFrom(openItemsOnSql("?"))}) open),
         aged AS (
           SELECT account_id, MIN(CASE WHEN side = 'credit' THEN date END) AS oldest,
             MIN(CASE WHEN side = 'credit' THEN due END) AS due,
             COALESCE(MAX(CASE WHEN side = 'credit' THEN MAX(late, 0) END), 0) AS overdue_days,
+            SUM(CASE side WHEN 'credit' THEN open_amount ELSE -open_amount END) AS balance,
             ${open("side = 'debit'", "unapplied")},
             ${open("side = 'credit' AND due IS NULL", "no_day")},
             ${open("side = 'credit' AND late <= 0", "not_due")},
             ${parts.map(({ key, test }) => open(`side = 'credit' AND ${test}`, key)).join(", ")}
           FROM open_credit GROUP BY account_id)
         SELECT a.id AS account_id, c.name, c.name_sort, c.search, ${phoneSql("c.phone_e164")} AS phone,
-          a.currency, b.credit - b.debit AS balance, aged.*
-        FROM party_balance b
-        JOIN party_account a ON a.id = b.account_id AND a.deleted_at IS NULL
+          a.currency, aged.*
+        FROM aged
+        JOIN party_account a ON a.id = aged.account_id AND a.deleted_at IS NULL
         JOIN party_contact c ON c.id = a.contact_id AND c.deleted_at IS NULL
-        JOIN aged ON aged.account_id = a.id
-        WHERE b.credit > b.debit${values["overdue_only"] === true ? " AND aged.overdue_days > 0" : ""}`,
-      params: [values["as_of"] as string],
+        WHERE aged.balance > 0${values["overdue_only"] === true ? " AND aged.overdue_days > 0" : ""}`,
+      params: [values["as_of"] as string, values["as_of"] as string],
     }),
     rowKey: "account_id",
     columns: [

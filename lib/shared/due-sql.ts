@@ -46,13 +46,16 @@ const POSTPONED = `(SELECT m.id AS movement_id, p.effective_date
   SELECT p.source_id, p.effective_date FROM billingschedule_due_override p
     WHERE p.deleted_at IS NULL AND p.source_type = 'party.movement')`;
 
+/** Open items (`o`), today's or a past day's (`openItemsOnSql`), with what `OPEN_DAY` reads. */
+const openFrom = (items: string): string => `${items} o
+  LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
+  LEFT JOIN ${POSTPONED} late ON late.movement_id = o.movement_id`;
+
 /**
  * The open debts (`o`) that fall due on a day, with it. Money not matched yet, a return and a
  * discount written for a customer fall due on no day and are left out.
  */
-const OPEN_FROM = `party_open_item o
-  LEFT JOIN party_item_due d ON d.movement_id = o.movement_id AND d.deleted_at IS NULL
-  LEFT JOIN ${POSTPONED} late ON late.movement_id = o.movement_id`;
+const OPEN_FROM = openFrom("party_open_item");
 const OPEN_DAY = "COALESCE(d.due_on, late.effective_date, o.due_date)";
 const FALLS_DUE = `o.kind NOT IN (${quoted(UNDUE_KINDS)})
     AND NOT (o.kind = 'adjustment' AND o.side = 'credit' AND EXISTS (SELECT 1 FROM party_account w
@@ -137,4 +140,12 @@ const DUE_SQL = `SELECT o.movement_id AS id, m.version, m.created_at, m.updated_
   LEFT JOIN party_contact qc ON qc.id = qa.contact_id
   WHERE ${WAITING}`;
 
-export { DUE_DAY, DUE_LINE_SQL, DUE_SQL, FALLS_DUE, OPEN_DAY, OPEN_FROM };
+export {
+  DUE_DAY,
+  DUE_LINE_SQL,
+  DUE_SQL,
+  FALLS_DUE,
+  OPEN_DAY,
+  OPEN_FROM,
+  openFrom,
+};

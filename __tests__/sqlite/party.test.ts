@@ -645,6 +645,42 @@ describe("aging and the debtors", () => {
     ).toMatchObject({ code: "INVALID" });
   });
 
+  it("say what was owed on a past day, whatever came after it", () => {
+    const books = openBooks();
+    const depo = books.account("Depo", { kind: "supplier" });
+    const ali = books.account("Ali Demir");
+    books.entry(depo, 80_000, { side: "credit", date: "2026-11-01" });
+    books.entry(depo, 60_000, { date: "2026-12-10" });
+    books.entry(depo, 17_000, { side: "credit", date: "2026-12-12" });
+    books.entry(ali, 100_000, { date: "2026-11-01" });
+    books.entry(ali, 60_000, { side: "credit", date: "2026-12-10" });
+    const page = (id: string, day: string) =>
+      books
+        .call<{ rows: { values: Record<string, unknown> }[] }>(
+          "dashboard.report.page",
+          { id, request: { filters: { as_of: day } } }
+        )
+        .rows.map(({ values }) => values);
+    expect(page("party.creditors", "2026-10-31")).toEqual([]);
+    expect(page("party.creditors", "2026-12-01")).toMatchObject([
+      { balance: 80_000, late_1: 80_000, not_due: 0, overdue_days: 30 },
+    ]);
+    expect(page("party.creditors", TODAY)).toMatchObject([
+      { balance: 37_000, late_1: 17_000, late_2: 20_000 },
+    ]);
+    expect(page("party.debtors", "2026-12-01")).toMatchObject([
+      { balance: 100_000, late_1: 100_000 },
+    ]);
+    expect(page("party.debtors", TODAY)).toMatchObject([{ balance: 40_000 }]);
+    // The report and the statement say the same of the same day.
+    expect(
+      books.call("party.account.statement", {
+        account: depo.id,
+        to: "2026-12-01",
+      })
+    ).toMatchObject({ closing: -80_000 });
+  });
+
   it("are on the first page with what waits today", () => {
     const books = openBooks();
     const ali = books.account("Ali Demir");

@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-25
+
+### Changed
+
+- Requires @handijitcom/domain-party ^1.21.0 and @handijitcom/domain-billing-schedule ^1.5.0.
+
+### Fixed
+
+- Alacaklılar ve yaşlandırma, and Borçlular, show what was owed on the day chosen: a payment, a debt or a
+  cancellation written after it no longer changes a past day.
+
 ## [1.2.0] - 2026-12-25
 
 ### Added
