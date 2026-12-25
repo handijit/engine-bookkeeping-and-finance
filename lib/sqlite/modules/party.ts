@@ -9,10 +9,13 @@ import type {
   MovementId,
   StatementSource,
 } from "@handijitcom/domain-party";
-import { dueDaySql } from "@handijitcom/domain-party";
+import {
+  buildCustomerStatement,
+  dueDaySql,
+  movementKindLabel,
+} from "@handijitcom/domain-party";
 import {
   contactPersonRecordService,
-  customerStatement,
   tagRecordService,
 } from "@handijitcom/domain-party/sqlite";
 import {
@@ -44,6 +47,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { newId, uniqueKey } from "@handijitcom/data";
 import { z } from "zod";
 
+import { NOTHING_TO_OPEN, statementNames } from "../cancelled-names";
 import { hit, IN, refuse } from "../kit";
 import { lateDuesOf } from "./schedules";
 import { ACCOUNT_TARGET, PROMISE_TASK } from "../world";
@@ -147,35 +151,39 @@ const createStatementReader = ({
   read,
   registry,
 }: BookkeepingWorld): StatementReader => {
-  /** A line named by what is written on it. */
+  /** A line named by what is written on it, else by its kind. */
   const byItsWords =
     (document: string): StatementSource =>
-    (documentId, { id }) => {
-      const written = read.one<{ description: string }>(
-        "SELECT description FROM party_movement WHERE id = ?",
+    (documentId, { id, kind }) => {
+      const written = read.one<{ description: string; stands: number }>(
+        // One that takes a line back is named by that line, not by why it was taken back.
+        `SELECT o.description, o.reversed_by IS NULL AS stands FROM party_movement m
+          JOIN party_movement o ON o.id = COALESCE(m.reversal_of, m.id) WHERE m.id = ?`,
         id
-      ) as { description: string };
+      ) as { description: string; stands: number };
       const description = withoutReason(written.description);
-      return description === ""
-        ? null
-        : {
-            document,
-            documentId,
-            number: description,
-            label: description,
-          };
+      return {
+        // A line taken back has nothing left to open.
+        document: written.stands === 1 ? document : NOTHING_TO_OPEN,
+        documentId,
+        number: description,
+        label: description === "" ? movementKindLabel(kind) : description,
+      };
     };
   for (const type of [ENTRY_SOURCE, BILLING_SCHEDULE_RECORD_TYPES.accrual])
     registry.statementSources.set(type, byItsWords(type));
-  return (account, range) =>
-    customerStatement(
-      { ledger: party.ledger, sources: registry.statementSources },
-      (
+  return (account, range) => {
+    const statement = party.ledger.accountStatement({
+      accountId: (
         party.accounts.get(account as AccountId) ??
         refuse("NOT_FOUND", "Cari bulunamadı.", { field: "account" })
       ).id,
-      range
-    );
+      ...range,
+    });
+    return buildCustomerStatement(statement, {
+      sources: statementNames(statement, registry.statementSources),
+    });
+  };
 };
 
 /** `party`: the cariler with their ledger, promises, letters and duplicates. */

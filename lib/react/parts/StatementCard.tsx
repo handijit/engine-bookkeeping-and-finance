@@ -30,7 +30,8 @@ type StatementCardProps = {
   readonly account: { readonly id: string; readonly currency: string };
   readonly today: string;
   readonly revision: number;
-  readonly onOpen: (line: StatementLine) => void;
+  /** What a line opens, or null. */
+  readonly onOpen: (line: StatementLine) => (() => void) | null;
 };
 
 const CARRIED = "Önceki dönemden devreden";
@@ -58,14 +59,20 @@ const StatementCard: FC<StatementCardProps> = ({
   );
   const output = { output: OUTPUT.statement, record: id, params };
   const statement = load.data;
-  const rows: StatementRow[] = (statement?.rows ?? []).map((line) => ({
-    id: line.id,
-    date: line.date,
-    document: { label: line.label, onOpen: () => onOpen(line) },
-    debit: line.debit,
-    credit: line.credit,
-    balance: line.balance,
-  }));
+  const rows: StatementRow[] = (statement?.rows ?? []).map((line) => {
+    const open = onOpen(line);
+    return {
+      id: line.id,
+      date: line.date,
+      document: {
+        label: line.label,
+        ...(open === null ? {} : { onOpen: open }),
+      },
+      debit: line.debit,
+      credit: line.credit,
+      balance: line.balance,
+    };
+  });
   if (statement !== null && statement.opening !== 0)
     rows.unshift({
       id: "carried",

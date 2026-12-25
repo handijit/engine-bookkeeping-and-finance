@@ -15,15 +15,16 @@ All notable changes to this package are documented here. The format follows
 ### Changed
 
 - Requires @handijitcom/app-kit ^8.22.0, @handijitcom/domain-party ^1.23.2, @handijitcom/domain-treasury ^3.16.0,
-  @handijitcom/domain-stock ^2.8.1, @handijitcom/domain-product ^4.0.1 and @handijitcom/domain-billing-schedule ^1.5.0.
+  @handijitcom/domain-stock ^2.8.1, @handijitcom/domain-product ^4.0.1 and @handijitcom/domain-billing-schedule ^1.6.0.
 - The reports of how things stand ask for no day and are always of today: Borçlular, Alacaklılar, Vadesi gelen ve
   geçenler, Ödeme sözleri, Faturalanmamış irsaliyeler. `program.reportsOf(limits, today)` takes the company's day,
   and a sector registers such a report of its own as `{ id, ofToday: (today) => definition }`.
 - Money taken back on a later day stands on its own day and comes off on the day it was taken back, in Gelir ve
   gider, Kasa ve banka hareketleri, KDV özeti and Günlük özet. Taken back on its own day, neither line is shown.
 - A cari line deleted later stays on its own day and is taken off on the day it was deleted; an "Önceki borç"
-  corrected later shows the difference on the day of the correction. The statement shows both on their days, a
-  collection or a payment cancelled later as "Tahsilat iptali" and "Ödeme iptali".
+  corrected later shows the difference on the day of the correction. The statement shows both on
+  their days, and the later line says that it cancels: "Tahsilat iptali TH-…", "Satış faturası iptali SFT-…",
+  "Çek iptali …", "Tüp (iptal)". A line whose record was taken back whole opens nothing.
 - A row stays in its place when what was written in its cell takes it out of the tab or the search (a critical
   level in Kritik stok, a phone or a code that was searched for), until another tab, filter or search is asked for.
 

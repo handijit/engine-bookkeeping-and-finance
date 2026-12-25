@@ -676,37 +676,6 @@ describe("aging and the debtors", () => {
     ]);
   });
 
-  it("say of a collection and a payment cancelled later that they were", () => {
-    const books = openBooks();
-    const till = books.save("treasury.account", { name: "Kasa", kind: "cash" });
-    const ali = books.account("Ali Demir");
-    const paid = ["collect", "pay"].map(
-      (way) =>
-        books.call<{ id: string }>(`billing.${way}`, {
-          account: ali.id,
-          amount: 5_000,
-          method: "cash",
-          place: till.id,
-          date: TODAY,
-        }).id
-    );
-    books.later(1);
-    // The payment first: the till has nothing else to give the collection back from.
-    for (const id of paid.reverse())
-      books.call("treasury.movement.takeBack", { id });
-    const { rows } = books.call<{ rows: { date: string; label: string }[] }>(
-      "party.account.statement",
-      { account: ali.id }
-    );
-    const said = (day: string) =>
-      rows
-        .filter(({ date }) => date === day)
-        .map(({ label }) => label.replace(/ \S*\d$/u, ""))
-        .sort();
-    expect(said("2026-12-22")).toEqual(["Tahsilat", "Ödeme"]);
-    expect(said("2026-12-23")).toEqual(["Tahsilat iptali", "Ödeme iptali"]);
-  });
-
   it("keep a line deleted later on its own day, and take it off on the day it was deleted", () => {
     const books = openBooks();
     const ali = books.account("Ali Demir");

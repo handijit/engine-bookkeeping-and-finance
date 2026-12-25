@@ -155,6 +155,13 @@ const OPENING = "opening";
 /** The lines written by a document and by a till: each opens its own page. */
 const DOCUMENT = "commercialdocument.document";
 const CASH_MOVEMENT = "treasury.movement";
+/** The page of what a statement's line is of. */
+const LINE_VIEWS: ReadonlyMap<string, "cash-movement" | "cheque" | "document"> =
+  new Map([
+    [DOCUMENT, "document"],
+    [CHEQUE_TARGET, "cheque"],
+    [CASH_MOVEMENT, "cash-movement"],
+  ]);
 
 const kindOf = (kind: string): string =>
   ACCOUNT_KINDS.find(({ value }) => value === kind)?.label ?? "";
@@ -277,7 +284,7 @@ const LineDialog: FC<LineDialogProps> = ({ line, onClose, onReversed }) => {
       title={say("Cari hareketi")}
       confirmLabel="Hareketi sil"
       cancelLabel="Kapat"
-      description="Silinen hareket hesap dökümünden çıkar; borç yeniden hesaplanır."
+      description="Borç yeniden hesaplanır. Önceki bir günün hareketi hesap dökümünde iptaliyle birlikte durur."
       onConfirm={async () => {
         if (movement === null) return;
         if (
@@ -613,16 +620,26 @@ const AccountPage: FC<AccountPageProps> = ({
     );
   const { balance, currency, exceeded, limit, limits, payable, receivable } =
     state;
-  const openLine = (row: StatementLine): void => {
-    const { document: source, documentId } = row;
-    if (source === ENTRY) setLine(row.id);
-    if (source === OPENING) setDialog("opening");
-    if (source === DOCUMENT)
-      navigation.navigate({ view: "document", id: documentId });
-    if (source === CHEQUE_TARGET)
-      navigation.navigate({ view: "cheque", id: documentId });
-    if (source === CASH_MOVEMENT)
-      navigation.navigate({ view: "cash-movement", id: documentId });
+  /** What a line of the statement opens; null when nothing stands behind it. */
+  const openLine = ({
+    document: source,
+    documentId,
+    id: row,
+  }: StatementLine): (() => void) | null => {
+    const view = LINE_VIEWS.get(source);
+    if (view !== undefined)
+      return () => {
+        navigation.navigate({ view, id: documentId });
+      };
+    if (source === ENTRY)
+      return () => {
+        setLine(row);
+      };
+    return source === OPENING
+      ? () => {
+          setDialog("opening");
+        }
+      : null;
   };
   // Money is asked of who owes; to who is owed, or only sells to us, it is paid.
   const isPaid = balance < 0 || (balance === 0 && account.kind === "supplier");

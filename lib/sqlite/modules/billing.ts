@@ -19,7 +19,7 @@ import type {
   Movement,
   MovementId,
 } from "@handijitcom/domain-party";
-import { computeDueDate, PARTY_TEXTS } from "@handijitcom/domain-party";
+import { computeDueDate } from "@handijitcom/domain-party";
 import type {
   EarlyDiscountLine,
   PlanDetail,
@@ -908,16 +908,13 @@ const billingModule = (
   });
   registry.statementSources.set(
     TREASURY_RECORD_TYPES.movement,
-    (documentId, { isReversal, kind: rowKind }) => {
+    (documentId) => {
       const { kind, number } = read.one<{ kind: string; number: string }>(
         "SELECT kind, COALESCE(number, '') AS number FROM treasury_movement WHERE id = ?",
         documentId
       ) as { kind: string; number: string };
-      // Taken back on a later day, it has a line of its own there.
-      const cancelled =
-        isReversal === true ? PARTY_TEXTS.cancelledKinds[rowKind] : undefined;
-      const words = cancelled ?? (MONEY_TEXTS.movementKinds[kind] as string);
-      const label = `${words} ${number}`.trim();
+      const label =
+        `${MONEY_TEXTS.movementKinds[kind] as string} ${number}`.trim();
       return {
         document: TREASURY_RECORD_TYPES.movement,
         documentId,

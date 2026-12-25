@@ -1,3 +1,4 @@
+import { openItemsOnSql } from "@handijitcom/domain-party";
 import { defineSector } from "@handijitcom/engine-kit";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
@@ -336,6 +337,46 @@ describe("an invoice paid by a plan", () => {
     later(31);
     call("dukkan.change", { plan, difference: 50_000 });
     expect(journal("2027-02-01", "2027-02-28")).toHaveLength(1);
+  });
+
+  test("a change of its plan is written today: the days before keep their lines and their debt", () => {
+    const { ada, call, later, read, sell } = openShop();
+    type Statement = {
+      readonly closing: number;
+      readonly rows: readonly { date: string; label: string }[];
+    };
+    const until = (to: string): Statement =>
+      call("party.account.statement", { account: ada.id, to });
+    const open = (day: string) =>
+      read(
+        `SELECT due_date, open_amount FROM ${openItemsOnSql("?")}
+          WHERE account_id = ? ORDER BY due_date, open_amount`,
+        day,
+        ada.id
+      );
+    const { plan } = sell();
+    const [first, before] = ["2026-12-22", "2027-01-10"] as const;
+    const stood = [until(first).closing, open(first), open(before)];
+    const lines = until(before).rows.map(({ label }) => label);
+    expect(stood[0]).toBe(2_400_000);
+    later(20);
+    call("dukkan.change", { plan, difference: -100_000 });
+    expect([until(first).closing, open(first), open(before)]).toEqual(stood);
+    expect(until(before)).toMatchObject({ closing: 2_400_000 });
+    expect(until(before).rows.map(({ label }) => label)).toEqual(lines);
+    // Every line taken back and the one written in their place are of the day of the change.
+    const today = until("2027-01-11");
+    expect(today.closing).toBe(2_300_000);
+    const written = today.rows.slice(lines.length);
+    expect(new Set(written.map(({ date }) => date))).toEqual(
+      new Set(["2027-01-11"])
+    );
+    expect(
+      written.filter(({ label }) => label.endsWith("(iptal)"))
+    ).toHaveLength(10);
+    expect(open("2027-01-11")).toEqual([
+      { due_date: "2027-02-01", open_amount: 2_300_000 },
+    ]);
   });
 
   test("its return closes its own lines, not an older debt", () => {

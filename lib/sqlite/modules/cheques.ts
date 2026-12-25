@@ -32,6 +32,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { isInForce, STATUTORY_LIMITS } from "@handijitcom/tr-codes";
 import { z } from "zod";
 
+import { NOTHING_TO_OPEN } from "../cancelled-names";
 import { hit, IN, refuse } from "../kit";
 import type { BookkeepingWorld } from "../world";
 import type { TreasuryFaces } from "./treasury";
@@ -164,17 +165,19 @@ const chequesModule = (
         ),
   });
   registry.statementSources.set(TREASURY_RECORD_TYPES.chequeEvent, (step) => {
-    const { id, kind, number } = read.one<{
+    const { id, kind, number, stands } = read.one<{
       id: string;
       kind: Cheque["kind"];
       number: string;
+      stands: number;
     }>(
-      `SELECT q.id, q.kind, q.serial_no AS number FROM treasury_cheque_event e
+      `SELECT q.id, q.kind, q.serial_no AS number,
+          q.deleted_at IS NULL AS stands FROM treasury_cheque_event e
         JOIN treasury_cheque q ON q.id = e.cheque_id WHERE e.id = ?`,
       step
-    ) as { id: string; kind: Cheque["kind"]; number: string };
+    ) as { id: string; kind: Cheque["kind"]; number: string; stands: number };
     return {
-      document: CHEQUE_TARGET,
+      document: stands === 1 ? CHEQUE_TARGET : NOTHING_TO_OPEN,
       documentId: id,
       number,
       label: `${MONEY_TEXTS.chequeKinds[kind]} ${number}`,
