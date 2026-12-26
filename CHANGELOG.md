@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-26
+
+### Fixed
+
+- Bugün said how late a wholly late debt is twice, beside the debt and on its mark. The mark alone says it now:
+  "2.800,00 TL borçlu", "110 gün gecikti".
+
 ## [1.2.1] - 2026-12-26
 
 ### Added

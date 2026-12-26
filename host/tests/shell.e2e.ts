@@ -1,5 +1,6 @@
 // The parts every program shares, driven in the built host as a user does.
 import { expect, test } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 
 import { menu, settings, openRow } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
@@ -220,5 +221,57 @@ test("the program is read-only while its license is not valid", async () => {
   await greyed("Dönemi kapat ve aktar");
   await settings(page, "Yedekleme");
   await open("Şimdi yedek al");
+  await app.close();
+});
+
+// How late a debt is stands once wherever the debt is said: all of it late, a part of it, none.
+test("a debt says how late it is once, on Bugün, in Borçlular and on the cari's page", async () => {
+  const { app, page } = await launchReadOnlyHost("Demir Ticaret");
+  page.setDefaultTimeout(10_000);
+  const saysOnce = async (
+    place: Locator,
+    words: readonly string[],
+    times: number
+  ): Promise<void> => {
+    for (const text of words) await expect(place).toContainText(text);
+    const said = (await place.innerText()).match(/\d+\s+gün/gu) ?? [];
+    expect(said, words.join(", ")).toHaveLength(times);
+  };
+  const today = (name: string) =>
+    page
+      .getByRole("listitem")
+      .filter({ hasText: name })
+      .filter({ hasText: "gecik" });
+  await saysOnce(
+    today("Güneş Büfe"),
+    ["2.800,00 TL borçlu", "110 gün gecikti"],
+    1
+  );
+  await saysOnce(
+    today("Bereket Lokantası"),
+    ["21.150,00 TL borç", "gecikmiş 17.750,00 TL (35 gün)"],
+    1
+  );
+  await expect(today("Marmara Otel")).toHaveCount(0);
+  for (const [name, words, times] of [
+    ["Güneş Büfe", ["2.800,00 TL borç · 110 gün gecikti"], 1],
+    [
+      "Bereket Lokantası",
+      ["21.150,00 TL borç, gecikmiş 17.750,00 TL (35 gün)"],
+      1,
+    ],
+    ["Marmara Otel", ["TL borçlu"], 0],
+  ] as const) {
+    await menu(page, "Cariler");
+    await page.getByRole("tab", { name: /^Borçlular/ }).click();
+    const row = page.getByRole("row", { name: new RegExp(name) });
+    await saysOnce(row, [], times);
+    await openRow(row);
+    const head = page
+      .getByRole("main")
+      .getByText(/TL\s+borç/)
+      .first();
+    await saysOnce(head, words, times);
+  }
   await app.close();
 });

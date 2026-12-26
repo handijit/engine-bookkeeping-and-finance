@@ -10,7 +10,7 @@ import { formatDate } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
 
-import { moneyText, useAct, useBooks, useRevision } from "../kit";
+import { balanceText, moneyText, useAct, useBooks, useRevision } from "../kit";
 import type { Page } from "../kit";
 import { TYPE_ACTIONS } from "../parts/documents";
 import { MovementDialog } from "../parts/MovementDialog";
@@ -222,8 +222,11 @@ const TodayPage: FC<{
       return {
         id: debtor.accountId,
         title: debtor.name,
-        meta: debt.owed,
-        // The late part alone is red; its days alone when all of the debt is late.
+        // The mark says what is late: a part of the debt with its days, or the days of all of it.
+        meta:
+          debt.lateness === "whole"
+            ? balanceText(debtor.balance, debtor.currency)
+            : debt.owed,
         status: {
           label: debt.late ?? `${String(debtor.overdueDays)} gün gecikti`,
           tone: "danger",
