@@ -37,7 +37,7 @@ All notable changes to this package are documented here. The format follows
 - Borçlular and Alacaklılar read the open debts as they are kept, not the whole history: they open faster in a large book.
 - The unpaid and the overdue documents are counted from the debts in the order of their days: twice as fast.
 - Vadeler reads the first page alone from the debts in the order of their days, and a month's books are read by the
-  day: both open faster in a large book.
+  day, in the order they lie on the disk: both open faster in a large book.
 - Vadesi gelen ve geçenler, Ödeme sözleri and Faturalanmamış irsaliyeler counted today's debts and papers by a past day.
 - Günlük özet: a collection or an expense of a closed day taken back later comes off the collections and expenses.
 - The day a debt began (Vadeler) stays when its amount is changed later.

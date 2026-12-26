@@ -105,6 +105,11 @@ const inBase = (amount: string, rate: string): string =>
 /** What a cheque's own account is called among the other sources. */
 const CHEQUE_CODE = `(CASE q.kind WHEN 'cheque' THEN 'cheque' ELSE 'note' END || '_' || q.direction)`;
 
+/**
+ * The month's lines of the cari ledger. The day's index says which they are, and they are read in
+ * the order they lie in the table: in the index's own order a large month reads each page of the
+ * table again and again.
+ */
 const PARTY_LINES = `SELECT m.id, m.date, m.created_at, m.kind, m.currency, m.reversal_of,
     CASE m.side WHEN 'debit' THEN m.amount_base ELSE -m.amount_base END AS amount,
     CASE m.side WHEN 'debit' THEN m.amount ELSE -m.amount END AS own,
@@ -128,7 +133,9 @@ const PARTY_LINES = `SELECT m.id, m.date, m.created_at, m.kind, m.currency, m.re
     ON m.source_type = 'treasury.cheque_event' AND e.id = m.source_id
   LEFT JOIN treasury_cheque q ON q.id = e.cheque_id
   LEFT JOIN party_movement first ON first.id = m.reversal_of
-  WHERE m.deleted_at IS NULL AND m.date BETWEEN ? AND ?
+  WHERE m.deleted_at IS NULL AND m.rowid IN (SELECT day.rowid
+      FROM party_movement day INDEXED BY bookkeeping_movement_day_idx
+      WHERE day.date BETWEEN ? AND ?)
     AND COALESCE(first.origin, m.origin) <> 'opening'
   ORDER BY m.date, m.created_at, m.id`;
 
