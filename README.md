@@ -10,7 +10,7 @@ one-line entries; everything a user sees and every rule of the data comes from h
 | `/react`      | the page         | `BookkeepingProgram`, the whole program                            |
 | `/main`       | the main process | `bookkeepingProgramOptions` for app-kit's `startProgram`           |
 | `/preload`    | the preload      | `exposeBookkeepingProgramBridge`                                   |
-| `/testing`    | tests            | `createTestWorld`                                                  |
+| `/testing`    | tests            | `createTestWorld`, `pastReports`                                   |
 | `/styles.css` | the page         | the one stylesheet a program imports                               |
 
 `host/src` is a whole program on the engine and shows each entry's use.
@@ -63,4 +63,4 @@ A push to `master` that carries a version not yet on npm verifies, publishes, ta
   a program without a valid license: add the new ones there.
 - A record's `:list` pages by `cursor`; the engine's own list operations page by `offset`.
 - After an awaited write a page is opened only with app-kit's `useLanding()`.
-- With 500,000 documents and 2 million movements the lists, the search and a card take under 0.25 s of work, a year's sales 2.3 s and a month handed to the accountant 3.5 s (`VOLUME=1 npx vitest run volume`); the first read after the program opens also waits for the disk.
+- With 500,000 documents and 2 million movements the lists, the search and a card take under 0.25 s of work, a year's sales 4.2 s, a month day by day 3.5 s and a month handed to the accountant 3.5 s (`VOLUME=1 npx vitest run volume`); the first read after the program opens also waits for the disk.

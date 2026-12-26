@@ -326,10 +326,11 @@ const HELP: readonly HelpArticle<Route>[] = [
       <p>
         &ldquo;Dönemi kapat ve aktar&rdquo; biten ayın bütün fişlerini muhasebe
         kodlarıyla Excel dosyasına yazar, dosya kaydedilince ayı kilitler: o
-        güne kadarki kayıtlar eklenemez, değişmez ve silinemez. Eksik hesap
-        kodları önce sorulur; hepsini Hesap kodları sekmesinde
-        değiştirebilirsiniz. Gerekirse kilidi aynı sayfadan açar, düzeltir ve
-        ayı yeniden aktarırsınız.
+        güne kadarki kayıtlar eklenemez, değişmez ve silinemez. Ayı seçince fiş
+        sayısı, toplam, taslak belgeler ve eksik hesap kodları aynı sayfada
+        görünür; kodların hepsini Hesap kodları sekmesinde değiştirebilirsiniz.
+        Gerekirse kilidi aynı sayfadan açar, düzeltir ve ayı yeniden
+        aktarırsınız.
       </p>
     ),
     keywords: [

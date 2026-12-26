@@ -4,6 +4,7 @@
 // its last figures are in README.md.
 import { performance } from "node:perf_hooks";
 
+import { addDays } from "@handijitcom/date";
 import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
 import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import { expect, it } from "vitest";
@@ -13,6 +14,8 @@ import { openBooks } from "../support/books";
 const COMPANY = Number(process.env["VOLUME_COMPANY"] ?? 200);
 const COPIES = Number(process.env["VOLUME_COPIES"] ?? 100);
 const DOCUMENTS = 25;
+/** The one of a cari's documents that is cancelled some days after it was issued. */
+const CANCELLED = 7;
 /** What the two reports of the invoices open with. */
 const MONTH = { from: "2026-11-01", to: "2026-11-30" };
 const YEAR = { from: "2026-01-01", to: "2026-12-31" };
@@ -35,6 +38,7 @@ const COPIED = [
   "commercialdocument_document",
   "commercialdocument_line",
   "commercialdocument_tax",
+  "commercialdocument_event",
   "treasury_movement",
   "stock_movement",
 ];
@@ -92,11 +96,15 @@ const copyCompany = (db: Db): void => {
       `INSERT INTO ${table} (${columns.join(", ")}) SELECT ${values.join(", ")} FROM of_${table}`
     );
   });
+  // A line taken back names the later one that did it. Until that one is in, SQLite would look
+  // through the whole table for each row written; the copies are whole, as the company is.
+  db.exec("PRAGMA foreign_keys = OFF");
   for (let copy = 1; copy < COPIES; copy += 1) {
     db.exec("BEGIN");
     for (const insert of copies) insert.run(copy);
     db.exec("COMMIT");
   }
+  db.exec("PRAGMA foreign_keys = ON");
   // The one stock and the one bank hold what every copy moved.
   db.exec(`UPDATE treasury_balance SET (balance, balance_base) = (SELECT SUM(amount), SUM(amount_base)
     FROM treasury_movement m WHERE m.account_id = treasury_balance.account_id)`);
@@ -152,7 +160,7 @@ it.runIf(process.env["VOLUME"] === "1")(
       for (let line = 0; line < DOCUMENTS; line += 1) {
         const item = goods[(index + line) % goods.length];
         const date = dayOf(index + line * 14);
-        const draft = call<object>("billing.document.write", {
+        const draft = call<{ id: string }>("billing.document.write", {
           type: isSupplier ? "purchase_invoice" : "sales_invoice",
           date,
           dueDate: date,
@@ -172,6 +180,12 @@ it.runIf(process.env["VOLUME"] === "1")(
           ],
         });
         call("billing.invoice.issue", draft);
+        if (line === CANCELLED)
+          call("billing.document.cancel", {
+            id: draft.id,
+            date: addDays(date, 3),
+            reason: "Yanlış kişiye kesildi",
+          });
       }
       const side = isSupplier ? "credit" : "debit";
       for (let line = 0; line < ENTRIES; line += 1)
@@ -333,6 +347,12 @@ it.runIf(process.env["VOLUME"] === "1")(
         5_000,
         "dashboard.report.page",
         { id: "billing.trade", request: { filters: { period: YEAR } } },
+      ],
+      [
+        "days of a month",
+        5_000,
+        "dashboard.report.page",
+        { id: "dashboard.daily", request: { filters: { period: MONTH } } },
       ],
       [
         "a month's books",

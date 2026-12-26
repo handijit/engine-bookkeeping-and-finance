@@ -3,7 +3,10 @@ import { checkWorlds, runWorld } from "@handijitcom/engine-kit/testing";
 import type { Invariant, WorldStep } from "@handijitcom/engine-kit/testing";
 import { checkStatements } from "@handijitcom/matching/testing";
 import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
-import { createTestWorld } from "@handijitcom/engine-bookkeeping-and-finance/testing";
+import {
+  createTestWorld,
+  pastReports,
+} from "@handijitcom/engine-bookkeeping-and-finance/testing";
 import type { TestWorld } from "@handijitcom/engine-bookkeeping-and-finance/testing";
 import { describe, expect, it } from "vitest";
 
@@ -104,10 +107,29 @@ const pick = <T>(rows: readonly T[], draw: number): T =>
 /** What succeeded at least once: a world that only refuses proves nothing. */
 const done = new Set<string>();
 
+/** What takes something back, or moves it on, today: the days gone by keep their reports. */
+const TODAYS: ReadonlySet<string> = new Set([
+  "billing.document.cancel",
+  "cheques.move",
+  "cheques.takeBack",
+  "party.movement:remove",
+  "reconciliation.file.undo",
+  "reconciliation.unmatch",
+  "treasury.movement.takeBack",
+]);
+
 /** Asks for an operation; a refusal is an answer, a fault breaks the world. */
-const ask = ({ host }: World, channel: string, input: unknown): unknown => {
+const ask = (world: World, channel: string, input: unknown): unknown => {
+  const { host } = world;
+  const past = (): string =>
+    TODAYS.has(channel)
+      ? JSON.stringify(pastReports(host, dayOf(world, 1)))
+      : "";
+  const before = past();
   const answer = host.answer<{ ok: boolean; code?: string }>(channel, input);
   if (answer.ok) done.add(channel);
+  if (past() !== before)
+    throw new Error(`${channel} changed the reports of the days gone by`);
   return answer.ok ? "ok" : answer.code;
 };
 const all = <Row>({ engine }: World, sql: string, ...params: string[]): Row[] =>

@@ -1,7 +1,11 @@
 import { COMMERCIAL_DOCUMENT_TEXTS } from "@handijitcom/domain-commercial-document";
 import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
-import { DISPATCH_INVOICED, DOCUMENT_VOID } from "./document-sql";
+import {
+  DISPATCH_INVOICED,
+  DOCUMENT_VOID,
+  documentsOfDays,
+} from "./document-sql";
 import { quoted } from "./due-sql";
 import { MONEY_COUNTS, MONEY_FROM, MONEY_KIND } from "./money-sql";
 import {
@@ -32,11 +36,11 @@ const MONTH = (day: string): string =>
 /** What is sold and what is bought; a return comes off its own side. */
 const SOLD: readonly string[] = ["sales_invoice", "freelance_receipt"];
 const BOUGHT: readonly string[] = ["purchase_invoice", "expense_voucher"];
-const TRADED = [...SOLD, "sales_return", ...BOUGHT, "purchase_return"];
+const TRADED = quoted([...SOLD, "sales_return", ...BOUGHT, "purchase_return"]);
+const LINES =
+  "JOIN commercialdocument_line l ON l.document_id = doc.id AND l.deleted_at IS NULL";
 const IS_SALE = `doc.type IN (${quoted([...SOLD, "sales_return"])})`;
 const SIGN = `CASE WHEN doc.type IN ('sales_return', 'purchase_return') THEN -1 ELSE 1 END`;
-/** An issued document that stands. */
-const STANDING = `doc.deleted_at IS NULL AND doc.finalized_at IS NOT NULL AND NOT ${DOCUMENT_VOID}`;
 /** A line's amount in lira, at the document's own rate. */
 const inLira = (column: string): string =>
   `CAST(ROUND(${column} * COALESCE(doc.rate, 1000000) / 1000000.0) AS INTEGER)`;
@@ -97,15 +101,22 @@ const TRADE: ReportDefinition = {
   description:
     "Ne sattınız, ne aldınız: aya, cariye ya da ürüne göre, KDV hariç.",
   keywords: "ciro fatura ürün müşteri tedarikçi ay iade",
-  source: `SELECT l.id, doc.date AS day, ${MONTH("doc.date")} AS month,
-      substr(doc.date, 1, 7) AS month_sort, ${TYPE_NAME} AS type_name, ${NUMBER} AS number,
+  source: documentsOfDays(
+    ({
+      day,
+      id,
+      name,
+      turn,
+    }) => `l.id${id} AS id, ${day} AS day, ${MONTH(day)} AS month,
+      substr(${day}, 1, 7) AS month_sort, ${TYPE_NAME}${name} AS type_name, ${NUMBER} AS number,
       doc.party_name, doc.search, l.description AS item_name, ${UNIT_NAME} AS unit_name,
-      ${SIGN} * l.quantity AS quantity, CASE WHEN ${IS_SALE} THEN 'sale' ELSE 'purchase' END AS way,
-      CASE WHEN ${IS_SALE} THEN ${SIGN} * ${inLira("l.base_amount")} ELSE 0 END AS sold,
-      CASE WHEN ${IS_SALE} THEN 0 ELSE ${SIGN} * ${inLira("l.base_amount")} END AS bought
-    FROM commercialdocument_document doc
-    JOIN commercialdocument_line l ON l.document_id = doc.id AND l.deleted_at IS NULL
-    WHERE doc.type IN (${quoted(TRADED)}) AND ${STANDING}`,
+      ${turn}${SIGN} * l.quantity AS quantity,
+      CASE WHEN ${IS_SALE} THEN 'sale' ELSE 'purchase' END AS way,
+      CASE WHEN ${IS_SALE} THEN ${turn}${SIGN} * ${inLira("l.base_amount")} ELSE 0 END AS sold,
+      CASE WHEN ${IS_SALE} THEN 0 ELSE ${turn}${SIGN} * ${inLira("l.base_amount")} END AS bought`,
+    TRADED,
+    LINES
+  ),
   rowKey: "id",
   columns: [
     DAY,
@@ -151,8 +162,9 @@ const TRADE: ReportDefinition = {
 const SPENT_SIGN = "(CASE WHEN m.amount < 0 THEN 1 ELSE -1 END)";
 
 /**
- * R09: VAT by rate and withholding. A return stands on its own row and an expense written with its
- * VAT counts, so the accountant reads the declaration's lines from it.
+ * R09: VAT by rate and withholding. A return and a cancellation of a later day stand on their own
+ * rows and an expense written with its VAT counts, so the accountant reads the declaration's lines
+ * from it.
  */
 const VAT: ReportDefinition = {
   id: "billing.vat",
@@ -162,18 +174,24 @@ const VAT: ReportDefinition = {
     "Ay ay KDV: oran ve tevkifata göre matrah, KDV ve tevkif edilen tutar.",
   keywords: "beyanname matrah tevkifat hesaplanan indirilecek vergi",
   source: `SELECT t.*, vat - withheld AS net_vat FROM (
-      SELECT l.id, doc.date AS day, ${MONTH("doc.date")} AS month,
-        substr(doc.date, 1, 7) AS month_sort, ${TYPE_NAME} AS type_name, ${NUMBER} AS number,
+      ${documentsOfDays(
+        ({
+          day,
+          id,
+          name,
+          turn,
+        }) => `l.id${id} AS id, ${day} AS day, ${MONTH(day)} AS month,
+        substr(${day}, 1, 7) AS month_sort, ${TYPE_NAME}${name} AS type_name, ${NUMBER} AS number,
         doc.party_name, doc.search, l.vat_rate,
         CASE WHEN l.withholding_code IS NULL THEN '' ELSE COALESCE((
             SELECT x.numerator || '/' || x.denominator || ' ' FROM commercialdocument_tax x
             WHERE x.document_id = doc.id AND x.tax_type = 'tevkifat' AND x.code = l.withholding_code
             LIMIT 1), '') || '(' || l.withholding_code || ')' END AS withholding,
-        ${inLira("l.base_amount")} AS base, ${inLira("l.vat_amount")} AS vat,
-        ${inLira("l.withholding_amount")} AS withheld
-      FROM commercialdocument_document doc
-      JOIN commercialdocument_line l ON l.document_id = doc.id AND l.deleted_at IS NULL
-      WHERE doc.type IN (${quoted(TRADED)}) AND ${STANDING}
+        ${turn}${inLira("l.base_amount")} AS base, ${turn}${inLira("l.vat_amount")} AS vat,
+        ${turn}${inLira("l.withholding_amount")} AS withheld`,
+        TRADED,
+        LINES
+      )}
       UNION ALL
       SELECT m.id, m.date, ${MONTH("m.date")}, substr(m.date, 1, 7), 'Gider fişi', m.document_ref,
         m.party_name, m.search, m.vat_rate, '',
@@ -241,7 +259,8 @@ const unbilledReport = (today: () => string): ReportDefinition => ({
         MAX(CAST(julianday(?) - julianday(doc.date) AS INTEGER) - ${String(INVOICE_WITHIN)}, 0)
           AS late_days
       FROM commercialdocument_document doc
-      WHERE doc.type IN (${quoted(DISPATCH_TYPES)}) AND ${STANDING} AND NOT ${DISPATCH_INVOICED}`,
+      WHERE doc.type IN (${quoted(DISPATCH_TYPES)}) AND doc.deleted_at IS NULL
+        AND doc.finalized_at IS NOT NULL AND NOT ${DOCUMENT_VOID} AND NOT ${DISPATCH_INVOICED}`,
     params: [today()],
   }),
   rowKey: "id",
@@ -278,11 +297,12 @@ const DAILY_REPORT: ReportDefinition = {
     "Gün gün satış, alış, tahsilat, ödeme, gider ve kasada kalan para.",
   keywords: "gün sonu özet kasa tahsilat ciro",
   source: `WITH paper AS (
-      SELECT doc.date AS day,
-        SUM(CASE WHEN ${IS_SALE} THEN ${SIGN} * ${inLira("doc.payable_amount")} ELSE 0 END) AS sold,
-        SUM(CASE WHEN ${IS_SALE} THEN 0 ELSE ${SIGN} * ${inLira("doc.payable_amount")} END) AS bought
-      FROM commercialdocument_document doc
-      WHERE doc.type IN (${quoted(TRADED)}) AND ${STANDING} GROUP BY doc.date),
+      SELECT day, SUM(sold) AS sold, SUM(bought) AS bought FROM (${documentsOfDays(
+        ({ day, turn }) => `${day} AS day,
+        CASE WHEN ${IS_SALE} THEN ${turn}${SIGN} * ${inLira("doc.payable_amount")} ELSE 0 END AS sold,
+        CASE WHEN ${IS_SALE} THEN 0 ELSE ${turn}${SIGN} * ${inLira("doc.payable_amount")} END AS bought`,
+        TRADED
+      )}) GROUP BY day),
     cash AS (
       SELECT m.date AS day,
         SUM(CASE WHEN ${MONEY_KIND} = 'collection' THEN m.amount_base ELSE 0 END) AS collected,

@@ -26,16 +26,21 @@ const period = async (page: Page): Promise<void> => {
     .getByText("Dönem kapanışı", { exact: true })
     .click();
 };
-/** The closing at its last step; the codes nobody suggests are typed. */
+/** The month is worked out: the page says what the press does. */
+const worked = (page: Page) =>
+  page
+    .getByTestId("period-close")
+    .getByText(/gününe kadar kayıtlar kilitlenir|zaten kilitli/);
+const typeCodes = async (page: Page): Promise<void> => {
+  for (const box of await page.getByRole("main").getByRole("textbox").all())
+    if ((await box.inputValue()) === "") await box.fill("679");
+};
+/** The closing ready to be pressed; the codes nobody suggests are typed. */
 const summary = async (page: Page): Promise<void> => {
   await period(page);
   await button(page, "Dönemi kapat ve aktar").click();
-  await button(page, "İleri").click();
-  await page.getByRole("heading", { name: "Kontrol" }).waitFor();
-  for (const box of await page.getByRole("main").getByRole("textbox").all())
-    if ((await box.inputValue()) === "") await box.fill("679");
-  await button(page, "İleri").click();
-  await button(page, "Kapat ve aktar").waitFor();
+  await worked(page).waitFor();
+  await typeCodes(page);
 };
 const given = (page: Page) => page.getByRole("row", { name: /Excel'i kaydet/ });
 /** Nothing of the month was kept: no run in the list and no lock over it. */
@@ -179,27 +184,34 @@ test("a month of many records says it is being worked out, and is closed by one 
   const folder = mkdtempSync(join(tmpdir(), "closing-"));
   await answerDialogs(app, { open: "", save: join(folder, "ay.xlsx") });
   await period(page);
-  await button(page, "Dönemi kapat ve aktar").click();
   await slowDown(app, ["accountingExport.check", "accountingExport.build"]);
+  await button(page, "Dönemi kapat ve aktar").click();
 
-  const status = page.getByTestId("period-close").getByRole("status");
-  const month = page.getByRole("combobox", { name: "Ay" });
-  const chosen = await month.textContent();
-  await button(page, "İleri").click();
+  const close = page.getByTestId("period-close");
+  const status = close.getByRole("status");
   await expect(status).toContainText("Ayın kayıtları hesaplanıyor");
-  // What is worked out is the month asked for: it cannot change under it.
-  await expect(month).toBeDisabled();
-  await button(page, "İleri").click({ force: true });
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await page.getByRole("heading", { name: "Kontrol" }).waitFor();
-  expect(await calls(app)).toEqual({ "accountingExport.check": 1 });
+  // Nothing is locked before the month's own answer is on the screen.
+  await button(page, "Kapat ve aktar").click();
+  await expect(close).toContainText("sonucu görünce yeniden basın");
+  await worked(page).waitFor();
+  const first = await worked(page).textContent();
 
-  for (const box of await page.getByRole("main").getByRole("textbox").all())
-    if ((await box.inputValue()) === "") await box.fill("679");
-  await button(page, "İleri").click();
-  await expect(page.getByTestId("period-close")).toContainText(chosen ?? "?");
+  // Another month is worked out at once, and the first one's answer is not left on it.
+  const month = page.getByRole("combobox", { name: "Ay" });
+  await month.click();
+  await page.getByRole("option").nth(1).click();
+  await expect(worked(page)).toHaveCount(0);
+  await expect(status).toContainText("Ayın kayıtları hesaplanıyor");
+  await expect(close).toContainText(/aktarılacak kayıt yok|kilitlenir/);
+  await month.click();
+  await page.getByRole("option").first().click();
+  await expect(worked(page)).toHaveText(first ?? "?");
+  expect(await calls(app)).toEqual({ "accountingExport.check": 3 });
+
+  await typeCodes(page);
   await button(page, "Kapat ve aktar").click();
   await expect(status).toContainText("Ayın kayıtları denetleniyor");
+  await expect(month).toBeDisabled();
   await button(page, "Kapat ve aktar").click({ force: true });
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(status).toContainText("Ay kilitleniyor");
@@ -221,7 +233,7 @@ test("a month of many records says it is being worked out, and is closed by one 
   await page.getByText(/gününe kadar kilitli/).waitFor();
   await expect(given(page)).toHaveCount(1);
   expect(await calls(app)).toEqual({
-    "accountingExport.check": 2,
+    "accountingExport.check": 4,
     "accountingExport.build": 1,
   });
   await app.close();
@@ -235,23 +247,11 @@ test("a press on the menu asks for what was typed and is never lost", async () =
   const today = page.getByRole("link", { name: "Bugün", exact: true }).first();
 
   await summary(page);
-  await page.getByRole("button", { name: /Kontrol/ }).click();
   await page.getByRole("main").getByRole("textbox").first().fill("120.99");
   await menu(page, "Bugün");
   await button(page, "Kaydetmeden devam et").waitFor();
   await expect(today).not.toHaveAttribute("aria-current", "page");
   await button(page, "Kaydetmeden devam et").click();
   await expect(today).toHaveAttribute("aria-current", "page");
-
-  // The menu pressed in the same breath as a button of the wizard.
-  for (const name of [/Adım 1/, /Kontrol/, /^Geri$/]) {
-    await summary(page);
-    await page
-      .getByTestId("period-close")
-      .getByRole("button", { name })
-      .click();
-    await leaveTo(page, "Bugün");
-    await expect(today).toHaveAttribute("aria-current", "page");
-  }
   await app.close();
 });

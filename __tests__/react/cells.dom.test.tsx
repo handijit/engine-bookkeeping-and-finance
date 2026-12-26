@@ -326,3 +326,15 @@ test("the import tells of a critical level it leaves out before anything is writ
   expect(document.body.textContent).not.toContain("Satır 3");
   expect(books.list("catalog.product", { search: "Poşet" })).toEqual([]);
 });
+
+test("a cari's statement opens with what the year before left, once", async () => {
+  const { books, go } = await openProgram();
+  const { id } = books.account("Devreden carisi");
+  books.entry(id, 45_000, { date: "2025-12-30", description: "Eski" });
+  books.entry(id, 5_000, { description: "Yeni" });
+  await go({ view: "account", id, tab: "statement" });
+  const row = cellOf("Önceki dönemden devreden", "Kalan").closest("tr");
+  expect(row?.textContent).toContain("450,00");
+  expect(screen.getAllByText("Önceki dönemden devreden")).toHaveLength(1);
+  expect(cellOf("Yeni", "Kalan").textContent).toContain("500,00");
+});

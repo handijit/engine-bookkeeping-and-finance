@@ -1,3 +1,4 @@
+import { packJournal } from "@handijitcom/data/sqlite";
 import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
 
 type Db = BookkeepingWorld["data"]["db"];
@@ -56,4 +57,30 @@ const addDocumentCopies = (db: Db, id: string): void =>
     edocument_number: "NULL",
   });
 
-export { addDocumentCopies, addOldDebts };
+/**
+ * What a program at rest does to the journal of months ago: all written so far goes into compressed
+ * blocks and out of the table. It packs only a long journal, so one is written after it.
+ */
+const packHistory = ({ data }: BookkeepingWorld): void => {
+  const { db, journal } = data;
+  const last = journal.lastSeq();
+  data.transaction(() => {
+    for (let line = 0; line < 3_000; line += 1)
+      journal.event({
+        type: "test.filler",
+        table: "bookkeeping_setting",
+        rowId: "filler",
+        data: {},
+      });
+  });
+  packJournal(db, (work) => data.transaction(work), {
+    before: "2999-01-01T00:00:00.000Z",
+    limit: 100,
+  });
+  const [left] = db
+    .prepare("SELECT MIN(seq) AS seq FROM data_journal")
+    .all() as { seq: number }[];
+  if ((left?.seq ?? 0) <= last) throw new Error("the history is not packed");
+};
+
+export { addDocumentCopies, addOldDebts, packHistory };

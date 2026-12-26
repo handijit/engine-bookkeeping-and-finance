@@ -6,6 +6,7 @@ import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finan
 import { describe, expect, it } from "vitest";
 import { SAMPLE } from "../../host/sample";
 import { openBooks } from "../support/books";
+import { packHistory } from "../support/copies";
 
 /** What wrote a row is a document or a plan of the engine, never a card. */
 const SOURCES = [
@@ -191,6 +192,76 @@ describe("two cards made one", () => {
       expect(merged(keep.id)).toBeNull();
     }
   });
+
+  // The journal of more than ninety days ago lies in compressed blocks, no longer in its table.
+  it.each([
+    ["after the merge", false],
+    ["before the merge and after it", true],
+  ])(
+    "gives each its late charge and its day, packed %s",
+    (_, isPackedFirst) => {
+      let engine: BookkeepingWorld | undefined;
+      const books = openBooks({
+        sector: {
+          operations: (world) => {
+            engine = world;
+            return {};
+          },
+        },
+      });
+      const world = engine as unknown as BookkeepingWorld;
+      const { account, call, later, list } = books;
+      call("schedules.rule.save", {
+        version: null,
+        earlyPct: 0,
+        earlyMinDays: 0,
+        latePct: 300,
+        graceDays: 0,
+      });
+      const [keep, gone] = [
+        account("Ada", { opening_balance: 1_000_000 }),
+        account("Ada Ltd.", { opening_balance: 600_000 }),
+      ];
+      // Both are charged for a month; the one that goes is given a new day besides.
+      later(30);
+      for (const { id } of [keep, gone]) {
+        const draft = call<{ id: string }>("schedules.lateCharge.draft", {
+          account: id,
+        });
+        const { document } = call<{ document: { version: number } }>(
+          "billing.document.view",
+          draft
+        );
+        call("billing.invoice.issue", { ...draft, version: document.version });
+      }
+      const debt = list("schedules.due").find(
+        ({ open_amount: open }) => Number(open) === 600_000
+      );
+      call("schedules.postpone", { id: debt?.id, dueDate: "2027-09-30" });
+      later(20);
+      const owed = () => ({
+        rows: rowsOf(world),
+        // Of what each is charged next; how much grows with the days alone.
+        charges: [keep, gone].map(({ id }) =>
+          call<{ lines: { baseId: string; open: number }[] }>(
+            "schedules.lateCharge.suggest",
+            { account: id }
+          ).lines.map(({ baseId, open }) => [baseId, open])
+        ),
+      });
+      const before = owed();
+      if (isPackedFirst) packHistory(world);
+      call("party.duplicates.merge", { keep: keep.id, merge: gone.id });
+      later(100);
+      packHistory(world);
+      call("party.duplicates.unmerge", {
+        merge: call<{ id: string }>("party.duplicates.merged", {
+          account: keep.id,
+        }).id,
+      });
+      expect(owed()).toEqual(before);
+    }
+  );
 
   it("gives back every column that names a card, in every module of the chain", () => {
     let engine: BookkeepingWorld | undefined;

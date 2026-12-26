@@ -1,6 +1,14 @@
 import { ProgramRefusalError, todayIso } from "@handijitcom/app-kit";
-import { sayError, useProgramClient } from "@handijitcom/app-kit/program-react";
-import { useLanding, useNavigation, Wizard } from "@handijitcom/app-kit/react";
+import {
+  sayError,
+  useLoad,
+  useProgramClient,
+} from "@handijitcom/app-kit/program-react";
+import {
+  NewRecordPage,
+  useLanding,
+  useNavigation,
+} from "@handijitcom/app-kit/react";
 import {
   DOCUMENT_TYPES,
   OUTPUT,
@@ -76,7 +84,26 @@ const Waiting: FC<{ readonly children: string }> = ({ children }) => {
   );
 };
 
-/** Dönemi kapat ve aktar: the month, what stands in its way, then its file and its lock. */
+/** The drafts a month holds, the first few by name. */
+const draftsText = (drafts: PeriodCheck["drafts"]): string => {
+  const named = drafts
+    .slice(0, NAMED)
+    .map(({ date, name, type }) =>
+      [
+        name,
+        DOCUMENT_TYPES.find(({ value }) => value === type)?.label,
+        formatDate(date),
+      ]
+        .filter(Boolean)
+        .join(", ")
+    );
+  return `Bu ayda ${String(drafts.length)} taslak belge var: ${named.join("; ")}${drafts.length > NAMED ? " ve diğerleri" : ""}. Taslaklar aktarılmaz; ay kapanınca bu tarihle kesilemez.`;
+};
+
+/**
+ * Dönemi kapat ve aktar, on one screen: the month, what stands in its way, what it comes to and what
+ * the press does. Another month is worked out as it is chosen; the press writes the file, then the lock.
+ */
 const PeriodClosePage: FC = () => {
   const { call } = useBooks();
   const client = useProgramClient();
@@ -85,11 +112,20 @@ const PeriodClosePage: FC = () => {
   const [months] = useState(() => endedMonths(todayIso()));
   const [period, setPeriod] = useState(months[0] as string);
   const [typed, setTyped] = useState<TypedCodes>({});
-  // Read when the month is left behind, so it is always the chosen month's.
-  const [check, setCheck] = useState<PeriodCheck | null>(null);
-  // A full month is worked out in seconds: the page says so, and the month stays as it was asked.
+  // A full month is worked out in seconds: the page says so.
   const [wait, setWait] = useState<string | null>(null);
-  const waiting = wait === null ? null : <Waiting>{wait}</Waiting>;
+  const load = useLoad(
+    async () => ({
+      period,
+      ...(await call<PeriodCheck>("accountingExport.check", { period })),
+    }),
+    [period]
+  );
+  // The last month's answer stays with the load meanwhile: it is not the chosen month's.
+  const check = load.data?.period === period ? load.data : null;
+  const missing = check?.missing ?? [];
+  const isEmpty = check?.vouchers === 0;
+  const nothing = `${monthLabel(period)} için aktarılacak kayıt yok. Başka bir ay seçin.`;
   const during = async <T,>(words: string, work: Promise<T>): Promise<T> => {
     setWait(words);
     try {
@@ -98,19 +134,33 @@ const PeriodClosePage: FC = () => {
       setWait(null);
     }
   };
-  const missing = check?.missing ?? [];
-  const drafts = check?.drafts ?? [];
   // The uniform chart's code is what most accountants use: written in, open to change.
   const valueOf = (line: CodeLine): string =>
     typed[codeKey(line)] ?? line.suggestion ?? "";
-  const leave = (): void => navigation.replace({ view: "period" });
+  const waiting =
+    wait ??
+    (check === null
+      ? "Ayın kayıtları hesaplanıyor. Kayıt çoksa birkaç saniye sürer."
+      : null);
   return (
-    <Wizard
+    <NewRecordPage
       title="Dönemi kapat ve aktar"
-      finishLabel="Kapat ve aktar"
+      saveLabel="Kapat ve aktar"
       isDirty={Object.keys(typed).length > 0}
-      onCancel={leave}
-      onFinish={async () => {
+      error={load.error}
+      onRetry={load.reload}
+      onCancel={() => navigation.replace({ view: "period" })}
+      validate={() => {
+        // Nothing is locked before what stands in the month's way was on the screen.
+        if (check === null)
+          return "Ayın kayıtları hesaplanıyor; sonucu görünce yeniden basın.";
+        if (isEmpty) return nothing;
+        const empty = missing.filter((line) => valueOf(line).trim() === "");
+        return empty.length === 0
+          ? null
+          : `Hesap kodunu yazın: ${empty.map(({ label }) => label).join(", ")}.`;
+      }}
+      onSave={async () => {
         if (missing.length > 0)
           await call("accountingExport.codes.save", {
             items: codeItems(missing, valueOf),
@@ -135,6 +185,7 @@ const PeriodClosePage: FC = () => {
         } catch (error) {
           const isStale =
             error instanceof ProgramRefusalError && error.code === "CONFLICT";
+          if (isStale) load.reload();
           throw new Error(
             isStale
               ? `${error.message} ${fileName}: bu dosya güncel değil, yeniden aktarın. Ay kapanmadı.`
@@ -145,140 +196,87 @@ const PeriodClosePage: FC = () => {
         toast.success(`${fileName} kaydedildi, ay kilitlendi.`);
         land({ view: "period" }, "replace");
       }}
+      // Beside the button, in sight however many codes the month lacks.
+      summary={
+        check === null || isEmpty
+          ? undefined
+          : check.isLocked
+            ? "Bu ay zaten kilitli; yalnız dosyası yeniden hazırlanır."
+            : `${formatDate(check.to)} gününe kadar kayıtlar kilitlenir ve Excel dosyası kaydedilir.`
+      }
       testId="period-close"
-      steps={[
-        {
-          id: "month",
-          label: "Ay",
-          description: "Biten ayı seçin; son biten ay seçili gelir.",
-          validate: async () => {
-            try {
-              const found = await during(
-                "Ayın kayıtları hesaplanıyor. Kayıt çoksa birkaç saniye sürer.",
-                call<PeriodCheck>("accountingExport.check", { period })
-              );
-              setCheck(found);
-              return found.vouchers === 0
-                ? `${monthLabel(period)} için aktarılacak kayıt yok. Başka bir ay seçin.`
-                : null;
-            } catch (error) {
-              return sayError(error);
-            }
-          },
-          render: () => (
-            <>
-              <FormGrid>
-                <FormGridItem span={6}>
-                  <Field label="Ay" isRequired>
-                    {(field) => (
-                      <Select
-                        {...field}
-                        label="Ay"
-                        value={period}
-                        onChange={setPeriod}
-                        isDisabled={wait !== null}
-                        options={months.map((month) => ({
-                          value: month,
-                          label: monthLabel(month),
-                        }))}
-                      />
-                    )}
-                  </Field>
-                </FormGridItem>
-              </FormGrid>
-              {waiting}
-            </>
-          ),
-        },
-        {
-          id: "check",
-          label: "Kontrol",
-          description:
-            missing.length > 0
-              ? "Bu ayda geçen şu kalemlerin muhasebe kodu yok. Önerilen kodları muhasebecinizle kontrol edin."
-              : "Bütün hesap kodları hazır.",
-          validate: () => {
-            const empty = missing.filter((line) => valueOf(line).trim() === "");
-            return empty.length === 0
-              ? null
-              : `Hesap kodunu yazın: ${empty.map(({ label }) => label).join(", ")}.`;
-          },
-          render: () => (
-            <>
-              {drafts.length === 0 ? null : (
-                <Alert tone="warning">
-                  {`Bu ayda ${String(drafts.length)} taslak belge var: ${drafts
-                    .slice(0, NAMED)
-                    .map(({ date, name, type }) =>
-                      [
-                        name,
-                        DOCUMENT_TYPES.find(({ value }) => value === type)
-                          ?.label,
-                        formatDate(date),
-                      ]
-                        .filter(Boolean)
-                        .join(", ")
-                    )
-                    .join(
-                      "; "
-                    )}${drafts.length > NAMED ? " ve diğerleri" : ""}. Taslaklar aktarılmaz; ay kapanınca bu tarihle kesilemez.`}
-                </Alert>
-              )}
-              <FormGrid>
-                {groupsOf(missing).map(([group, lines]) => (
-                  <Fragment key={group}>
-                    <FormGridItem span={12}>
-                      <Heading level={3} size="xs">
-                        {group}
-                      </Heading>
-                    </FormGridItem>
-                    <CodeCells
-                      lines={lines}
-                      valueOf={valueOf}
-                      onChange={(key, value) =>
-                        setTyped((all) => ({ ...all, [key]: value }))
-                      }
-                    />
-                  </Fragment>
-                ))}
-              </FormGrid>
-            </>
-          ),
-        },
-        {
-          id: "summary",
-          label: "Özet",
-          description:
-            check === null
-              ? ""
-              : check.isLocked
-                ? "Bu ay zaten kilitli; yalnız dosyası yeniden hazırlanır."
-                : `${formatDate(check.to)} gününe kadar kayıtlar kilitlenir ve Excel dosyası kaydedilir. Kilidi Dönem kapanışı sayfasından açabilirsiniz.`,
-          render: () => (
-            <>
-              <FormGrid>
-                <FormGridItem span={4}>
-                  <ReadOnlyValue label="Ay" value={monthLabel(period)} />
-                </FormGridItem>
-                <FormGridItem span={4}>
-                  <ReadOnlyValue
-                    label="Fiş sayısı"
-                    value={(check?.vouchers ?? 0).toLocaleString("tr-TR")}
-                  />
-                </FormGridItem>
-                <FormGridItem span={4}>
-                  <ReadOnlyValue
-                    label="Borç ve alacak toplamı"
-                    value={moneyText(check?.total ?? 0)}
-                  />
-                </FormGridItem>
-              </FormGrid>
-              {waiting}
-            </>
-          ),
-        },
-      ]}
-    />
+    >
+      <FormGrid>
+        <FormGridItem span={4}>
+          <Field label="Ay" isRequired>
+            {(field) => (
+              <Select
+                {...field}
+                label="Ay"
+                value={period}
+                onChange={setPeriod}
+                isDisabled={wait !== null}
+                options={months.map((month) => ({
+                  value: month,
+                  label: monthLabel(month),
+                }))}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={4}>
+          <ReadOnlyValue
+            label="Fiş sayısı"
+            value={check?.vouchers.toLocaleString("tr-TR") ?? "–"}
+          />
+        </FormGridItem>
+        <FormGridItem span={4}>
+          <ReadOnlyValue
+            label="Borç ve alacak toplamı"
+            value={check === null ? "–" : moneyText(check.total)}
+          />
+        </FormGridItem>
+        {waiting === null ? null : (
+          <FormGridItem span={12}>
+            <Waiting key={waiting}>{waiting}</Waiting>
+          </FormGridItem>
+        )}
+        {check === null || check.drafts.length === 0 ? null : (
+          <FormGridItem span={12}>
+            <Alert tone="warning">{draftsText(check.drafts)}</Alert>
+          </FormGridItem>
+        )}
+        {missing.length === 0 ? null : (
+          <FormGridItem span={12}>
+            <Alert tone="warning">
+              Bu ayda geçen şu kalemlerin muhasebe kodu yok. Önerilen kodları
+              muhasebecinizle kontrol edin.
+            </Alert>
+          </FormGridItem>
+        )}
+        {groupsOf(missing).map(([group, lines]) => (
+          <Fragment key={group}>
+            <FormGridItem span={12}>
+              <Heading level={3} size="xs">
+                {group}
+              </Heading>
+            </FormGridItem>
+            <CodeCells
+              lines={lines}
+              valueOf={valueOf}
+              onChange={(key, value) =>
+                setTyped((all) => ({ ...all, [key]: value }))
+              }
+            />
+          </Fragment>
+        ))}
+        {isEmpty ? (
+          <FormGridItem span={12}>
+            <Alert tone="info">{nothing}</Alert>
+          </FormGridItem>
+        ) : null}
+      </FormGrid>
+    </NewRecordPage>
   );
 };
 

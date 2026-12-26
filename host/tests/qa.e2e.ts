@@ -118,25 +118,17 @@ const cheque =
     await p.getByRole("tab", { name: /^Geçmiş/ }).waitFor();
   };
 
-/** The closing of a month at one of its steps; a code without a suggestion is typed. */
-const closePeriod =
-  (step: 1 | 2 | 3) =>
-  async (page: QaPage): Promise<void> => {
-    const p = asPage(page);
-    await menu(p, "Raporlar");
-    await p
-      .getByRole("main")
-      .getByText("Dönem kapanışı", { exact: true })
-      .click();
-    await button("Dönemi kapat ve aktar")(page);
-    if (step === 1) return;
-    await button("İleri")(page);
-    await p.getByRole("heading", { name: "Kontrol" }).waitFor();
-    if (step === 2) return;
-    await typeCodes(p);
-    await button("İleri")(page);
-    await p.getByRole("button", { name: "Kapat ve aktar" }).waitFor();
-  };
+/** The closing of a month, worked out. */
+const closePeriod = async (page: QaPage): Promise<void> => {
+  const p = asPage(page);
+  await menu(p, "Raporlar");
+  await p
+    .getByRole("main")
+    .getByText("Dönem kapanışı", { exact: true })
+    .click();
+  await button("Dönemi kapat ve aktar")(page);
+  await p.getByText(/gününe kadar kayıtlar kilitlenir|zaten kilitli/).waitFor();
+};
 const typeCodes = async (p: Page): Promise<void> => {
   for (const box of await p.getByRole("main").getByRole("textbox").all())
     if ((await box.inputValue()) === "") await box.fill("679");
@@ -253,7 +245,7 @@ writeFileSync(
   ].join("\n")
 );
 
-const ROUTES = [
+const EVERY_ROUTE = [
   {
     name: "Bugün",
     open: { menu: "Bugün" },
@@ -566,10 +558,7 @@ const ROUTES = [
     tabs: ["Hesap kodları"],
     dialogs: [menuDialog("Dönemi kilitle")],
   },
-  ...([1, 2, 3] as const).map((step) => ({
-    name: `Dönemi kapat: adım ${String(step)}`,
-    open: closePeriod(step),
-  })),
+  { name: "Dönemi kapat", open: closePeriod },
   ...[
     "Günlük özet",
     "Borçlular ve yaşlandırma",
@@ -604,6 +593,11 @@ const ROUTES = [
   section("Cihazlar"),
   ...["Örnek veri", "Yedekleme", "Lisans"].map((name) => section(name)),
 ] satisfies QaDefinition["routes"];
+/** `QA_ONLY="Dönemi kapat"`: a screen changed after the full run is tested again by itself. */
+const ONLY = process.env["QA_ONLY"]?.split(",");
+const ROUTES = EVERY_ROUTE.filter(
+  ({ name }) => ONLY === undefined || ONLY.includes(name)
+);
 
 /** Every kind of file the program takes, written, found in its list and taken back. */
 const IMPORTS = {
@@ -787,7 +781,8 @@ const tasksOf = (app: ElectronApplication) =>
         await menu(asPage(page), "Bugün");
       },
       run: async (page) => {
-        await closePeriod(3)(page);
+        await closePeriod(page);
+        await typeCodes(asPage(page));
         await button("Kapat ve aktar")(page);
         await asPage(page)
           .getByRole("row", { name: /Excel'i kaydet/ })
@@ -866,7 +861,7 @@ const gate = async (
       ...config(app),
     }),
     {
-      out: join(REPORTS, folder),
+      out: join(REPORTS, ONLY === undefined ? folder : `${folder}-only`),
       checks: [...checks],
     }
   );

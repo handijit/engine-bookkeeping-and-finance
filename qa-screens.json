@@ -1,7 +1,7 @@
 {
   "engine": {
     "name": "@handijitcom/engine-bookkeeping-and-finance",
-    "version": "1.2.2"
+    "version": "1.2.4"
   },
   "program": {
     "menu": "88c49b87b96de403",
@@ -69,6 +69,7 @@
     "Cariler: Gruplar",
     "Cariler: Gruplar › Yeni cari grubu",
     "Cariler: Kurallar",
+    "Dönemi kapat",
     "Dönemi kapat: adım 1",
     "Dönemi kapat: adım 2",
     "Dönemi kapat: adım 3",
@@ -256,6 +257,7 @@
     "Cariler: Gruplar",
     "Cariler: Gruplar › Yeni cari grubu",
     "Cariler: Kurallar",
+    "Dönemi kapat",
     "Dönemi kapat: adım 1",
     "Dönemi kapat: adım 2",
     "Dönemi kapat: adım 3",
@@ -443,6 +445,7 @@
     "Cariler: Gruplar",
     "Cariler: Gruplar › Yeni cari grubu",
     "Cariler: Kurallar",
+    "Dönemi kapat",
     "Dönemi kapat: adım 1",
     "Dönemi kapat: adım 2",
     "Dönemi kapat: adım 3",

@@ -6,6 +6,26 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-26
+
+### Added
+
+- `pastReports(world, day)` of `/testing`: every report of a period as it says the days gone by. A program's test reads
+  them before and after what is taken back later.
+
+### Changed
+
+- Dönemi kapat ve aktar is one screen: the month (the last one that is over), its voucher count and total, its drafts,
+  the missing account codes and what will be locked. Another month is worked out as it is chosen; the file is still
+  written before the lock.
+- Needs `@handijitcom/app-kit` 8.25: a cari's statement on the screen gives its carried balance as `opening`.
+
+### Fixed
+
+- A document cancelled on a later day stays in the reports of its own day and comes off on the day it was cancelled,
+  on a row that says so ("Satış faturası iptali"): Satış ve alış, KDV özeti and Günlük özet. They took it out of the
+  day it was issued on. One cancelled on its own day is in none of them.
+
 ## [1.2.3] - 2026-12-26
 
 ### Fixed

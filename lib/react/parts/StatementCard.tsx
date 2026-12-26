@@ -34,8 +34,6 @@ type StatementCardProps = {
   readonly onOpen: (line: StatementLine) => (() => void) | null;
 };
 
-const CARRIED = "Önceki dönemden devreden";
-
 /** Hesap dökümü: every line of the account between two days, in the account's own currency. */
 const StatementCard: FC<StatementCardProps> = ({
   account: { id, currency },
@@ -59,7 +57,7 @@ const StatementCard: FC<StatementCardProps> = ({
   );
   const output = { output: OUTPUT.statement, record: id, params };
   const statement = load.data;
-  const rows: StatementRow[] = (statement?.rows ?? []).map((line) => {
+  const rows = (statement?.rows ?? []).map((line): StatementRow => {
     const open = onOpen(line);
     return {
       id: line.id,
@@ -73,15 +71,6 @@ const StatementCard: FC<StatementCardProps> = ({
       balance: line.balance,
     };
   });
-  if (statement !== null && statement.opening !== 0)
-    rows.unshift({
-      id: "carried",
-      date: range.from,
-      document: { label: CARRIED },
-      debit: 0,
-      credit: 0,
-      balance: statement.opening,
-    });
   return (
     <StatementTable
       testId="account-statement"
@@ -98,6 +87,7 @@ const StatementCard: FC<StatementCardProps> = ({
       {...(statement === null
         ? {}
         : {
+            opening: statement.opening,
             footer: `Dönem borcu ${moneyText(statement.debitTotal, currency)} · Dönem alacağı ${moneyText(statement.creditTotal, currency)} · Dönem sonu ${balanceText(statement.closing, currency)}`,
           })}
     />
