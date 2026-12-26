@@ -307,10 +307,11 @@ const HELP: readonly HelpArticle<Route>[] = [
     summary: "Kasa ve banka > Gün sonu: kasayı sayın, farkı yazın, kapatın.",
     body: (
       <p>
-        Kasadaki banknot ve bozuklukları sayıp adetlerini yazın. Program olması
-        gerekenle karşılaştırır; fark varsa nedenini sorar. İsterseniz parayı
-        bankaya ya da başka kasaya devredin. Kapattığınız günün tutanağı Geçmiş
-        gün sonları&apos;nda kalır.
+        Kasadaki parayı sayıp tutarını yazın; isterseniz Adetler&apos;i açıp
+        banknot ve bozuklukları tek tek girin. Program olması gerekenle
+        karşılaştırır; fark varsa nedenini sorar. İsterseniz parayı bankaya ya
+        da başka kasaya devredin. Kapattığınız günün tutanağı Geçmiş gün
+        sonları&apos;nda kalır.
       </p>
     ),
     keywords: ["gün sonu", "kasa sayımı", "kapanış", "fark", "devir"],

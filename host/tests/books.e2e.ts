@@ -256,16 +256,10 @@ test("a small company's books, from the first card to the count", async () => {
     await save(page, "Gideri kaydet");
     await expect(page.getByText("750,00 TL").first()).toBeVisible();
     await page.getByRole("button", { name: "Gün sonu", exact: true }).click();
-    const wizard = page.getByRole("main");
-    for (const [note, count] of [
-      [/^200(?!\d)/, "3"],
-      [/^100(?!\d)/, "1"],
-      [/^50(?!\d)/, "1"],
-    ] as const)
-      await wizard.getByRole("textbox", { name: note }).first().fill(count);
-    await wizard.getByRole("button", { name: "İleri" }).click();
-    await expect(wizard.getByText("Fark yok")).toBeVisible();
-    await wizard.getByRole("button", { name: "Kasayı kapat" }).click();
+    const main = page.getByRole("main");
+    await main.getByRole("textbox", { name: /^Sayılan tutar/ }).fill("750");
+    await expect(main.getByText("Fark yok")).toBeVisible();
+    await main.getByRole("button", { name: "Kasayı kapat" }).click();
     await expect(page.getByText("Kasa kapandı.").first()).toBeVisible();
   });
 

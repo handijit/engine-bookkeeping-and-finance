@@ -1,5 +1,5 @@
 // Two tills of one currency are counted in one go: one short, the other over by the same amount.
-// The wizard, the days closed before and the report each say both; none says "Fark yok".
+// The screen, the days closed before and the report each say both; none says "Fark yok".
 import { expect, test } from "@playwright/test";
 
 import { menu } from "./drive";
@@ -30,19 +30,28 @@ test("two tills of one currency close together, each with its own gap", async ()
   }
 
   await more("Gün sonu");
-  const count = async (
-    pieces: Readonly<Record<string, string>>
-  ): Promise<void> => {
-    for (const [note, number] of Object.entries(pieces))
-      await main
-        .getByRole("textbox", { name: `${note} TL`, exact: true })
-        .fill(number);
-    await main.getByRole("button", { name: "İleri" }).click();
-  };
-  await main.getByRole("heading", { name: "Merkez kasa" }).waitFor();
-  await count({ 200: "4", 100: "1", 50: "1", 20: "2", 5: "1", 1: "4" });
-  await main.getByRole("heading", { name: "Şube kasası" }).waitFor();
-  await count({ 200: "2", 100: "1", 1: "1" });
+  // Both tills stand on one screen: one is counted by its notes, the other's total is typed.
+  await main
+    .getByRole("button", { name: "Adetler · Merkez kasa", exact: true })
+    .click();
+  const pieces = main.getByRole("group", {
+    name: "Adetler · Merkez kasa",
+    exact: true,
+  });
+  for (const [note, number] of [
+    ["200", "4"],
+    ["100", "1"],
+    ["50", "1"],
+    ["20", "2"],
+    ["5", "1"],
+    ["1", "4"],
+  ] as const)
+    await pieces
+      .getByRole("textbox", { name: `${note} TL`, exact: true })
+      .fill(number);
+  await main
+    .getByRole("textbox", { name: /^Sayılan tutar \(TL\) · Şube kasası/ })
+    .fill("501");
   await expect(main.getByText("Eksik 1,00 TL")).toBeVisible();
   await expect(main.getByText("Fazla 1,00 TL")).toBeVisible();
   await expect(main.getByText("Fark yok")).toHaveCount(0);

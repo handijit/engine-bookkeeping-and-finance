@@ -18,6 +18,8 @@ All notable changes to this package are documented here. The format follows
 - Dönemi kapat ve aktar is one screen: the month (the last one that is over), its voucher count and total, its drafts,
   the missing account codes and what will be locked. Another month is worked out as it is chosen; the file is still
   written before the lock.
+- Gün sonu is one screen: each till's count, its difference and its reason together (`@handijitcom/domain-treasury` 3.18;
+  its schema step 5 adds an index to an older file).
 - Needs `@handijitcom/app-kit` 8.25: a cari's statement on the screen gives its carried balance as `opening`.
 
 ### Fixed
