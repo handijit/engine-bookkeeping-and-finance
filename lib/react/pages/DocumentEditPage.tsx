@@ -650,8 +650,8 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
                     }
                   />
                 }
-                onSaveDraft={() => void saveDraft()}
-                onSubmit={() => void issue()}
+                onSaveDraft={saveDraft}
+                onSubmit={() => issue()}
                 submitLabel={TYPE_ACTIONS[type].issue}
                 problem={failure === null || isNamed ? null : sayError(failure)}
               />

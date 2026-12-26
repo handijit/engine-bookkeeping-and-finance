@@ -213,7 +213,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
                     variant={UIVariant.GHOST}
                     size={UISize.SMALL}
                     onClick={() =>
-                      void act(
+                      act(
                         "party.promise:remove",
                         { id: row.id, version: row.version },
                         "Ödeme sözü silindi."
@@ -278,7 +278,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
                     variant={UIVariant.GHOST}
                     size={UISize.SMALL}
                     onClick={() =>
-                      void act(
+                      act(
                         "party.note.remove",
                         { id: row.id, version: row.version },
                         "Not silindi."

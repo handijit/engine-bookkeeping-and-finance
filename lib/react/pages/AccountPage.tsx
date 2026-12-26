@@ -416,7 +416,7 @@ const PeopleCard: FC<PeopleCardProps> = ({ account }) => {
                   variant={UIVariant.GHOST}
                   size={UISize.SMALL}
                   onClick={() =>
-                    void act(
+                    act(
                       "party.person:remove",
                       { id: row.id, version: row.version },
                       "Yetkili silindi."
@@ -689,7 +689,7 @@ const AccountPage: FC<AccountPageProps> = ({
                   id: "print",
                   label: "Hesap dökümünü yazdır",
                   onSelect: () =>
-                    void print({
+                    print({
                       output: OUTPUT.statement,
                       record: id,
                       params: {
@@ -763,7 +763,7 @@ const AccountPage: FC<AccountPageProps> = ({
                         id: "lateness",
                         label: "Gecikme mektubu yazdır",
                         onSelect: () =>
-                          void print({ output: OUTPUT.lateness, record: id }),
+                          print({ output: OUTPUT.lateness, record: id }),
                       },
                     ]
                   : []),
@@ -778,8 +778,7 @@ const AccountPage: FC<AccountPageProps> = ({
           {
             id: "card",
             label: `${term("account")} bilgilerini yazdır`,
-            onSelect: () =>
-              void print({ output: OUTPUT.accountCard, record: id }),
+            onSelect: () => print({ output: OUTPUT.accountCard, record: id }),
           },
           {
             id: "edit",

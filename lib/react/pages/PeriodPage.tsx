@@ -3,10 +3,10 @@ import {
   ListPage,
   useNavigation,
   WriteFormDialog,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
-  Button,
   DataTable,
   DateField,
   Field,
@@ -190,7 +190,7 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
                   label: "Kilidi aç",
                   isWrite: true,
                   onSelect: () =>
-                    void act(
+                    act(
                       "settings.period.unlock",
                       { version: lock.version },
                       "Dönem kilidi açıldı."
@@ -255,26 +255,28 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
               isAlwaysVisible: true,
               render: (row) => (
                 <>
-                  <Button
+                  <WriteButton
+                    isWrite={false}
                     type="button"
                     variant={UIVariant.GHOST}
                     size={UISize.SMALL}
                     onClick={() =>
-                      void excel({ output: OUTPUT.accounting, record: row.id })
+                      excel({ output: OUTPUT.accounting, record: row.id })
                     }
                   >
                     Excel&apos;i kaydet
-                  </Button>
-                  <Button
+                  </WriteButton>
+                  <WriteButton
+                    isWrite={false}
                     type="button"
                     variant={UIVariant.GHOST}
                     size={UISize.SMALL}
                     onClick={() =>
-                      void print({ output: OUTPUT.accounting, record: row.id })
+                      print({ output: OUTPUT.accounting, record: row.id })
                     }
                   >
                     Özeti yazdır
-                  </Button>
+                  </WriteButton>
                 </>
               ),
             },

@@ -210,7 +210,7 @@ const TodayPage: FC<{
         label: "Yapıldı",
         isWrite: true,
         onClick: () =>
-          void act(
+          act(
             "reminders.task.complete",
             { id: task.id, version: task.version, note: "" },
             "Görev yapıldı."

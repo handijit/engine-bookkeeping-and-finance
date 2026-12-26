@@ -235,7 +235,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={() =>
-                void act(
+                act(
                   "reconciliation.restore",
                   { line: row.id, version: row.version },
                   "Ekstre satırı yeniden bekliyor."
@@ -253,7 +253,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
                 variant={UIVariant.GHOST}
                 size={UISize.SMALL}
                 disabled={isConfirming}
-                onClick={() => void confirm([offer])}
+                onClick={() => confirm([offer])}
               >
                 Onayla
               </WriteButton>
@@ -347,7 +347,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
                 variant={UIVariant.SECONDARY}
                 size={UISize.SMALL}
                 disabled={isConfirming}
-                onClick={() => void confirm(sure)}
+                onClick={() => confirm(sure)}
               >
                 {`Kesin önerileri onayla (${String(sure.length)})`}
               </WriteButton>

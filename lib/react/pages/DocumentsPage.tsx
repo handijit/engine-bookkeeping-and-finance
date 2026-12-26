@@ -10,13 +10,7 @@ import {
   OUTPUT,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { DocumentType } from "@handijitcom/engine-bookkeeping-and-finance";
-import {
-  Button,
-  DataTable,
-  TableCheckbox,
-  toast,
-  UIVariant,
-} from "@handijitcom/ui";
+import { DataTable, TableCheckbox, toast, UIVariant } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
@@ -235,15 +229,16 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
                     <WriteButton
                       type="button"
                       variant={UIVariant.SECONDARY}
-                      onClick={() => void invoiceTicked()}
+                      onClick={() => invoiceTicked()}
                     >
                       Seçilenleri faturala
                     </WriteButton>
-                    <Button
+                    <WriteButton
+                      isWrite={false}
                       type="button"
                       variant={UIVariant.SECONDARY}
                       onClick={() =>
-                        void printMerged(
+                        printMerged(
                           ticked.map((record) => ({
                             output: OUTPUT.despatch,
                             record,
@@ -252,7 +247,7 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
                       }
                     >
                       Seçilenleri yazdır
-                    </Button>
+                    </WriteButton>
                   </>
                 ),
               }

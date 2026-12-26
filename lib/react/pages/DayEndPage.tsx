@@ -108,7 +108,7 @@ const DayEndsPage: FC = () => {
         rows={rows}
         getRowKey={(row) => row.id}
         onRowActivate={(row) =>
-          void print({ output: OUTPUT.cashClose, record: row.id })
+          print({ output: OUTPUT.cashClose, record: row.id })
         }
         columns={closedColumns("final", [
           {

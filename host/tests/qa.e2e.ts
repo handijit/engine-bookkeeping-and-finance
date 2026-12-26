@@ -775,7 +775,7 @@ const tasksOf = (app: ElectronApplication) =>
     },
     {
       name: "G8 Ay sonu dönem kapanışı ve mali müşavir aktarımı",
-      budget: { clicks: 6 },
+      budget: { clicks: 4 },
       start: async (page) => {
         await answerDialogs(app, { open: STATEMENT, save: SAVED });
         await menu(asPage(page), "Bugün");

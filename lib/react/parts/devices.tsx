@@ -1,5 +1,9 @@
 import { useSettingsForm } from "@handijitcom/app-kit/program-react";
-import { SettingsGroup, SettingsRow } from "@handijitcom/app-kit/react";
+import {
+  SettingsGroup,
+  SettingsRow,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
 import { ITEM_LABEL_SIZES } from "@handijitcom/domain-stock";
 import {
   CHEQUE_PARTS,
@@ -20,7 +24,6 @@ import type {
   InvoiceForm,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
-  Button,
   Field,
   FormGrid,
   FormGridItem,
@@ -259,12 +262,13 @@ const useInvoiceFormSettings = (): Saved => {
           }}
         />
         <FormGridItem span={12}>
-          <Button
+          <WriteButton
+            isWrite={false}
             type="button"
             variant={UIVariant.SECONDARY}
             disabled={isDirty}
             onClick={() =>
-              void print({
+              print({
                 output: OUTPUT.invoice,
                 record: FORM_TRIAL,
                 layout: FORM_LAYOUT,
@@ -272,7 +276,7 @@ const useInvoiceFormSettings = (): Saved => {
             }
           >
             Deneme sayfası yazdır
-          </Button>
+          </WriteButton>
         </FormGridItem>
       </FormGrid>
     ),
@@ -353,16 +357,15 @@ const useChequeFormSettings = (): Saved => {
           }}
         />
         <FormGridItem span={12}>
-          <Button
+          <WriteButton
+            isWrite={false}
             type="button"
             variant={UIVariant.SECONDARY}
             disabled={isDirty}
-            onClick={() =>
-              void print({ output: OUTPUT.cheque, record: FORM_TRIAL })
-            }
+            onClick={() => print({ output: OUTPUT.cheque, record: FORM_TRIAL })}
           >
             Çek yaprağı denemesi yazdır
-          </Button>
+          </WriteButton>
         </FormGridItem>
       </FormGrid>
     ),

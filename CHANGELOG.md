@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-26
+
+### Fixed
+
+- A button that writes, prints or exports by the press alone says it is at work until the answer and takes no second
+  press: "Şimdi yaz", "Onayla", "Kesin önerileri onayla", "Seçilenleri faturala", the row buttons that remove, every
+  "… yazdır" and "Excel'i kaydet", the ⋯ actions and the statement's two buttons (`@handijitcom/app-kit` 8.25).
+- "Taslağı kaydet" and the button that issues a document say they are at work too, and one waits for the other
+  (`@handijitcom/domain-commercial-document` 2.26.1). A row that prints when it is pressed (the closed days, the
+  reconciliation letters) is busy until its paper is there (`@handijitcom/ui` 4.26.1).
+
 ## [1.2.4] - 2026-12-26
 
 ### Added

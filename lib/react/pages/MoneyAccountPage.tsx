@@ -258,7 +258,7 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
                 id: "use",
                 label: "Yeniden kullan",
                 onSelect: () =>
-                  void act(
+                  act(
                     "treasury.account:save",
                     { id, version: account.version, is_active: true },
                     `${name} yeniden kullanımda.`

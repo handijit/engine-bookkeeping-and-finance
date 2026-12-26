@@ -77,8 +77,8 @@ const StatementCard: FC<StatementCardProps> = ({
       rows={rows}
       range={range}
       onRangeChange={setRange}
-      onPrint={() => void print(output)}
-      onExport={() => void excel(output)}
+      onPrint={() => print(output)}
+      onExport={() => excel(output)}
       currency={currency}
       isLoading={load.isLoading && statement === null}
       error={load.error}

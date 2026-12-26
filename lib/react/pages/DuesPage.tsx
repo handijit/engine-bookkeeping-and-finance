@@ -412,7 +412,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
               type="button"
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
-              onClick={() => void runNow(row.id, row.name)}
+              onClick={() => runNow(row.id, row.name)}
             >
               Şimdi yaz
             </WriteButton>
@@ -423,7 +423,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
               variant={UIVariant.GHOST}
               size={UISize.SMALL}
               onClick={() =>
-                void act(
+                act(
                   "schedules.recurring:save",
                   {
                     id: row.id,
@@ -574,11 +574,12 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
                   bulkBar: (
                     <>
                       <span>{`${String(letters.length)} ${lower("account")} seçildi`}</span>
-                      <Button
+                      <WriteButton
+                        isWrite={false}
                         type="button"
                         variant={UIVariant.SECONDARY}
                         onClick={() =>
-                          void printMerged(
+                          printMerged(
                             letters.map((record) => ({
                               output: OUTPUT.lateness,
                               record,
@@ -587,7 +588,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
                         }
                       >
                         Gecikme mektubu yazdır
-                      </Button>
+                      </WriteButton>
                     </>
                   ),
                 })}

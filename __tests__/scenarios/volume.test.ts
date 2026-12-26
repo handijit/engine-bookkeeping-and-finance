@@ -13,6 +13,8 @@ import { openBooks } from "../support/books";
 
 const COMPANY = Number(process.env["VOLUME_COMPANY"] ?? 200);
 const COPIES = Number(process.env["VOLUME_COPIES"] ?? 100);
+/** Some of the reads only, by a part of their names (`VOLUME_ONLY=bank,report`). */
+const ONLY = (process.env["VOLUME_ONLY"] ?? "").split(",");
 const DOCUMENTS = 25;
 /** The one of a cari's documents that is cancelled some days after it was issued. */
 const CANCELLED = 7;
@@ -337,6 +339,33 @@ it.runIf(process.env["VOLUME"] === "1")(
         },
       ],
       [
+        "statement of the bank",
+        1_000,
+        "treasury.account.statement",
+        { account: bank.id, limit: 100 },
+      ],
+      [
+        "statement of the bank, its middle",
+        1_000,
+        "treasury.account.statement",
+        { account: bank.id, ...YEAR, offset: 100_000, limit: 100 },
+      ],
+      [
+        "bank report of a month",
+        2_000,
+        "dashboard.report.page",
+        { id: "treasury.movements", request: { filters: { period: MONTH } } },
+      ],
+      [
+        "bank report of a year, by day",
+        5_000,
+        "dashboard.report.page",
+        {
+          id: "treasury.movements",
+          request: { grouping: "day", filters: { period: YEAR } },
+        },
+      ],
+      [
         "VAT report",
         2_000,
         "dashboard.report.page",
@@ -386,7 +415,11 @@ it.runIf(process.env["VOLUME"] === "1")(
     ];
     // As a program just opened reads it: nothing of the file in SQLite's cache.
     books.restart();
-    const slow = limits.filter(([name, limit, channel, input]) => {
+    const asked = limits.filter(([name]) =>
+      ONLY.some((part) => name.includes(part))
+    );
+    expect(asked).not.toEqual([]);
+    const slow = asked.filter(([name, limit, channel, input]) => {
       const times = [0, 1, 2].map(() => {
         const at = performance.now();
         const before = process.cpuUsage();

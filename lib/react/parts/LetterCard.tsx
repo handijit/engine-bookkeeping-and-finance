@@ -276,7 +276,7 @@ const LetterCard: FC<LetterCardProps> = ({ account, revision, onWrite }) => {
             error={list.error}
             getRowKey={(row) => row.id}
             onRowActivate={(row) =>
-              void print({ output: OUTPUT.letter, record: row.id })
+              print({ output: OUTPUT.letter, record: row.id })
             }
             columns={closedColumns("final", [
               {

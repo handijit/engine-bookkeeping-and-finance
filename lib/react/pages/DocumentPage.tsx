@@ -169,8 +169,8 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
     close();
     reload();
   };
-  const printIt = (layout?: string): void =>
-    void print({
+  const printIt = (layout?: string): Promise<void> =>
+    print({
       output: outputOfDocument(type),
       record: id,
       ...(layout === undefined ? {} : { layout }),
@@ -184,8 +184,8 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
       toast.error(sayError(error));
     }
   };
-  const invoiceIt = (): void =>
-    void start("billing.document.convert", { ids: [id] });
+  const invoiceIt = (): Promise<void> =>
+    start("billing.document.convert", { ids: [id] });
   const nextStep =
     view.nextType !== null
       ? {
@@ -233,7 +233,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
           {
             id: "return",
             label: "İadesini kes",
-            onSelect: () => void start("billing.invoice.return", { id }),
+            onSelect: () => start("billing.invoice.return", { id }),
             isWrite: true,
           },
         ]

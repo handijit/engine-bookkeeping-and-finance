@@ -138,8 +138,7 @@ const CashMovementPage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 {
                   id: "receipt",
                   label: "Makbuz yazdır",
-                  onSelect: () =>
-                    void print({ output: OUTPUT.receipt, record: id }),
+                  onSelect: () => print({ output: OUTPUT.receipt, record: id }),
                 },
               ]),
           ...(undo === null

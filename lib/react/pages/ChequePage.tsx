@@ -6,6 +6,7 @@ import {
   TableCard,
   useLanding,
   useNavigation,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
 import type { ChequeStatus } from "@handijitcom/domain-treasury";
@@ -14,7 +15,6 @@ import {
   OUTPUT,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
-  Button,
   DataTable,
   formatDate,
   FormGrid,
@@ -153,8 +153,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 {
                   id: "leaf",
                   label: "Çek yaprağını yazdır",
-                  onSelect: () =>
-                    void print({ output: OUTPUT.cheque, record: id }),
+                  onSelect: () => print({ output: OUTPUT.cheque, record: id }),
                 },
               ]
             : []),
@@ -163,8 +162,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
                 {
                   id: "note",
                   label: "Senedi yazdır",
-                  onSelect: () =>
-                    void print({ output: OUTPUT.note, record: id }),
+                  onSelect: () => print({ output: OUTPUT.note, record: id }),
                 },
               ]
             : []),
@@ -261,19 +259,20 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
                       isAlwaysVisible: true,
                       render: ({ bordro }) =>
                         bordro === null ? null : (
-                          <Button
+                          <WriteButton
+                            isWrite={false}
                             type="button"
                             variant={UIVariant.GHOST}
                             size={UISize.SMALL}
                             onClick={() =>
-                              void print({
+                              print({
                                 output: OUTPUT.bordro,
                                 record: bordro,
                               })
                             }
                           >
                             Bordro yazdır
-                          </Button>
+                          </WriteButton>
                         ),
                     },
                   ])}

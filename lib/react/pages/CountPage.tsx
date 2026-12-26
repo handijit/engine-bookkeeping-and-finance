@@ -115,10 +115,11 @@ const CountPage: FC = () => {
         primaryAction={{
           label: "Sayımı yaz",
           isWrite: true,
-          onClick: () =>
-            done.length === 0
-              ? toast.info("Önce saydığınız ürünlerin miktarını yazın.")
-              : setDialog("apply"),
+          onClick: () => {
+            if (done.length === 0)
+              toast.info("Önce saydığınız ürünlerin miktarını yazın.");
+            else setDialog("apply");
+          },
         }}
         moreActions={[
           {
