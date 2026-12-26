@@ -255,7 +255,7 @@ const booksSample =
       if (end === "cancelled")
         call("billing.document.cancel", {
           id: draft.id,
-          reason: "Yanlış cariye kesildi",
+          reason: "Yanlış kişiye kesildi",
         });
       if (end === "returned") {
         const back = call<Row>("billing.invoice.return", { id: draft.id });

@@ -16,11 +16,14 @@ import {
   phoneSql,
   SEARCH_FILTER,
   withCurrencyLabel,
+  choices,
+  searchBy,
 } from "./report-columns";
 import { billingReports, DAILY_REPORT } from "./reports-billing";
 import { CHEQUE_REPORTS } from "./reports-cheques";
 import { UNMATCHED } from "./reports-reconciliation";
 import { duesReport } from "./reports-schedules";
+import type { Say } from "./wording";
 import { TREASURY_REPORTS } from "./reports-treasury";
 
 import { ACCOUNT_CURRENCIES } from "./currency";
@@ -196,7 +199,7 @@ const BALANCES_REPORT: ReportDefinition = {
       label: "Tür",
       type: "choice",
       column: "kind",
-      options: ACCOUNT_KINDS.map(({ label, value }) => ({ value, label })),
+      options: choices(ACCOUNT_KINDS),
     },
     CURRENCY_FILTER,
   ],
@@ -261,7 +264,7 @@ const promisesReport = (today: () => string): ReportDefinition => ({
       label: "Durum",
       type: "choice",
       column: "status",
-      options: PROMISE_STATUSES.map(({ label, value }) => ({ value, label })),
+      options: choices(PROMISE_STATUSES),
     },
   ],
   groupings: [
@@ -285,12 +288,7 @@ const PRODUCT_COLUMNS: readonly ReportColumn[] = [
   },
   { key: "group_name", label: "Grup", kind: "text", width: 18 },
 ];
-const PRODUCT_SEARCH = {
-  key: "search",
-  label: "Ürün ara",
-  type: "search",
-  column: "search",
-} as const;
+const PRODUCT_SEARCH = searchBy("Ürün ara");
 
 /** R13: what is in stock, at its average cost, and what is below its critical level. */
 const STOCK_REPORT: ReportDefinition = {
@@ -412,7 +410,8 @@ const debtors = (
 const reportsOf = (
   limits: readonly number[],
   vatRate: number,
-  today: () => string = todayIso
+  today: () => string = todayIso,
+  say: Say = (text) => text
 ): readonly ReportDefinition[] =>
   [
     DAILY_REPORT,
@@ -422,7 +421,7 @@ const reportsOf = (
     BALANCES_REPORT,
     promisesReport(today),
     ...billingReports(today),
-    duesReport(today),
+    duesReport(today, say),
     ...CHEQUE_REPORTS,
     ...TREASURY_REPORTS,
     UNMATCHED,

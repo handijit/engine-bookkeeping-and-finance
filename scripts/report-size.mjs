@@ -4,12 +4,12 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // The ES module of each entry is what a bundler reads; each has a gzip budget. The files ship
 // unminified with their comments (the consumer's bundler minifies), so the budgets sit a little
 // above the measured size: enough to catch another entry bundled in by a relative import or a
-// peer copied into the build.
+// peer copied into the build, and at least 1 %: another computer's gzip differs by a few bytes.
 const BUDGETS = {
-  "build/index.mjs": 34_000,
+  "build/index.mjs": 34_400,
   // 1.2.0 measured 78_595: the share of a discount taken back with returned goods, an invoice
   // issued anew within its sale and the accountant's export by invoice days are its own code.
-  "build/sqlite.mjs": 80_500,
+  "build/sqlite.mjs": 81_200,
   // 1.2.0 measured 86_952: the cells edited in place on every list.
   "build/react.mjs": 88_800,
   "build/testing.mjs": 3_000,

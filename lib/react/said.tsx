@@ -44,7 +44,27 @@ const tourOf = (tour: GuidedTour<Route>, say: Say): GuidedTour<Route> => ({
   })),
 });
 
-/** The bridge with what the data process refuses said in the program's words. */
+/** An answer with every message in it said: a refusal's, its fields', an imported row's. */
+const messagesOf = (answer: unknown, say: Say): unknown => {
+  if (Array.isArray(answer))
+    return answer.map((part: unknown) => messagesOf(part, say));
+  if (
+    typeof answer !== "object" ||
+    answer === null ||
+    Object.getPrototypeOf(answer) !== Object.prototype
+  )
+    return answer;
+  return Object.fromEntries(
+    Object.entries(answer).map(([key, part]: [string, unknown]) => [
+      key,
+      key === "message" && typeof part === "string"
+        ? say(part)
+        : messagesOf(part, say),
+    ])
+  );
+};
+
+/** The bridge with what the data process says of the user's work said in the program's words. */
 const bridgeOf = <
   Bridge extends {
     readonly invoke: (channel: string, input?: unknown) => Promise<unknown>;
@@ -54,25 +74,8 @@ const bridgeOf = <
   say: Say
 ): Bridge => ({
   ...bridge,
-  invoke: async (channel: string, input?: unknown) => {
-    const answer = await bridge.invoke(channel, input);
-    if (typeof answer !== "object" || answer === null) return answer;
-    const refusal = answer as {
-      readonly ok?: unknown;
-      readonly message?: unknown;
-      readonly fields?: readonly { readonly message: string }[];
-    };
-    return refusal.ok === false && typeof refusal.message === "string"
-      ? {
-          ...refusal,
-          message: say(refusal.message),
-          fields: (refusal.fields ?? []).map((field) => ({
-            ...field,
-            message: say(field.message),
-          })),
-        }
-      : answer;
-  },
+  invoke: async (channel: string, input?: unknown) =>
+    messagesOf(await bridge.invoke(channel, input), say),
 });
 
 export { articleOf, bridgeOf, tourOf };

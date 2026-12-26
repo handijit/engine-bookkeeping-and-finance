@@ -1,16 +1,13 @@
 // The program's tables over a real company: every column a person fills by hand is edited in its
 // cell or says why not, and a cell writes what was typed.
-import type { ProgramBridge } from "@handijitcom/app-kit";
 import { useNavigation } from "@handijitcom/app-kit/react";
 import { defineBookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance";
-import { BookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance/react";
 import type { Route } from "@handijitcom/engine-bookkeeping-and-finance/react";
 import { undeclaredCells } from "@handijitcom/qa";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { SAMPLE } from "../../host/sample";
-import { openBooks } from "../support/books";
+import { openProgram as openWindow, settle } from "../support/program";
 
 const door = vi.hoisted(() => ({
   open: (() => undefined) as (route: unknown) => void,
@@ -28,86 +25,7 @@ const PROGRAM = defineBookkeepingProgram({
   name: "Ön Muhasebe",
   glyph: "program-frame",
 });
-const ANSWERS: Readonly<Record<string, unknown>> = {
-  "program:seen": ["first-run", "tour-offer", "whats-new.1.0.0"],
-  "program:info": { name: "Ön Muhasebe", product: "cells", version: "1.0.0" },
-  "encryption:state": { status: "off" },
-  "backup:list": [],
-  "transfer:read-sheet": {
-    fileName: "stok.xlsx",
-    sheets: [
-      {
-        name: "Sayfa1",
-        rows: [
-          ["Ad", "Stok takibi", "Kritik seviye"],
-          ["Poşet", "Hayır", 5],
-          ["Çay", "Evet", 5],
-        ],
-      },
-    ],
-    error: null,
-  },
-};
-
-const LICENSE = {
-  status: "active",
-  holder: null,
-  keyLast4: null,
-  expiresAt: null,
-  daysLeft: null,
-  lastCheckedAt: null,
-  isLocal: true,
-  activation: { pending: false, error: null },
-};
-/** The window's own channels: the license is active, the others (theme, updates) stay silent. */
-const everyChannel = (answerOf: (channel: string) => unknown): object =>
-  new Proxy(
-    {},
-    {
-      get: (_target, channel: string) => answerOf(channel),
-      getOwnPropertyDescriptor: (_target, channel: string) => ({
-        configurable: true,
-        enumerable: true,
-        value: answerOf(channel),
-      }),
-    }
-  );
-Object.assign(window, {
-  desktop: {
-    invoke: everyChannel(
-      (channel) => () =>
-        channel === "license:get-state"
-          ? Promise.resolve(LICENSE)
-          : new Promise(() => undefined)
-    ),
-    on: everyChannel(() => () => () => undefined),
-  },
-});
-
-const settle = (ms = 60): Promise<void> =>
-  act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    });
-  });
-const openProgram = async () => {
-  const books = openBooks({ sector: { sample: SAMPLE } });
-  books.call("sample.load");
-  const bridge: ProgramBridge = {
-    invoke: async (channel, input) => {
-      if (channel !== "program:invoke") return ANSWERS[channel] ?? null;
-      const asked = input as { channel: string; input?: unknown };
-      return books.answer(asked.channel, asked.input);
-    },
-  };
-  render(<BookkeepingProgram program={PROGRAM} bridge={bridge} />);
-  await settle();
-  const go = async (route: Route): Promise<void> => {
-    act(() => door.open(route));
-    await settle(300);
-  };
-  return { books, go };
-};
+const openProgram = () => openWindow(PROGRAM, door);
 const cellOf = (row: string, column: string): HTMLElement => {
   const table = screen.getAllByRole("table")[0] as HTMLTableElement;
   const index = within(table)

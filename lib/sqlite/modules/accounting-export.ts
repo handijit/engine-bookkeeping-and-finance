@@ -243,7 +243,7 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
         { suggested: "withholding|stopaj|debit" }
       ),
       ...OTHER_SOURCES.map(({ label, value }) =>
-        line({ type: "other", code: value, side: "both" }, label)
+        line({ type: "other", code: value, side: "both" }, program.say(label))
       ),
     ];
     // Whatever a line was written for is asked about, a source of a later version too.

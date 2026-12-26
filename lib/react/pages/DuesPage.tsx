@@ -69,11 +69,6 @@ type RecurringRow = Readonly<Record<string, unknown>> & {
   readonly state: "active" | "stuck" | "paused" | "ended";
 };
 
-const wordOf = (
-  options: readonly { readonly value: string; readonly label: string }[],
-  value: string
-): string => options.find((option) => option.value === value)?.label ?? "";
-
 /** Monday to Sunday of a day's week. */
 const weekOf = (
   day: string
@@ -165,7 +160,7 @@ type DuesPageProps = {
 
 /** Vadeler (ListPage): what is to be collected and paid by its day, and what repeats. */
 const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
-  const { call, lower, printMerged, recordOf, say, term } = useBooks();
+  const { call, choice, lower, printMerged, recordOf, say, term } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
   const today = todayIso();
@@ -280,7 +275,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
     {
       key: "kind",
       label: "Belge",
-      render: ({ kind, reference }) => reference || wordOf(DUE_KINDS, kind),
+      render: ({ kind, reference }) => reference || choice(DUE_KINDS, kind),
     },
     {
       key: "state",
@@ -289,7 +284,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
         <StatusBadge tone={STATE_TONES[state]}>
           {state === "overdue"
             ? `${String(late)} gün gecikti`
-            : wordOf(DUE_STATES, state)}
+            : choice(DUE_STATES, state)}
         </StatusBadge>
       ),
     },
@@ -373,13 +368,13 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
       key: "kind",
       label: "Günü gelince",
       readOnly: "page",
-      render: (row) => wordOf(RECURRING_KINDS, row.kind),
+      render: (row) => choice(RECURRING_KINDS, row.kind),
     },
     {
       key: "frequency",
       label: "Ne sıklıkta",
       ...cells("frequency"),
-      render: (row) => wordOf(FREQUENCIES, row.frequency),
+      render: (row) => choice(FREQUENCIES, row.frequency),
     },
     {
       key: "next_on",
@@ -393,7 +388,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
       readOnly: "computed",
       render: ({ state }) => (
         <StatusBadge tone={RECURRING_TONES[state]}>
-          {wordOf(RECURRING_STATES, state)}
+          {choice(RECURRING_STATES, state)}
         </StatusBadge>
       ),
     },
@@ -498,7 +493,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
           : {
               subtitle: `${formatDate(asked.from)} · ${
                 ways.length === 1
-                  ? wordOf(DUE_DIRECTIONS, ways[0] as string)
+                  ? choice(DUE_DIRECTIONS, ways[0] as string)
                   : "Tahsil edilecek ve ödenecek"
               }`,
             })}
@@ -708,4 +703,4 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
   );
 };
 
-export { DuesPage, wordOf };
+export { DuesPage };

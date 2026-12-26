@@ -8,15 +8,15 @@ import {
   CURRENCY_FILTER,
   money,
   NAME,
+  choices,
+  wordsOf,
+  searchBy,
 } from "./report-columns";
-
-const wordsOf = (
-  options: readonly { readonly value: string; readonly label: string }[]
-): readonly (readonly [string, string])[] =>
-  options.map(({ label, value }) => [value, label]);
+import { sayIn } from "./wording";
+import type { Say } from "./wording";
 
 /** R04: what falls due and what is late today, on both sides. */
-const duesReport = (today: () => string): ReportDefinition => ({
+const duesReport = (today: () => string, say: Say): ReportDefinition => ({
   id: "schedules.dues",
   group: "schedules",
   title: "Vadesi gelen ve geçenler",
@@ -24,7 +24,7 @@ const duesReport = (today: () => string): ReportDefinition => ({
   keywords: "vade ödeme tahsilat geciken yaklaşan takvim",
   source: () => ({
     sql: `SELECT due.*, ${caseOf("due.direction", wordsOf(DUE_DIRECTIONS))} AS direction_name,
-        ${caseOf("due.kind", wordsOf(DUE_KINDS))} AS kind_name,
+        ${caseOf("due.kind", wordsOf(sayIn(DUE_KINDS, say)))} AS kind_name,
         MAX(CAST(julianday(day.today) - julianday(due.due_date) AS INTEGER), 0) AS days_late,
         due.due_date < day.today AS is_late
       FROM (${DUE_SQL}) due, (SELECT ? AS today) day`,
@@ -44,19 +44,14 @@ const duesReport = (today: () => string): ReportDefinition => ({
   ],
   fields: ["name_sort", "search", "direction", "is_late"],
   filters: [
-    {
-      key: "search",
-      label: "Cari ya da ödeme ara",
-      type: "search",
-      column: "search",
-    },
+    searchBy("Cari ya da ödeme ara"),
     { key: "period", label: "Vade", type: "dateRange", column: "due_date" },
     {
       key: "direction",
       label: "Yön",
       type: "choice",
       column: "direction",
-      options: DUE_DIRECTIONS.map(({ label, value }) => ({ value, label })),
+      options: choices(DUE_DIRECTIONS),
     },
     {
       key: "late",

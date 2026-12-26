@@ -1,6 +1,6 @@
 import type { ReportDefinition } from "@handijitcom/report";
 
-import { CURRENCY, CURRENCY_FILTER, money } from "./report-columns";
+import { CURRENCY, CURRENCY_FILTER, money, searchBy } from "./report-columns";
 
 /** R15: the statement lines no money movement of the program answers for yet, bank by bank. */
 const UNMATCHED: ReportDefinition = {
@@ -31,12 +31,7 @@ const UNMATCHED: ReportDefinition = {
   filters: [
     { key: "period", label: "Tarih", type: "dateRange", column: "date" },
     CURRENCY_FILTER,
-    {
-      key: "search",
-      label: "Açıklama ya da karşı taraf",
-      type: "search",
-      column: "search",
-    },
+    searchBy("Açıklama ya da karşı taraf"),
   ],
   groupings: [
     {

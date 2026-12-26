@@ -2,14 +2,19 @@ import type { ReportDefinition } from "@handijitcom/report";
 
 import { MONEY_COUNTS, MONEY_FROM, MONEY_KIND } from "./money-sql";
 import { MONEY_ACCOUNT_KINDS } from "./records/treasury";
-import { caseOf, CURRENCY, CURRENCY_FILTER, money } from "./report-columns";
+import {
+  caseOf,
+  CURRENCY,
+  CURRENCY_FILTER,
+  money,
+  choices,
+  wordsOf,
+  searchBy,
+} from "./report-columns";
 import { MONEY_TEXTS } from "./treasury-texts";
 
 const ACCOUNT_KIND = "COALESCE(a.kind_detail, a.kind)";
-const KIND_NAME = caseOf(
-  ACCOUNT_KIND,
-  MONEY_ACCOUNT_KINDS.map(({ label, value }) => [value, label])
-);
+const KIND_NAME = caseOf(ACCOUNT_KIND, wordsOf(MONEY_ACCOUNT_KINDS));
 const nameOf = (kind: string): string =>
   caseOf(kind, Object.entries(MONEY_TEXTS.movementKinds));
 /** Which way the money of a line went at first: what takes an expense back is of the expenses. */
@@ -20,18 +25,13 @@ const IS_INCOME = `COALESCE(c.kind, CASE WHEN COALESCE(taken.amount, m.amount) >
 const EARNING = `('income', 'expense', 'bank_charge', 'fx_difference', 'adjustment', 'commission',
   'count_difference')`;
 
-const SEARCH = {
-  key: "search",
-  label: "Açıklama ya da belge no",
-  type: "search",
-  column: "search",
-} as const;
+const SEARCH = searchBy("Açıklama ya da belge no");
 const ACCOUNT_KIND_FILTER = {
   key: "account_kind",
   label: "Kasa, banka ya da kart",
   type: "choice",
   column: "account_kind",
-  options: MONEY_ACCOUNT_KINDS.map(({ label, value }) => ({ value, label })),
+  options: choices(MONEY_ACCOUNT_KINDS),
 } as const;
 
 /** R06: income and expense by kind and month, in lira. */

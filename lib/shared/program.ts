@@ -197,7 +197,7 @@ const defineBookkeepingProgram = ({
     ],
     reportsOf: (limits: readonly number[], today?: () => string) => [
       ...ownReports(today),
-      ...sayIn(reportsOf(limits, vatRate, today), say),
+      ...sayIn(reportsOf(limits, vatRate, today, say), say),
     ],
   });
 };

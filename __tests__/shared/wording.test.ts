@@ -1,6 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import * as engine from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   ALL_RECORDS,
   defineBookkeepingProgram,
@@ -150,6 +151,52 @@ describe("a program that calls a cari a customer", () => {
     );
     // Labels kept in tables, said where they are drawn.
     expect(found).toEqual(["Cariye iade et", "Cariden geri al"]);
+  });
+
+  it("reads none in a list of choices: each with the word is drawn through `choice`", () => {
+    const lists = Object.entries(engine).flatMap(([name, value]) =>
+      Array.isArray(value) &&
+      value.some(
+        (option: { value?: string; label?: string }) =>
+          option.value !== undefined && CARI.test(option.label ?? "")
+      )
+        ? [name]
+        : []
+    );
+    expect(lists).toEqual(
+      expect.arrayContaining([
+        "DUE_KINDS",
+        "OTHER_SOURCES",
+        "QUICK_TEXT_SCOPES",
+      ])
+    );
+    const bare = globSync("lib/react/**/*.{ts,tsx}").flatMap((path) => {
+      const source = read(path).replaceAll(/import [^;]*;/gu, "");
+      return lists.flatMap((name) =>
+        [...source.matchAll(new RegExp(`(\\w*\\(\\s*)?\\b${name}\\b`, "gu"))]
+          .filter(([, call = ""]) => !call.startsWith("choice("))
+          .map(() => `${path}: ${name}`)
+      );
+    });
+    expect(bare).toEqual([]);
+    // Nor in a sentence written between tags; the help's are said whole (`articleOf`).
+    const written = globSync("lib/react/{pages,parts}/*.tsx").flatMap((path) =>
+      [...read(path).matchAll(/[>}]([^<>{}();="`]*)[<{]/gu)]
+        .map(([, text = ""]) => text.trim())
+        .filter((text) => CARI.test(text))
+    );
+    expect(written).toEqual([]);
+  });
+
+  it("names the kinds of its due report in its own words, the engine's without one", () => {
+    const kindsIn = (reports: ReturnType<typeof reportsOf>): string => {
+      const source = reports.find(({ id }) => id === "schedules.dues")?.source;
+      return JSON.stringify(
+        typeof source === "function" ? source({} as never) : source
+      );
+    };
+    expect(kindsIn(program.reportsOf([30]))).toContain("'Müşteri hareketi'");
+    expect(kindsIn(reportsOf([30], 2_000))).toContain("'Cari hareketi'");
   });
 
   it("needs a word that takes the same endings", () => {

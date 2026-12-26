@@ -87,26 +87,32 @@ const withCurrencyLabel = (report: ReportDefinition): ReportDefinition => {
         }),
   };
 };
-const SEARCH_FILTER = {
-  key: "search",
-  label: "Cari ara",
-  type: "search",
-  column: "search",
-} as const;
+const searchBy = (label: string) =>
+  ({ key: "search", label, type: "search", column: "search" }) as const;
+const SEARCH_FILTER = searchBy("Cari ara");
 /** A phone as the screens write it (0532 900 00 00); a foreign number stays as it is. */
 const phoneSql = (value: string): string =>
   `CASE WHEN ${value} LIKE '+90%' AND length(${value}) = 13 THEN '0' || substr(${value}, 4, 3)
     || ' ' || substr(${value}, 7, 3) || ' ' || substr(${value}, 10, 2)
     || ' ' || substr(${value}, 12, 2) ELSE NULLIF(${value}, '') END`;
 
+type Options = readonly { readonly value: string; readonly label: string }[];
+const wordsOf = (options: Options): readonly (readonly [string, string])[] =>
+  options.map(({ label, value }) => [value, label]);
+const choices = (options: Options): Options =>
+  options.map(({ label, value }) => ({ value, label }));
+
 export {
   caseOf,
+  choices,
+  wordsOf,
   CURRENCY,
   CURRENCY_FILTER,
   money,
   NAME,
   PHONE,
   phoneSql,
+  searchBy,
   SEARCH_FILTER,
   withCurrencyLabel,
 };

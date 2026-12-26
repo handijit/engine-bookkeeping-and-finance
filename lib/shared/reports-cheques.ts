@@ -8,15 +8,15 @@ import {
   drawerSql,
   WAITING_CHEQUES,
 } from "./records/cheques";
-import { caseOf, CURRENCY, CURRENCY_FILTER, money } from "./report-columns";
-
-const wordsOf = (
-  options: readonly { readonly value: string; readonly label: string }[]
-): readonly (readonly [string, string])[] =>
-  options.map(({ label, value }) => [value, label]);
-const choices = (
-  options: readonly { readonly value: string; readonly label: string }[]
-) => options.map(({ label, value }) => ({ value, label }));
+import {
+  caseOf,
+  CURRENCY,
+  CURRENCY_FILTER,
+  money,
+  choices,
+  wordsOf,
+  searchBy,
+} from "./report-columns";
 
 const CHEQUE_SQL = `c.id, c.serial_no AS number, c.search, c.kind, c.direction, c.status,
   ${caseOf("c.kind", wordsOf(CHEQUE_KINDS))} AS kind_name,
@@ -64,12 +64,7 @@ const STATUS = {
   kind: "text",
   width: 16,
 } as const;
-const SEARCH = {
-  key: "search",
-  label: "Evrak no, cari ya da banka",
-  type: "search",
-  column: "search",
-} as const;
+const SEARCH = searchBy("Evrak no, cari ya da banka");
 
 /** R11: the cheques and notes that wait for their day, on both sides, by the month they fall in. */
 const PORTFOLIO: ReportDefinition = {

@@ -16,8 +16,13 @@ import { Button, toast, UIVariant } from "@handijitcom/ui";
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
+type Choice = { readonly value: string; readonly label: string };
+
 type Books = Engine<BookkeepingProgramDefinition> &
-  Pick<BookkeepingProgramDefinition, "say">;
+  Pick<BookkeepingProgramDefinition, "say"> & {
+    /** The word of a choice's value, as the program says it; "" of a value it has not. */
+    readonly choice: (options: readonly Choice[], value: unknown) => string;
+  };
 
 /** A page of a list as the data process answers it. */
 type Page<T> = { readonly rows: readonly T[]; readonly total: number };
@@ -25,7 +30,13 @@ type Page<T> = { readonly rows: readonly T[]; readonly total: number };
 /** The engine as this program's pages use it; `say` puts the program's words in a sentence. */
 const useBooks = (): Books => {
   const books = useEngine<BookkeepingProgramDefinition>();
-  return { ...books, say: books.profile.say };
+  const { say } = books.profile;
+  return {
+    ...books,
+    say,
+    choice: (options, value) =>
+      say(options.find((option) => option.value === value)?.label ?? ""),
+  };
 };
 
 /** The files kept beside a cari, over main's own channel; null in a program without them. */

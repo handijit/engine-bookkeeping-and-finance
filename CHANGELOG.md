@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-26
+
+### Fixed
+
+- A program with its own word for a cari ("Müşteri") reads it everywhere: in the kinds of Vadeler, of its report and
+  of the lateness letter, in where a Hazır açıklama is used, in the accountant's codes and in what an import says of a
+  file's row.
+
 ## [1.2.2] - 2026-12-26
 
 ### Fixed

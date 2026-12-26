@@ -2,6 +2,7 @@ import { COMMERCIAL_DOCUMENT_TEXTS } from "@handijitcom/domain-commercial-docume
 import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 
 import { DISPATCH_INVOICED, DOCUMENT_VOID } from "./document-sql";
+import { quoted } from "./due-sql";
 import { MONEY_COUNTS, MONEY_FROM, MONEY_KIND } from "./money-sql";
 import {
   DISPATCH_TYPES,
@@ -9,15 +10,16 @@ import {
   INVOICE_WITHIN,
   SUPPLIER_TYPES,
 } from "./records/billing";
-import { caseOf, CURRENCY, CURRENCY_FILTER, money } from "./report-columns";
+import {
+  caseOf,
+  CURRENCY,
+  CURRENCY_FILTER,
+  money,
+  wordsOf,
+  searchBy,
+} from "./report-columns";
 
-const quoted = (values: readonly string[]): string =>
-  values.map((value) => `'${value}'`).join(", ");
-
-const TYPE_NAME = caseOf(
-  "doc.type",
-  DOCUMENT_TYPES.map(({ label, value }) => [value, label])
-);
+const TYPE_NAME = caseOf("doc.type", wordsOf(DOCUMENT_TYPES));
 const UNIT_NAME = caseOf(
   "l.unit_code",
   Object.entries(COMMERCIAL_DOCUMENT_TEXTS.print.units)
@@ -79,12 +81,7 @@ const PARTY: ReportColumn = {
   kind: "text",
   width: 28,
 };
-const SEARCH = {
-  key: "search",
-  label: "Cari ya da belge no",
-  type: "search",
-  column: "search",
-} as const;
+const SEARCH = searchBy("Cari ya da belge no");
 const PERIOD = {
   key: "period",
   label: "Tarih",

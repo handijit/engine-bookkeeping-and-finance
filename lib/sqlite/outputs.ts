@@ -54,10 +54,6 @@ import type { StatementReader } from "./modules/party";
 import { registerChequeOutputs } from "./outputs-cheques";
 import type { BookkeepingWorld } from "./world";
 
-const DUE_NAMES: ReadonlyMap<string, string> = new Map(
-  DUE_KINDS.map(({ label, value }) => [value, label])
-);
-
 /** What a paper is called where the record's own name would mislead: a dispatch prints no irsaliye. */
 const PRINTED_NAMES: Readonly<Record<string, string | undefined>> =
   COMMERCIAL_DOCUMENT_TEXTS.print.titles;
@@ -212,6 +208,9 @@ const registerOutputs = (
             paidTotal: `${PARTY_TEXTS.columns.credit} toplamı`,
           },
         };
+  const dueNames: ReadonlyMap<string, string> = new Map(
+    DUE_KINDS.map(({ label, value }) => [value, program.say(label)])
+  );
   /** A template with the program's words in its headings. */
   const said = ({
     name,
@@ -344,7 +343,7 @@ const registerOutputs = (
         debts: debts.map((debt) => ({
           date: debt.date,
           reference: debt.reference || "–",
-          description: debt.description || DUE_NAMES.get(debt.kind),
+          description: debt.description || dueNames.get(debt.kind),
           dueDate: debt.due_date,
           daysLate: daysBetween(debt.due_date, today),
           open: debt.open_amount,
