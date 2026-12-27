@@ -51,7 +51,8 @@ A push to `master` that carries a version not yet on npm verifies, publishes, ta
 ## Hooks a sector plugs into
 
 - `registry` of `lib/sqlite/world.ts`: `statementSources` (how a movement's source is named),
-  `dueListeners` (told of an account whose open debts changed), `sources` (Ctrl+K), `services`.
+  `sources` (Ctrl+K), `services`, `contactMoves` and `contactUses` (a sector's records that name a person's card: moved
+  by a merge, and what keeps the card from being removed).
 - The faces given to `sector.operations`: `party.movementWithin`, `catalog.stockMoveWithin`,
   `moneyWithin`, `entryWithin`, `openAccount`; each writes inside the caller's transaction.
 - `cardSections` of `BookkeepingProgram`: what a sector adds to a cari's page.

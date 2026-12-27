@@ -12,6 +12,7 @@ All notable changes to this package are documented here. The format follows
 
 - The third migration step: Belgeler is read in the order of the amount and of the number from two indexes of its own.
   With 500,000 documents the step takes a few seconds and the file grows by 150 MB (3 %); nothing else in it changes.
+- `registry.contactUses`: where a sector's own records name a person's card, which then is not removed.
 
 ### Fixed
 
@@ -36,6 +37,9 @@ All notable changes to this package are documented here. The format follows
   from the last choice. "Hesaplanıyor." stands where the invoices a payment closes are still worked out.
 - A stock count of one product group keeps what was typed of another and not yet written.
 - A dialog whose lists cannot be read opens and says why; it did not open at all.
+- "Geri al" of a file asks of each record what "Sil" asks: a cari named in a document, a recurring record or a
+  reconciliation letter and a product named in a document stay, with the reason. A cari that came with "Önceki borcu"
+  and was named only in a draft was removed with it. "Sil" refuses the same.
 
 ## [1.2.4] - 2026-12-26
 

@@ -144,6 +144,11 @@ type Registry = {
    * store, which journals it, it goes back by itself when the merge is taken back.
    */
   readonly contactMoves: ((from: string, to: string) => void)[];
+  /**
+   * Where a sector's own records name a person's card, in the words of the refusal ("kefalet"),
+   * or null. A card named there is neither removed nor taken back with the file that brought it.
+   */
+  readonly contactUses: ((contact: string) => string | null)[];
   /** The scans that open tasks by themselves: run again once a merge of two cards is taken back. */
   readonly scans: (() => unknown)[];
   /** What a sector has waiting on Bugün, asked for each time the page is drawn. */
@@ -239,6 +244,25 @@ const SETTLED_LINES = `SELECT statement_line_id AS line_id, amount FROM treasury
   WHERE statement_line_id IS NOT NULL AND deleted_at IS NULL
     AND reversed_by IS NULL AND reversal_of IS NULL`;
 
+/** The papers a card may stand on without a line in its ledger: its name must stay readable there. */
+const CONTACT_PAPERS = [
+  {
+    name: "belge",
+    sql: `SELECT 1 FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
+      WHERE a.contact_id = ? AND d.deleted_at IS NULL`,
+  },
+  {
+    name: "tekrarlayan kayıt",
+    sql: `SELECT 1 FROM billingschedule_recurring_task t JOIN party_account a ON a.id = t.account_id
+      WHERE a.contact_id = ? AND t.deleted_at IS NULL`,
+  },
+  {
+    name: "mutabakat mektubu",
+    sql: `SELECT 1 FROM ${BOOKKEEPING_TABLE.reconciliation_letter.name} l JOIN party_account a ON a.id = l.account_id
+      WHERE a.contact_id = ? AND l.deleted_at IS NULL`,
+  },
+] as const;
+
 /** The payment promises whose day has come, as the tasks are asked for. */
 const duePromises = (
   today: string
@@ -288,6 +312,7 @@ const createWorld = (
     sources: [],
     services: new Map(),
     contactMoves: [],
+    contactUses: [],
     scans: [],
     waiting: [],
     standingSales: [],
@@ -333,6 +358,18 @@ const createWorld = (
     // An early payment discount is a line of the schedules in the cari's ledger.
     kinds: BILLING_SCHEDULE_MOVEMENT_KINDS,
     cash: treasury.cashBridge,
+    isContactInUse: (contact) => {
+      const used =
+        CONTACT_PAPERS.find(
+          ({ sql }) => read.one(`${sql} LIMIT 1`, contact) !== undefined
+        )?.name ??
+        registry.contactUses
+          .map((nameOf) => nameOf(contact))
+          .find((name) => name !== null);
+      return used === undefined
+        ? null
+        : `Cari silinemez: ${used} içinde geçiyor; pasif yapın.`;
+    },
     onContactMerge: (from, to) => {
       moveSubject("party.contact", from, to);
       for (const move of registry.contactMoves) move(from, to);
@@ -442,7 +479,21 @@ const createWorld = (
   const stock = createStockService(data, { negativeStock: () => "allow" });
   const product = createProductService(data, {
     companyRate: vatRate,
-    onEvent: stock.onProductEvent,
+    onEvent: (event) => {
+      stock.onProductEvent(event);
+      if (
+        event.type === "product.product.removing" &&
+        read.one(
+          `SELECT 1 FROM commercialdocument_line
+            WHERE item_type = ? AND deleted_at IS NULL AND item_id IN (${marksOf(event.variantIds)}) LIMIT 1`,
+          DOCUMENT_ITEM,
+          ...event.variantIds
+        ) !== undefined
+      )
+        event.refuse(
+          "Ürün silinemez: belge içinde geçiyor. Etkin işaretini kaldırın."
+        );
+    },
   });
   const warehouse = (): WarehouseId =>
     read.one<{ id: WarehouseId }>(

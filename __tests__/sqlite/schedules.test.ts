@@ -414,26 +414,6 @@ describe("the records that repeat", () => {
   });
 });
 
-describe("a recurring invoice", () => {
-  test("whose cari is gone says so and waits", () => {
-    const books = openSchedules();
-    const ada = books.account("Ada");
-    const row = books.repeat({
-      name: "Bakım",
-      kind: "invoice",
-      account: ada.id,
-      category: null,
-      start: "2026-12-25",
-    });
-    books.call("party.account:remove", { id: ada.id, version: ada.version });
-    books.later(5);
-    expect(books.run(row.id)).toMatchObject({
-      written: 0,
-      refused: [{ message: "Cari bulunamadı." }],
-    });
-  });
-});
-
 describe("the rule of late and early payment", () => {
   test("a late charge is suggested, drafted once, and may be asked again when given up", () => {
     const books = openSchedules();
