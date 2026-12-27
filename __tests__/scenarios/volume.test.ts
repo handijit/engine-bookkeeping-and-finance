@@ -288,6 +288,21 @@ it.runIf(process.env["VOLUME"] === "1")(
         "schedules.due.days",
         { from: "2026-12-01", to: "2026-12-31" },
       ],
+      ...Object.entries({
+        "": {},
+        ", searched": { search: "bereket" },
+        ", searched by number": { search: "e777" },
+        ", waiting": { filters: { status: ["in_portfolio"] } },
+        ", by amount": {
+          sort: { field: "amount", direction: "desc" },
+          offset: 10_000,
+        },
+      }).map(([words, query]): [string, number, string, object] => [
+        `cheques${words}`,
+        300,
+        "cheques.cheque:list",
+        { limit: 100, countLimit: LIST_COUNT_LIMIT, ...query },
+      ]),
       [
         "documents",
         300,

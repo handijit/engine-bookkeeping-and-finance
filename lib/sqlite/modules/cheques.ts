@@ -14,6 +14,8 @@ import {
   CHEQUE,
   CHEQUE_STATES,
   CHEQUE_TARGET,
+  chequePartySql,
+  chequeSearchSql,
   drawerSql,
   MONEY_TEXTS,
   OUTPUT,
@@ -72,7 +74,7 @@ const presentedUntil = ({ dueDate, kind }: Cheque): string | null => {
 };
 
 const PLACE = `CASE q.location
-  WHEN 'party' THEN COALESCE(q.location_party_name, '')
+  WHEN 'party' THEN COALESCE(${chequePartySql("q", "location_party")}, '')
   ELSE ${Object.entries(MONEY_TEXTS.chequeLocations)
     .filter(([location]) => location !== "party")
     .reduce(
@@ -81,7 +83,8 @@ const PLACE = `CASE q.location
     )} END || COALESCE(' · ' || bank.name, '') END`;
 const SELECT = `q.id, q.version, q.created_at, q.updated_at, q.deleted_at,
   q.serial_no AS number, q.kind, q.direction, q.party_account_id AS account,
-  COALESCE(q.party_name, '') AS party_name, COALESCE(${drawerSql("q")}, '') AS drawer,
+  COALESCE(${chequePartySql("q")}, '') AS party_name,
+  COALESCE(${drawerSql("q", chequePartySql("q"))}, '') AS drawer,
   COALESCE(q.bank_name, '') AS bank, COALESCE(q.branch, '') AS branch, q.due_date, q.amount,
   q.currency, ${PLACE} AS place, q.status, COALESCE(q.note, '') AS note`;
 const FROM = `treasury_cheque q LEFT JOIN treasury_account bank ON bank.id = q.location_account_id`;
@@ -130,7 +133,7 @@ const chequesModule = (
         from: FROM,
         where: allOf([
           { sql: "q.deleted_at IS NULL", params: [] },
-          searchClause("q.search", search),
+          searchClause(chequeSearchSql("q"), search),
           inClause("q.status", filters["status"]),
           inClause("q.direction", filters["direction"]),
           inClause("q.kind", filters["kind"]),
@@ -153,14 +156,20 @@ const chequesModule = (
   registry.sources.push({
     module: "cheques",
     find: (search, limit) =>
-      treasury
-        .listCheques({ search, limit })
-        .rows.map(({ id, kind, partyName, serialNo }) =>
+      cheques
+        .list({
+          search,
+          filters: {},
+          sort: { field: "due_date", direction: "asc" },
+          offset: 0,
+          limit,
+        })
+        .rows.map((row) =>
           hit(
             "cheque",
-            id,
-            `${MONEY_TEXTS.chequeKinds[kind]} ${serialNo}`,
-            partyName as string
+            row.id,
+            `${MONEY_TEXTS.chequeKinds[row.kind as Cheque["kind"]]} ${row.number as string}`,
+            row.party_name as string
           )
         ),
   });
@@ -410,8 +419,16 @@ const chequesModule = (
             id as ChequeId
           );
           const takenBack = new Set(events.map(({ reverses }) => reverses));
+          const named = read.one<
+            Pick<Cheque, "locationPartyName" | "partyName">
+          >(
+            `SELECT ${chequePartySql("q")} AS partyName,
+                ${chequePartySql("q", "location_party")} AS locationPartyName
+              FROM treasury_cheque q WHERE q.id = ?`,
+            id
+          );
           return {
-            cheque,
+            cheque: { ...cheque, ...named },
             endorsements,
             next,
             presentedUntil: presentedUntil(cheque),

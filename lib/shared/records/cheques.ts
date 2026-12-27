@@ -24,13 +24,41 @@ const CHEQUE_DIRECTIONS = optionsOf<ChequeDirection>(
 );
 const CHEQUE_STATES = optionsOf<ChequeStatus>(MONEY_TEXTS.chequeStatuses);
 
+/** The cheques that take no further step: paid, or given back. */
+const ENDED_CHEQUES: readonly ChequeStatus[] = Object.freeze([
+  "collected",
+  "paid",
+  "returned",
+  "taken_back",
+]);
+/** Whether a cheque (`paper` its table) is over, in SQL. */
+const endedChequeSql = (paper: string): string =>
+  `${paper}.status IN (${ENDED_CHEQUES.map((status) => `'${status}'`).join(", ")})`;
+
+/**
+ * Whom a cheque is of (`party`) or was given to (`location_party`), in SQL: the cari's name as
+ * its card says it while the cheque lives; one that is over keeps the name of its day.
+ */
+const chequePartySql = (
+  paper: string,
+  who: "location_party" | "party" = "party"
+): string =>
+  `CASE WHEN ${endedChequeSql(paper)} THEN ${paper}.${who}_name ELSE COALESCE((SELECT card.name
+    FROM party_account held JOIN party_contact card ON card.id = held.contact_id
+    WHERE held.id = ${paper}.${who}_account_id), ${paper}.${who}_name) END`;
+/** What a cheque is searched by, in SQL: its own words and those of its cari's card. */
+const chequeSearchSql = (paper: string): string =>
+  `${paper}.search || ' ' || COALESCE((SELECT card.search
+    FROM party_account held JOIN party_contact card ON card.id = held.contact_id
+    WHERE held.id = ${paper}.party_account_id), '')`;
+
 /**
  * Whose paper it is, in SQL (`paper` its table): the name written on it, else the cari that gave
  * it (the field is left empty for the cari's own). A paper the company gave has none to name.
  */
-const drawerSql = (paper: string): string =>
+const drawerSql = (paper: string, party = `${paper}.party_name`): string =>
   `COALESCE(NULLIF(${paper}.drawer_name, ''),
-    CASE WHEN ${paper}.direction = 'received' THEN ${paper}.party_name END)`;
+    CASE WHEN ${paper}.direction = 'received' THEN ${party} END)`;
 
 /** What a file kept beside a cheque (its picture) points at. */
 const CHEQUE_TARGET = "treasury.cheque";
@@ -159,7 +187,11 @@ export {
   CHEQUE_KINDS,
   CHEQUE_STATES,
   CHEQUE_TARGET,
+  chequePartySql,
+  chequeSearchSql,
   DISHONOURED,
   drawerSql,
+  ENDED_CHEQUES,
+  endedChequeSql,
   WAITING_CHEQUES,
 };

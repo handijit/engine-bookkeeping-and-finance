@@ -4,6 +4,8 @@ import {
   CHEQUE_DIRECTIONS,
   CHEQUE_KINDS,
   CHEQUE_STATES,
+  chequePartySql,
+  chequeSearchSql,
   DISHONOURED,
   drawerSql,
   WAITING_CHEQUES,
@@ -18,11 +20,11 @@ import {
   searchBy,
 } from "./report-columns";
 
-const CHEQUE_SQL = `c.id, c.serial_no AS number, c.search, c.kind, c.direction, c.status,
+const CHEQUE_SQL = `c.id, c.serial_no AS number, ${chequeSearchSql("c")} AS search, c.kind, c.direction, c.status,
   ${caseOf("c.kind", wordsOf(CHEQUE_KINDS))} AS kind_name,
   ${caseOf("c.direction", wordsOf(CHEQUE_DIRECTIONS))} AS direction_name,
   ${caseOf("c.status", wordsOf(CHEQUE_STATES))} AS status_name,
-  c.party_name, ${drawerSql("c")} AS drawer, c.bank_name AS bank, c.due_date,
+  ${chequePartySql("c")} AS party_name, ${drawerSql("c", chequePartySql("c"))} AS drawer, c.bank_name AS bank, c.due_date,
   CASE c.direction WHEN 'received' THEN c.amount END AS to_collect,
   CASE c.direction WHEN 'issued' THEN c.amount END AS to_pay, c.currency`;
 

@@ -150,8 +150,9 @@ const DUE_SQL = `SELECT o.movement_id AS id, m.version, m.created_at, m.updated_
   UNION ALL
   SELECT q.id, q.version, q.created_at, q.updated_at, '${CHEQUE_TARGET}', q.id,
     CASE q.direction WHEN 'received' THEN 'receivable' ELSE 'payable' END, q.kind,
-    q.party_account_id, NULL, COALESCE(q.party_name, q.drawer_name, ''),
-    COALESCE(qc.name_sort, q.party_name, q.drawer_name, ''), q.search, q.serial_no,
+    q.party_account_id, NULL, COALESCE(qc.name, q.party_name, q.drawer_name, ''),
+    COALESCE(qc.name_sort, q.party_name, q.drawer_name, ''),
+    q.search || ' ' || COALESCE(qc.search, ''), q.serial_no,
     COALESCE(q.note, ''), COALESCE(q.issue_date, q.due_date), q.due_date, q.due_date, q.amount,
     q.amount, q.currency, q.amount_base
   FROM treasury_cheque q

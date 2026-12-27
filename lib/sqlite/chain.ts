@@ -24,6 +24,7 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 import { REPORT_MODULE } from "@handijitcom/report/sqlite";
 
+import { followFormerNames } from "./card-names";
 import {
   ENGINE,
   BOOKKEEPING_SCHEMA_V1_SQL,
@@ -64,6 +65,7 @@ const BOOKKEEPING_MODULE: EngineModule = defineEngineModule({
       });
     },
     ORDER_INDEXES_SQL,
+    followFormerNames,
   ],
 });
 

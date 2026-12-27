@@ -48,9 +48,10 @@ import { newId, uniqueKey } from "@handijitcom/data";
 import { z } from "zod";
 
 import { NOTHING_TO_OPEN, statementNames } from "../cancelled-names";
+import { PROMISE_TASK, promiseTitle } from "../card-names";
 import { hit, IN, refuse } from "../kit";
 import { lateDuesOf } from "./schedules";
-import { ACCOUNT_TARGET, PROMISE_TASK } from "../world";
+import { ACCOUNT_TARGET } from "../world";
 import type { BookkeepingWorld, StoredRow } from "../world";
 
 /** The source of a line written by hand: its description names it in the statement. */
@@ -430,7 +431,7 @@ const partyModule = (
       );
       if (handled !== undefined) continue;
       tasks.addTask({
-        title: `Ödeme sözü: ${note.contactName}`,
+        title: promiseTitle(note.contactName),
         kind: PROMISE_TASK,
         target: { type: ACCOUNT_TARGET, id: account },
         dueDate: day,

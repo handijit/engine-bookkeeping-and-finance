@@ -97,6 +97,7 @@ import type { Drawn } from "./form";
 import { DOCUMENT_ITEM, documentItems, moveDocumentStock } from "./goods";
 import { createReader, refuse } from "./kit";
 import type { Reader } from "./kit";
+import { followCardName, PROMISE_TASK } from "./card-names";
 import { BOOKKEEPING_TABLE, SETTING_TABLE } from "./schema";
 import type { BookkeepingTableName } from "./schema";
 
@@ -214,8 +215,6 @@ type BookkeepingWorld = EngineWorld & {
   readonly agingLimits: () => readonly number[];
 };
 
-/** The one open promise task a cari has. */
-const PROMISE_TASK = "party.promise";
 /** The one open task a dispatch without its invoice has. */
 const UNBILLED_TASK = "billing.unbilled";
 /** What a task or an attachment of a cari points at. */
@@ -428,7 +427,14 @@ const createWorld = (
     save: ({ values, ...save }, previous) => {
       const { opening_rate: rate = null, ...card } = values;
       opening.rate = rate as Rate6 | null;
-      return cards.save({ ...save, values: card }, previous);
+      const before = save.id === null ? null : contactOf(save.id);
+      const saved = cards.save({ ...save, values: card }, previous);
+      if (before !== null)
+        followCardName(data, before.id, {
+          from: before.name,
+          to: contactOf(saved).name,
+        });
+      return saved;
     },
   };
   const matching = createMatchingService(data, {
@@ -610,7 +616,6 @@ export {
   createWorld,
   HAND_STOCK,
   OPENING_STOCK,
-  PROMISE_TASK,
   duePromises,
   UNBILLED_TASK,
 };

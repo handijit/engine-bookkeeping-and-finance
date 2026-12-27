@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-28
+
+### Added
+
+- The fourth migration step: the drafts, the drawers of living cheques and the open "Ödeme sözü" tasks that say a name
+  their cari's card had before, as the journal proves, say the card's name now. Nothing else in the file changes.
+
+### Fixed
+
+- A renamed cari is known by its new name wherever its record lives: the cheques and notes not yet over with where they
+  are, their dues and reports, the draft documents and the "Ödeme sözü" tasks went on saying the old one. The new name
+  finds them too. What is issued, paid or over keeps the name of its day, and a buyer or a drawer written otherwise than
+  the card stays as it was written.
+
 ## [1.2.6] - 2026-12-27
 
 ### Fixed
