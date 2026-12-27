@@ -4,7 +4,7 @@ import {
   isImported,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { openBooks } from "../support/books";
 
@@ -266,6 +266,59 @@ describe("an import taken back", () => {
       })?.message
     ).toBe("Ürün silinemez: belge içinde geçiyor. Etkin işaretini kaldırın.");
   });
+});
+
+it("keeps one of a person's accounts a paper names, and removes the one nothing names", () => {
+  const books = openWorld();
+  const { call, engine, get, refused } = books;
+  const lira = books.account("Ada");
+  const { contactId } = engine.party.accounts.get(lira.id as never)!;
+  const dollar = engine.party.accounts.save({ contactId, currency: "USD" }).id;
+  // What names the person holds the last account only.
+  engine.registry.contactUses.push(() => "kefalet");
+  invoice(books, lira.id);
+  const drop = (id: string) => {
+    const { version } = get("party.account", id);
+    return { id, version };
+  };
+  expect(refused("party.account:remove", drop(lira.id))?.message).toBe(
+    "Cari silinemez: belge içinde geçiyor; pasif yapın."
+  );
+  call("party.account:remove", drop(dollar));
+  expect(books.list("party.account")).toHaveLength(1);
+});
+
+it("finds what names a record by an index, however many papers there are", () => {
+  const books = openWorld();
+  const { db } = books.engine.data;
+  const cards = [
+    ["party.account", books.account("Ada")],
+    ["catalog.product", books.product("Çay")],
+  ] as const;
+  const asked = new Set<string>();
+  const { prepare } = db;
+  const watch = vi.spyOn(db, "prepare").mockImplementation((sql) => {
+    if (sql.startsWith("SELECT 1 FROM")) asked.add(sql);
+    return prepare.call(db, sql);
+  });
+  for (const [channel, { id, version }] of cards)
+    books.call(`${channel}:remove`, { id, version });
+  watch.mockRestore();
+  expect(
+    [...asked].filter((sql) =>
+      /document|recurring_task|reconciliation_letter/u.test(sql)
+    )
+  ).toHaveLength(4);
+  const scanned = [...asked].flatMap((sql) =>
+    (
+      db
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...Array.from(sql.matchAll(/\?/gu), () => "x")) as {
+        detail: string;
+      }[]
+    ).flatMap(({ detail }) => (detail.startsWith("SCAN") ? [detail] : []))
+  );
+  expect(scanned).toEqual([]);
 });
 
 it("opens what an older version left without its cari, by the name it had", () => {

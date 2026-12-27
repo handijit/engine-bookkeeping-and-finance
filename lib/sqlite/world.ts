@@ -95,7 +95,7 @@ import type {
 
 import type { Drawn } from "./form";
 import { DOCUMENT_ITEM, documentItems, moveDocumentStock } from "./goods";
-import { createReader } from "./kit";
+import { createReader, refuse } from "./kit";
 import type { Reader } from "./kit";
 import { BOOKKEEPING_TABLE, SETTING_TABLE } from "./schema";
 import type { BookkeepingTableName } from "./schema";
@@ -244,22 +244,13 @@ const SETTLED_LINES = `SELECT statement_line_id AS line_id, amount FROM treasury
   WHERE statement_line_id IS NOT NULL AND deleted_at IS NULL
     AND reversed_by IS NULL AND reversal_of IS NULL`;
 
-/** The papers a card may stand on without a line in its ledger: its name must stay readable there. */
-const CONTACT_PAPERS = [
-  {
-    name: "belge",
-    sql: `SELECT 1 FROM commercialdocument_document d JOIN party_account a ON a.id = d.account_id
-      WHERE a.contact_id = ? AND d.deleted_at IS NULL`,
-  },
-  {
-    name: "tekrarlayan kayıt",
-    sql: `SELECT 1 FROM billingschedule_recurring_task t JOIN party_account a ON a.id = t.account_id
-      WHERE a.contact_id = ? AND t.deleted_at IS NULL`,
-  },
+/** The papers an account may stand on without a line in its ledger: its name must stay readable there. */
+const ACCOUNT_PAPERS = [
+  { name: "belge", table: "commercialdocument_document" },
+  { name: "tekrarlayan kayıt", table: "billingschedule_recurring_task" },
   {
     name: "mutabakat mektubu",
-    sql: `SELECT 1 FROM ${BOOKKEEPING_TABLE.reconciliation_letter.name} l JOIN party_account a ON a.id = l.account_id
-      WHERE a.contact_id = ? AND l.deleted_at IS NULL`,
+    table: BOOKKEEPING_TABLE.reconciliation_letter.name,
   },
 ] as const;
 
@@ -358,18 +349,6 @@ const createWorld = (
     // An early payment discount is a line of the schedules in the cari's ledger.
     kinds: BILLING_SCHEDULE_MOVEMENT_KINDS,
     cash: treasury.cashBridge,
-    isContactInUse: (contact) => {
-      const used =
-        CONTACT_PAPERS.find(
-          ({ sql }) => read.one(`${sql} LIMIT 1`, contact) !== undefined
-        )?.name ??
-        registry.contactUses
-          .map((nameOf) => nameOf(contact))
-          .find((name) => name !== null);
-      return used === undefined
-        ? null
-        : `Cari silinemez: ${used} içinde geçiyor; pasif yapın.`;
-    },
     onContactMerge: (from, to) => {
       moveSubject("party.contact", from, to);
       for (const move of registry.contactMoves) move(from, to);
@@ -406,6 +385,30 @@ const createWorld = (
       read: (row) => ({ is_over_limit: row["is_over_risk"] === 1 }),
       filters: {
         "over-limit": (value) => flagClause(overLimit("a.id"), value),
+      },
+      // Asked by "Sil" and by the "Geri al" of a file alike, of each account read by its index.
+      remove: ({ accountId, contactId }) => {
+        const paper = ACCOUNT_PAPERS.find(
+          ({ table }) =>
+            read.one(
+              `SELECT 1 FROM ${table} WHERE account_id = ? AND deleted_at IS NULL LIMIT 1`,
+              accountId
+            ) !== undefined
+        );
+        // A person's other account still holds their card.
+        const isLast = party.accounts.forContact(contactId).length === 1;
+        const used =
+          paper?.name ??
+          (isLast
+            ? registry.contactUses
+                .map((nameOf) => nameOf(contactId))
+                .find((name) => name !== null)
+            : undefined);
+        if (used !== undefined)
+          refuse(
+            "BLOCKED",
+            `Cari silinemez: ${used} içinde geçiyor; pasif yapın.`
+          );
       },
     },
     rateOf: () => opening.rate,
