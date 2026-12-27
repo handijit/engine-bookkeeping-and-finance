@@ -44,10 +44,17 @@ const tourOf = (tour: GuidedTour<Route>, say: Say): GuidedTour<Route> => ({
   })),
 });
 
-/** An answer with every message in it said: a refusal's, its fields', an imported row's. */
-const messagesOf = (answer: unknown, say: Say): unknown => {
+/**
+ * An answer with every sentence in it said: a refusal's, its fields', an imported row's, and why an
+ * import taken back left a record. Another `reason` is a code or what the user wrote.
+ */
+const messagesOf = (
+  answer: unknown,
+  say: Say,
+  sentence = "message"
+): unknown => {
   if (Array.isArray(answer))
-    return answer.map((part: unknown) => messagesOf(part, say));
+    return answer.map((part: unknown) => messagesOf(part, say, sentence));
   if (
     typeof answer !== "object" ||
     answer === null ||
@@ -57,9 +64,9 @@ const messagesOf = (answer: unknown, say: Say): unknown => {
   return Object.fromEntries(
     Object.entries(answer).map(([key, part]: [string, unknown]) => [
       key,
-      key === "message" && typeof part === "string"
+      (key === "message" || key === sentence) && typeof part === "string"
         ? say(part)
-        : messagesOf(part, say),
+        : messagesOf(part, say, key === "skipped" ? "reason" : undefined),
     ])
   );
 };

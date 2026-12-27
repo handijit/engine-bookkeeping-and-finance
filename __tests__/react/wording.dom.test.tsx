@@ -248,3 +248,49 @@ test("nothing the data process answers, prints or writes to a file says it", asy
   expect(JSON.stringify(refused)).toMatch(/müşteri/iu);
   expect(found).toEqual([]);
 });
+
+test("a card that stays says why in the program's word, by Sil and by Geri al", async () => {
+  const books = openBooks({
+    program: PROGRAM,
+    sector: {
+      operations: ({ registry }) => {
+        registry.contactUses.push(() => "kefil olduğu TS000001 satışı");
+        return {};
+      },
+    },
+  });
+  const { invoke } = bridgeOf(
+    {
+      invoke: (channel: string, input?: unknown) =>
+        Promise.resolve(books.answer(channel, input)),
+    },
+    PROGRAM.say
+  );
+  const { batchId, report } = books.call<{
+    readonly batchId: number;
+    readonly report: { readonly rows: readonly { readonly id: string }[] };
+  }>("party.account:import-commit", {
+    fileName: "cariler.xlsx",
+    mapping: { name: 0, kind: 1 },
+    rows: [["Cari Mobilya", "Müşteri"]],
+  });
+  const id = report.rows[0]?.id as string;
+  const { version } = books.call<{ version: number }>("party.account:get", id);
+  const why =
+    "Müşteri silinemez: kefil olduğu TS000001 satışı içinde geçiyor; pasif yapın.";
+  expect(await invoke("party.account:import-undo", batchId)).toMatchObject({
+    done: 0,
+    skipped: [{ reason: why }],
+  });
+  expect(await invoke("party.account:remove", { id, version })).toMatchObject({
+    message: why,
+  });
+  // What is not a sentence of the engine stays as it was written.
+  const reason = "Yanlış cariye kesildi";
+  expect(
+    await bridgeOf(
+      { invoke: () => Promise.resolve({ reason, details: { reason } }) },
+      PROGRAM.say
+    ).invoke()
+  ).toEqual({ reason, details: { reason } });
+});

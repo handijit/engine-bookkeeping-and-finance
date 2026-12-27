@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-27
+
+### Fixed
+
+- "Geri al" of an import says why a record stays in the program's own word: a program with "Müşteri" said "Cari
+  silinemez: …", though "Sil" said "Müşteri silinemez: …" of the same card.
+
 ## [1.2.5] - 2026-12-27
 
 ### Added
