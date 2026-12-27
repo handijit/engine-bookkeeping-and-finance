@@ -387,6 +387,7 @@ describe("a renamed card", () => {
   it("is followed by the drafts and drawers of an older file, when the journal proves the name", () => {
     const {
       byHand,
+      call,
       cheques,
       customer,
       debtor,
@@ -406,6 +407,8 @@ describe("a renamed card", () => {
       UPDATE treasury_cheque SET drawer_name = 'Hiç Olmayan Ad' WHERE id = '${cheques.waiting}';
       UPDATE reminder_task SET title = 'Ödeme sözü: Eski Söz Market' WHERE status = 'open'
         AND target_id = '${debtor.id}'`);
+    // The draft's day may be in a period closed since.
+    call("settings.period.lock", { through: TODAY });
     followFormerNames(db);
     followFormerNames(db);
     expect(

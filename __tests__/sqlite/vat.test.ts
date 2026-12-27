@@ -47,6 +47,14 @@ const lineOf = ({ itemType, variant }: Goods) => ({
   unitPrice: 1_000_000,
 });
 
+const UNTAXED = {
+  description: "Danışmanlık",
+  quantity: ONE,
+  unitCode: "C62",
+  unitPrice: 10_000_000,
+  vatRate: 0,
+};
+
 describe("the VAT rate asked of nobody", () => {
   it("is the card's own, else the company's when the line is written", () => {
     const books = open();
@@ -106,6 +114,87 @@ describe("the VAT rate asked of nobody", () => {
       { vatRate: 1_000 },
     ]);
   });
+
+  /** Every way that writes an invoice by itself, of a line at 0 %; answers the draft's account. */
+  const DRAFTED: Readonly<
+    Record<string, (books: ReturnType<typeof open>) => string>
+  > = {
+    "a repeating invoice": (books) => {
+      const { id: account } = books.account("Ada");
+      books.save("schedules.recurring", {
+        name: "Danışmanlık",
+        kind: "invoice",
+        account,
+        amount: 100_000,
+        vat_rate: 0,
+        frequency: "monthly",
+        start: TODAY,
+      });
+      expect(books.call("schedules.recurring.run", {})).toMatchObject({
+        written: 1,
+        refused: [],
+      });
+      return account;
+    },
+    "a late charge": (books) => {
+      const { id: account } = books.account("Ada");
+      books.call("schedules.rule.save", {
+        version: books.call<{ version: number | null }>(
+          "schedules.rule.get",
+          {}
+        ).version,
+        earlyPct: 0,
+        earlyMinDays: 0,
+        latePct: 300,
+        graceDays: 0,
+      });
+      const sold = books.write("sales_invoice", account, {
+        dueDate: TODAY,
+        lines: [{ ...UNTAXED, exemptionCode: "351" }],
+      });
+      books.call("billing.invoice.issue", sold);
+      books.later(30);
+      books.call("schedules.lateCharge.draft", { account });
+      return account;
+    },
+    "a dispatch to invoice": (books) => {
+      const { id: account } = books.account("Ada");
+      const { id, version } = books.write("sales_dispatch", account, {
+        lines: [UNTAXED],
+      });
+      books.call("billing.invoice.issue", { id, version });
+      books.call("billing.document.convert", { ids: [id] });
+      return account;
+    },
+  };
+
+  it.each(Object.entries(DRAFTED))(
+    "asks why there is none before %s of 0 % is issued, not when it is written",
+    (_, draftOf) => {
+      const books = open();
+      const account = draftOf(books);
+      const id = books
+        .list("billing.document")
+        .find((row) => row["state"] === "draft")?.id as string;
+      const { lines, version } = books.view(id).document;
+      expect(lines).toMatchObject([{ vatRate: 0, exemptionCode: null }]);
+      expect(
+        books.refused("billing.invoice.issue", { id, version })
+      ).toMatchObject({
+        details: { issues: [{ code: "EXEMPTION_REQUIRED", line: 0 }] },
+      });
+      // The draft is opened, the reason is chosen on its page, and it is issued.
+      const written = books.write("sales_invoice", account, {
+        id,
+        version,
+        lines: lines.map((line) => ({ ...line, exemptionCode: "351" })),
+      });
+      books.call("billing.invoice.issue", written);
+      expect(books.get("billing.document", id)["state"]).toMatch(
+        /^(?:open|overdue)$/u
+      );
+    }
+  );
 });
 
 describe("the VAT a supplier wrote", () => {
