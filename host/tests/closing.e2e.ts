@@ -191,8 +191,9 @@ test("a month of many records says it is being worked out, and is closed by one 
   const status = close.getByRole("status");
   await expect(status).toContainText("Ayın kayıtları hesaplanıyor");
   // Nothing is locked before the month's own answer is on the screen.
-  await button(page, "Kapat ve aktar").click();
-  await expect(close).toContainText("sonucu görünce yeniden basın");
+  await expect(button(page, "Kapat ve aktar")).toBeDisabled();
+  await expect(close).toContainText("Bilgiler okunuyor");
+  await button(page, "Kapat ve aktar").click({ force: true });
   await worked(page).waitFor();
   const first = await worked(page).textContent();
 
