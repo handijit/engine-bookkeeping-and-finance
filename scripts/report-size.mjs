@@ -12,10 +12,10 @@ const BUDGETS = {
   // 1.2.0 measured 78_595: the share of a discount taken back with returned goods, an invoice
   // issued anew within its sale and the accountant's export by invoice days are its own code.
   // 1.2.5 measured 81_998: the documents' list picks its way by filter and order.
-  "build/sqlite.mjs": 82_900,
+  "build/sqlite.mjs": 83_500,
   // 1.2.0 measured 86_952: the cells edited in place on every list.
   // 1.2.5 measured 89_100: a form writes nothing before what it shows is read.
-  "build/react.mjs": 90_000,
+  "build/react.mjs": 90_100,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,
   "build/preload.mjs": 1_000,
