@@ -188,6 +188,65 @@ describe("an import taken back", () => {
     expect(left(books, channel)).toEqual(["Kullanılan"]);
   });
 
+  /** What named the first row is itself removed: nothing names the row any more. */
+  const removed: Readonly<
+    Record<string, readonly [string, (books: Books, id: string) => void]>
+  > = {
+    "a product's draft": [
+      "catalog.product",
+      (books, id) => {
+        const draft = invoice(books, books.account("Alan").id, {
+          item: variantOf(books, id),
+        });
+        books.call("billing.document:remove", draft);
+      },
+    ],
+    "a cari's draft": [
+      "party.account",
+      (books, id) => {
+        books.call("billing.document:remove", invoice(books, id));
+      },
+    ],
+    "a cari's recurring invoice": [
+      "party.account",
+      (books, id) => {
+        const row = repeat(books, id);
+        books.call("schedules.recurring:remove", {
+          id: row.id,
+          version: row.version,
+        });
+      },
+    ],
+    "a cari's letter": [
+      "party.account",
+      (books, id) => {
+        const row = books.save("party.letter", { account: id, as_of: TODAY });
+        books.call("party.letter:remove", { id: row.id, version: row.version });
+      },
+    ],
+  };
+  it.each(Object.keys(removed))(
+    "takes a card back, by Geri al and by Sil, once %s is removed",
+    (name) => {
+      const [channel, use] = removed[name]!;
+      const books = openWorld();
+      const { batchId, used } = taken(books, channel);
+      use(books, used);
+      expect(books.answer(`${channel}:import-undo`, batchId)).toMatchObject({
+        done: 2,
+        skipped: [],
+      });
+      const card = books.save(channel, {
+        name: "Elle yazılan",
+        ...(channel === "party.account" ? { kind: "customer" } : {}),
+      });
+      use(books, card.id);
+      const { id, version } = books.get(channel, card.id);
+      books.call(`${channel}:remove`, { id, version });
+      expect(books.refused(`${channel}:get`, id)?.code).toBe("NOT_FOUND");
+    }
+  );
+
   it("is refused in the words of Sil", () => {
     const books = openWorld();
     const cari = books.account("Ada");

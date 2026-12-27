@@ -484,8 +484,10 @@ const createWorld = (
       if (
         event.type === "product.product.removing" &&
         read.one(
-          `SELECT 1 FROM commercialdocument_line
-            WHERE item_type = ? AND deleted_at IS NULL AND item_id IN (${marksOf(event.variantIds)}) LIMIT 1`,
+          // A draft that was removed leaves its lines: only a document that is there names a card.
+          `SELECT 1 FROM commercialdocument_line l JOIN commercialdocument_document d ON d.id = l.document_id
+            WHERE l.item_type = ? AND l.deleted_at IS NULL AND d.deleted_at IS NULL
+              AND l.item_id IN (${marksOf(event.variantIds)}) LIMIT 1`,
           DOCUMENT_ITEM,
           ...event.variantIds
         ) !== undefined
