@@ -83,4 +83,4 @@ const packHistory = ({ data }: BookkeepingWorld): void => {
   if ((left?.seq ?? 0) <= last) throw new Error("the history is not packed");
 };
 
-export { addDocumentCopies, addOldDebts, packHistory };
+export { addCopies, COPY_ID, addDocumentCopies, addOldDebts, packHistory };

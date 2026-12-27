@@ -160,6 +160,7 @@ const PeriodClosePage: FC = () => {
           ? null
           : `Hesap kodunu yazın: ${empty.map(({ label }) => label).join(", ")}.`;
       }}
+      reads={[load]}
       onSave={async () => {
         if (missing.length > 0)
           await call("accountingExport.codes.save", {

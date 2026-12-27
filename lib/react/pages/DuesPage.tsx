@@ -54,6 +54,7 @@ import type { DueRow } from "../parts/DueDialogs";
 import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
 import { PaymentDialog } from "../parts/PaymentDialog";
+import { UnreadDialog } from "../parts/UnreadDialog";
 import type { DuesTab, Route } from "../routes";
 import { closedColumns } from "../parts/cells";
 
@@ -597,6 +598,13 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
       </ListPage>
       {paidFor !== null && paidFor.account === null ? (
         <PlannedPaymentDialog due={paidFor} onClose={close} onSaved={reload} />
+      ) : null}
+      {paidFor !== null && !account.isLoading ? (
+        <UnreadDialog
+          title={paidFor.direction === "receivable" ? "Tahsil et" : "Ödeme yap"}
+          reads={[account]}
+          onClose={close}
+        />
       ) : null}
       {paidFor !== null && account.data?.id === paidFor.account ? (
         <PaymentDialog

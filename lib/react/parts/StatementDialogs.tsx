@@ -115,13 +115,13 @@ const MatchDialog: FC<MatchDialogProps> = ({
   const first = offer?.target ?? null;
   const [kind, setKind] = useState<Target["kind"]>(first?.kind ?? "account");
   const [picked, setPicked] = useState<AccountRow | null | undefined>();
-  const [category, setCategory] = useState(
+  const [sort, setCategory] = useState(
     first?.kind === "category" ? first.category : null
   );
   const [vat, setVat] = useState(NO_VAT);
   const [isKept, setKept] = useState(false);
   const [place, setPlace] = useState("");
-  const [movement, setMovement] = useState(
+  const [moved, setMovement] = useState(
     first?.kind === "movement" ? first.movement : ""
   );
   const [rate, setRate] = useState<number | null>(null);
@@ -157,6 +157,13 @@ const MatchDialog: FC<MatchDialogProps> = ({
   }, [id]);
   const data = lists.data;
   const account = picked === undefined ? (data?.offered ?? null) : picked;
+  // An offer that is no longer on the list is not written unseen.
+  const category = data?.categories.some((each) => each.id === sort)
+    ? sort
+    : null;
+  const movement = data?.movements.some((each) => each.id === moved)
+    ? moved
+    : "";
   const isForeign = currency !== "TRY" && kind !== "movement";
 
   const missing: Readonly<Record<string, string | undefined>> = {
@@ -245,13 +252,10 @@ const MatchDialog: FC<MatchDialogProps> = ({
       title="Ekstre satırını eşleştir"
       submitLabel="Eşleştir"
       onSubmit={save}
-      isSubmitting={isSaving || data === null}
+      isSubmitting={isSaving}
+      reads={[lists]}
       isDirty={picked !== undefined || place !== "" || isKept || rate !== null}
-      error={
-        failure === null || isNamed
-          ? (lists.error ?? undefined)
-          : sayError(failure)
-      }
+      error={failure === null || isNamed ? undefined : sayError(failure)}
       testId="match-dialog"
     >
       <FormGrid>

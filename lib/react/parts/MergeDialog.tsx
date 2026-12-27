@@ -65,6 +65,8 @@ const MergeDialog: FC<MergeDialogProps> = ({ keep, onClose, onMerged }) => {
       title={`${keep.name} ile birleştir`}
       submitLabel="Birleştir"
       onSubmit={merge}
+      // The card that is offered; one that was picked waits for nothing.
+      reads={chosen === null ? [like] : []}
       isSubmitting={isSaving}
       isDirty={chosen !== null || reason !== ""}
       error={problem ?? undefined}

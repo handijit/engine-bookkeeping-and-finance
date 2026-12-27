@@ -6,16 +6,36 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.2.5] - 2026-12-26
+## [1.2.5] - 2026-12-27
+
+### Added
+
+- The third migration step: Belgeler is read in the order of the amount and of the number from two indexes of its own.
+  With 500,000 documents the step takes a few seconds and the file grows by 150 MB (3 %); nothing else in it changes.
 
 ### Fixed
 
+- Belgeler answers through every filter and in every order without reading the whole history: with 500,000 documents
+  "Kesildi" took 9 s, "Ödenmedi" and "Kısmen ödendi" 5.5 s, and take under 0.3 s. "Cari" puts the documents in the
+  order of their caris' names; it put them in the order of the day.
 - A button that writes, prints or exports by the press alone says it is at work until the answer and takes no second
   press: "Şimdi yaz", "Onayla", "Kesin önerileri onayla", "Seçilenleri faturala", the row buttons that remove, every
   "… yazdır" and "Excel'i kaydet", the ⋯ actions and the statement's two buttons (`@handijitcom/app-kit` 8.25).
 - "Taslağı kaydet" and the button that issues a document say they are at work too, and one waits for the other
   (`@handijitcom/domain-commercial-document` 2.26.1). A row that prints when it is pressed (the closed days, the
   reconciliation letters) is busy until its paper is there (`@handijitcom/ui` 4.26.1).
+- "Günlük özet" adds up the period's days alone, not the whole history, and a long period by reading the documents once
+  through: a year of 500,000 documents takes 1.1 s. "Ödeme sözleri" finds a cari's payments by the
+  index, not through every account of the notebook. "Satış ve alış" and "KDV özeti" as a plain list read the rows of
+  the page alone, not every row of the period to put it in order. Their rows are the same.
+- A form writes nothing before what it shows is read, and nothing of the one chosen before: while it reads it says so
+  and its button and Enter are closed; a read that fails is said with "Yeniden dene" (`reads` of
+  `@handijitcom/app-kit` 8.27). It is so on the document page, in every dialog that reads and in "Dönemi kapat".
+- What belongs to a choice goes with it: a rate typed for one currency is cleared when the currency changes, the
+  reason for passing a risk limit when the cari does, and the due day, the payment's amount and a cheque's bank come
+  from the last choice. "Hesaplanıyor." stands where the invoices a payment closes are still worked out.
+- A stock count of one product group keeps what was typed of another and not yet written.
+- A dialog whose lists cannot be read opens and says why; it did not open at all.
 
 ## [1.2.4] - 2026-12-26
 

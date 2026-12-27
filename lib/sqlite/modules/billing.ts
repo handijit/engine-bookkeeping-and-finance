@@ -44,6 +44,7 @@ import {
   FALLS_DUE,
   INVOICE_WITHIN,
   IS_PLANNED,
+  MOVED_DEBT_SQL,
   MONEY_TEXTS,
   OUTPUT,
   outputOfDocument,
@@ -73,6 +74,7 @@ import { createDiscountReturns, DISCOUNT_RETURN } from "../discount-returns";
 import { DOCUMENT_ITEM, goodsOf, goodsOfProduct, LINE } from "../goods";
 import type { GoodsSource } from "../goods";
 import { hit, IN, quoted, readFound, refuse } from "../kit";
+import type { Found } from "../kit";
 import { SALE_STANDS } from "../journal";
 import { UNBILLED_TASK } from "../world";
 import type { BookkeepingWorld } from "../world";
@@ -567,14 +569,16 @@ const stateSql = (today: string): string => `CASE
   WHEN COALESCE(${PLAN_DAY}, ${DUE_DAY}) < '${today}' THEN 'overdue'
   WHEN ${DOCUMENT_OPEN} < COALESCE(m.amount, doc.payable_amount) THEN 'partial'
   ELSE 'open' END`;
-const DOCUMENT_FROM = `commercialdocument_document doc
-  LEFT JOIN party_movement m ON m.id = doc.movement_id
+const DOCUMENT_JOINS = `LEFT JOIN party_movement m ON m.id = doc.movement_id
   LEFT JOIN party_open_item o ON o.movement_id = doc.movement_id
   LEFT JOIN party_item_due d ON d.movement_id = doc.movement_id AND d.deleted_at IS NULL`;
-const LISTED_FROM = DOCUMENT_FROM.replace(
-  " doc\n",
-  " doc INDEXED BY bookkeeping_document_list_idx\n"
-);
+const DOCUMENT_TABLE = "commercialdocument_document doc";
+const DOCUMENT_FROM = `${DOCUMENT_TABLE}
+  ${DOCUMENT_JOINS}`;
+/** The documents read in the order of one of the engine's own indexes. */
+const documentsBy = (index: string): string =>
+  `commercialdocument_document doc INDEXED BY bookkeeping_document_${index}_idx`;
+const LISTED_FROM = documentsBy("list");
 /** A sales invoice whose e-Fatura or e-Arşiv number is not written yet. */
 const LACKS_E_DOCUMENT = `(doc.type IN (${quoted(SALES_INVOICE_TYPES)})
   AND doc.finalized_at IS NOT NULL AND doc.edocument_number IS NULL AND NOT ${DOCUMENT_VOID})`;
@@ -603,6 +607,23 @@ const documentsOf = (lines: string): string => `SELECT own.id
     FROM (${lines}) line CROSS JOIN commercialdocument_document own
     WHERE own.movement_id = line.id AND own.deleted_at IS NULL
   UNION SELECT pa.source_id FROM ${PLAN_LINES} AND pa.party_movement_id IN (${lines})`;
+/** The types whose documents leave no debt of their own: they are issued, or invoiced later. */
+const PLAIN_TYPES = TYPE_VALUES.filter((type) => !DEBT_TYPES.includes(type));
+/** The types a document in one of `states` can only be of; null where it may be any. */
+const typesIn = (states: readonly string[]): readonly string[] | null => {
+  if (states.length === 0) return null;
+  if (isOnly(states, "invoiced")) return DISPATCH_TYPES;
+  return states.every((state) => state === "issued" || state === "invoiced")
+    ? PLAIN_TYPES
+    : null;
+};
+/** The documents with a debt still open that is not late: only they are open or paid in part. */
+const notLate = (today: string): string =>
+  `doc.id IN (${documentsOf(
+    `SELECT movement_id AS id FROM party_open_item
+    WHERE due_date IS NULL OR due_date >= '${today}'
+    UNION ALL SELECT movement_id FROM ${MOVED_DEBT_SQL}`
+  )})`;
 /**
  * The documents in one of the states. The states a list opens with are read from the open debts
  * and the events; the others are worked out for each document.
@@ -626,8 +647,23 @@ const inStates = (states: readonly string[], today: string): string => {
     return `${IS_DEBT} AND doc.id IN (${documentsOf(
       `SELECT id FROM (${DUE_LINE_SQL})${isLate ? ` WHERE due_date < '${today}'` : ""}`
     )})`;
-  return `${stateSql(today)} IN (${quoted(DOCUMENT_STATES.map(({ value }) => value).filter((state) => states.includes(state)))})`;
+  const known = quoted(
+    DOCUMENT_STATES.map(({ value }) => value).filter((state) =>
+      states.includes(state)
+    )
+  );
+  const inState = `${stateSql(today)} IN (${known})`;
+  return states.every(isUnpaidState) && !states.includes("overdue")
+    ? `${IS_DEBT} AND ${notLate(today)} AND ${inState}`
+    : inState;
 };
+/** Whether `inStates` works each document's state out, which reads its debt beside it. */
+const isWorkedOut = (states: readonly string[]): boolean =>
+  states.length > 0 &&
+  !["draft", "cancelled", "paid", "overdue"].some((state) =>
+    isOnly(states, state)
+  ) &&
+  !isEveryUnpaid(states);
 /** Past so many open debts the unpaid documents are looked for from the newest day on. */
 const MANY_OPEN = 20_000;
 const OPEN_DEBT_FROM = `party_open_item o
@@ -662,10 +698,27 @@ const openDocumentFrom = (isLate: boolean, today: string): string => `(
   UNION ALL SELECT doc.id FROM commercialdocument_document doc
     WHERE doc.deleted_at IS NULL AND ${isPlanOpen(isLate, today)}) found
   CROSS JOIN commercialdocument_document doc ON doc.id = found.id`;
-const SORTS: Readonly<Record<string, string>> = {
-  number: "doc.number",
-  payable: "doc.payable_amount",
+/** The orders of the list but the day's, each with the index it is walked in. */
+const SORTS: Readonly<Record<string, { column: string; from: string }>> = {
+  number: { column: "doc.number", from: documentsBy("number") },
+  payable: { column: "doc.payable_amount", from: documentsBy("payable") },
 };
+
+/** Past so many documents a page in the order of the caris' names is walked from the caris. */
+const MANY_DOCUMENTS = 10_000;
+/** So many documents of a type are looked through sooner than the caris are walked for them. */
+const FEW_OF_TYPE = 25_000;
+/** The documents of the caris in the order of their names, no further than a page needs. */
+const NAMED_FROM = `party_contact named
+  CROSS JOIN party_account named_account ON named_account.contact_id = named.id
+    AND named.deleted_at IS NULL AND named_account.deleted_at IS NULL
+  CROSS JOIN commercialdocument_document doc ON doc.account_id = named_account.id`;
+/** The documents `found`, each with its cari's name. */
+const withNames = (found: string): string => `(${found} LIMIT -1) doc
+  LEFT JOIN party_account named_account ON named_account.id = doc.account_id
+    AND named_account.deleted_at IS NULL
+  LEFT JOIN party_contact named ON named.id = named_account.contact_id
+    AND named.deleted_at IS NULL`;
 
 const nullable = (longest: number) =>
   z
@@ -793,13 +846,25 @@ const billingModule = (
       ) as { open: number }
     ).open > MANY_OPEN;
 
+  /** Whether the documents of the types asked for are few enough to be found and put in order. */
+  const hasFewOf = (types: readonly string[]): boolean =>
+    types.length > 0 &&
+    (
+      read.one(
+        `SELECT COUNT(*) AS found FROM (SELECT 1 FROM commercialdocument_document doc
+          WHERE doc.deleted_at IS NULL AND doc.type IN (${types.map(() => "?").join(", ")})
+          LIMIT ${String(FEW_OF_TYPE + 1)})`,
+        ...types
+      ) as { found: number }
+    ).found <= FEW_OF_TYPE;
+
   // --- Belge ------------------------------------------------------------------------------
   const service: RecordService = {
     list: ({ countLimit, filters, limit, offset, search, sort }) => {
       const today = clock.today();
       const states = (filters["state"] ?? []) as readonly string[];
       const way = sort.direction === "desc" ? "DESC" : "ASC";
-      const column = SORTS[sort.field];
+      const order = SORTS[sort.field];
       const lacksNumber = filters["no-e-document"] === true;
       const found = documentSearchFilter(read, search);
       const isLate = isOnly(states, "overdue");
@@ -809,34 +874,57 @@ const billingModule = (
         isUnpaidOnly &&
         (isLate || isEveryUnpaid(states)) &&
         found === null &&
-        column === undefined &&
         !isByAccount &&
         hasManyOpen(isLate, today);
+      const types = typesIn(states);
+      const asked = (filters["type"] ?? []) as readonly string[];
+      const ofTypes =
+        types === null
+          ? asked
+          : types.filter((type) => asked.length === 0 || asked.includes(type));
       // A list that reads every document reads them in the index that holds what it asks.
       const isWhole =
-        !isByAccount && (isAskedEach || found?.isNarrow === false);
+        !isByAccount &&
+        (isAskedEach ||
+          found?.isNarrow === false ||
+          (lacksNumber && states.length === 0));
       const whereOf = (state: string): Clause =>
         allOf([
           { sql: "doc.deleted_at IS NULL", params: [] },
           { sql: state, params: [] },
           found ?? { sql: "", params: [] },
-          inClause("doc.type", filters["type"]),
+          types === null
+            ? inClause("doc.type", asked)
+            : {
+                sql: `doc.type IN (${quoted(ofTypes)})`,
+                params: [],
+              },
           inClause("doc.account_id", filters["account"]),
           rangeClause("doc.date", filters["date"] ?? {}),
           { sql: lacksNumber ? LACKS_E_DOCUMENT : "", params: [] },
         ]);
       // Days asked for are few documents already; without them the debts are the shorter way.
       const isCountedByDebt = isAskedEach && filters["date"] === undefined;
-      return readFound(data.db, {
+      // A long list is walked in its order; of a few documents all are found and put in it.
+      const isWalked =
+        order !== undefined &&
+        found === null &&
+        !isByAccount &&
+        types === null &&
+        (isAskedEach || !isUnpaidOnly);
+      const joined = isWorkedOut(states) ? ` ${DOCUMENT_JOINS}` : "";
+      const from = `${isWhole ? LISTED_FROM : DOCUMENT_TABLE}${joined}`;
+      const where = whereOf(
+        isAskedEach ? isOpenDebt(isLate, today) : inStates(states, today)
+      );
+      const query: Found = {
         select: "doc.id",
-        from: isWhole ? LISTED_FROM : DOCUMENT_FROM,
-        where: whereOf(
-          isAskedEach ? isOpenDebt(isLate, today) : inStates(states, today)
-        ),
+        from: isWalked ? `${order.from}${joined}` : from,
+        where,
         orderBy:
-          column === undefined
+          order === undefined
             ? `doc.date ${way}, doc.number ${way}, doc.id ${way}`
-            : `${column} ${way}, doc.date DESC, doc.id`,
+            : `${order.column} ${way}, doc.date DESC, doc.id`,
         offset,
         limit,
         total: isCountedByDebt
@@ -846,13 +934,47 @@ const billingModule = (
             }
           : isUnpaidOnly && !isAskedEach
             ? "once"
-            : undefined,
+            : isWalked
+              ? { from, where }
+              : undefined,
         ...(countLimit === undefined ? {} : { countLimit }),
-        rows: (ids, marks) =>
+        rows: (ids: readonly string[], marks: string) =>
           read.all(
             `SELECT ${documentSelect(today)} FROM ${DOCUMENT_FROM} WHERE doc.id IN (${marks})`,
             ...ids
           ),
+      };
+      if (sort.field !== "party_name") return readFound(data.db, query);
+      // Only counted here: the newest document is the one soonest found.
+      const { isTotalCapped = false, total } = readFound(data.db, {
+        ...query,
+        orderBy: "doc.date DESC, doc.number DESC, doc.id DESC",
+        offset: 0,
+        limit: 1,
+      });
+      if (total === 0) return { rows: [], total };
+      const named = {
+        ...query,
+        total: { count: total, isCapped: isTotalCapped },
+      };
+      const byName = `named.name_sort ${way}, named.id ${way}, doc.date DESC, doc.id`;
+      if ((isTotalCapped || total > MANY_DOCUMENTS) && !hasFewOf(ofTypes)) {
+        const walked = readFound(data.db, {
+          ...named,
+          from: `${NAMED_FROM}${joined}`,
+          orderBy: byName,
+        });
+        // Past the last cari stand the documents of none: that far the whole list is put in order.
+        if (walked.rows.length === limit) return walked;
+      }
+      return readFound(data.db, {
+        ...named,
+        // Found first (`LIMIT -1`: SQLite keeps it apart), so that the names do not change how.
+        from: withNames(
+          `SELECT doc.id, doc.date, doc.account_id FROM ${query.from} WHERE ${query.where.sql}`
+        ),
+        where: { sql: "1", params: query.where.params },
+        orderBy: `named.id IS NULL, ${byName}`,
       });
     },
     get: (id) =>

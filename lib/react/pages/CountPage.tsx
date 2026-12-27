@@ -1,5 +1,6 @@
 import { formatQuantity, parseQuantity } from "@handijitcom/app-kit";
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
+import type { Load } from "@handijitcom/app-kit/program-react";
 import {
   EditableGrid,
   LeaveQuestion,
@@ -55,7 +56,9 @@ const CountPage: FC = () => {
       }),
     [warehouse, group, revision]
   );
-  const rows = sheet.data?.rows ?? [];
+  // Another warehouse's sheet stays with the load meanwhile: nothing is counted on it.
+  const isOther = warehouse !== null && sheet.data?.warehouse !== warehouse;
+  const rows = isOther ? [] : (sheet.data?.rows ?? []);
   const wanted = folded(search.trim());
   const shown =
     wanted === ""
@@ -90,7 +93,14 @@ const CountPage: FC = () => {
           counted: counted[product],
         })),
       });
-      setCounted({});
+      // What was counted in another group is not written yet: it stays.
+      setCounted((all) =>
+        Object.fromEntries(
+          Object.entries(all).filter(
+            ([product]) => !done.some((row) => row.product === product)
+          )
+        )
+      );
       reload();
       toast.success(
         `Sayım yazıldı: ${String(result.surplus)} fazla, ${String(result.shortage)} eksik, ${String(result.same)} aynı.`
@@ -134,7 +144,7 @@ const CountPage: FC = () => {
           placeholder: "Barkod okutun ya da ad, kod yazın",
         }}
         onOpenFilter={() => setDialog("scope")}
-        isLoading={sheet.isLoading && sheet.data === null}
+        isLoading={sheet.isLoading && (sheet.data === null || isOther)}
         error={sheet.error}
         onRetry={sheet.reload}
         isEmpty={shown.length === 0}
@@ -243,6 +253,7 @@ const CountPage: FC = () => {
           warehouse={sheet.data?.warehouse ?? ""}
           group={group}
           isCounting={isCounting}
+          reads={[places, sheet]}
           onClose={() => setDialog(null)}
           onApply={(next) => {
             setDialog(null);
@@ -275,6 +286,7 @@ type ScopeDialogProps = {
   readonly warehouse: string;
   readonly group: string;
   readonly isCounting: boolean;
+  readonly reads: readonly Load<unknown>[];
   readonly onClose: () => void;
   readonly onApply: (scope: { warehouse: string; group: string }) => void;
 };
@@ -284,11 +296,13 @@ const ScopeDialog: FC<ScopeDialogProps> = ({
   warehouses,
   groups,
   isCounting,
+  reads,
   onClose,
   onApply,
   ...start
 }) => {
-  const [warehouse, setWarehouse] = useState(start.warehouse);
+  const [chosen, setWarehouse] = useState<string | null>(null);
+  const warehouse = chosen ?? start.warehouse;
   const [group, setGroup] = useState(start.group);
   return (
     <WriteFormDialog
@@ -298,6 +312,7 @@ const ScopeDialog: FC<ScopeDialogProps> = ({
       title="Süz"
       submitLabel="Uygula"
       onSubmit={() => onApply({ warehouse, group })}
+      reads={reads}
       {...(isCounting && warehouse !== start.warehouse
         ? {
             footerNote: "Depo değişince yazdığınız sayımlar silinir.",

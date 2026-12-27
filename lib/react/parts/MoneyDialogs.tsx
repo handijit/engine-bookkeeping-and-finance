@@ -1,5 +1,6 @@
 import { formatMoney, todayIso } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
+import type { Load } from "@handijitcom/app-kit/program-react";
 import { useNavigation } from "@handijitcom/app-kit/react";
 import { asPct2 } from "@handijitcom/decimal";
 import type { Pct2 } from "@handijitcom/decimal";
@@ -16,6 +17,7 @@ import type { FC } from "react";
 import { useBooks } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
+import { UnreadDialog } from "./UnreadDialog";
 
 /** A till, a bank or a card as the lists and the dialogs read it. */
 type MoneyAccount = Readonly<Record<string, unknown>> & {
@@ -41,17 +43,26 @@ const vatRates = (): readonly Pct2[] => [
 const ACTIVE = { filters: { active: true }, limit: 200 };
 
 /** The accounts in use, `first` at the head when it is one of them. */
-const useMoneyAccounts = (first?: string): readonly MoneyAccount[] | null => {
+const useMoneyAccounts = (
+  first?: string
+): {
+  readonly accounts: readonly MoneyAccount[] | null;
+  readonly load: Load<unknown>;
+} => {
   const { call } = useBooks();
-  const { data } = useLoad(
+  const load = useLoad(
     () => call<Page<MoneyAccount>>("treasury.account:list", ACTIVE),
     []
   );
-  return data === null
-    ? null
-    : [...data.rows].sort(
-        (a, b) => Number(b.id === first) - Number(a.id === first)
-      );
+  return {
+    load,
+    accounts:
+      load.data === null
+        ? null
+        : [...load.data.rows].sort(
+            (a, b) => Number(b.id === first) - Number(a.id === first)
+          ),
+  };
 };
 
 type EntryDialogProps = {
@@ -71,7 +82,7 @@ const EntryDialog: FC<EntryDialogProps> = ({
 }) => {
   const { call } = useBooks();
   const navigation = useNavigation<Route>();
-  const accounts = useMoneyAccounts(account);
+  const { accounts, load } = useMoneyAccounts(account);
   const categories = useLoad(
     () =>
       call<Page<{ id: string; path: string }>>("treasury.category:list", {
@@ -80,7 +91,14 @@ const EntryDialog: FC<EntryDialogProps> = ({
       }),
     [kind]
   );
-  if (accounts === null || categories.data === null) return null;
+  if (accounts === null || categories.data === null)
+    return (
+      <UnreadDialog
+        title={kind === "expense" ? "Gider yaz" : "Gelir yaz"}
+        reads={[load, categories]}
+        onClose={onClose}
+      />
+    );
   return (
     <ExpenseDialog
       kind={kind}
@@ -150,8 +168,9 @@ type MoveDialogProps = {
 /** Virman: money from one of the company's own accounts to another. */
 const MoveDialog: FC<MoveDialogProps> = ({ from, onClose, onSaved }) => {
   const { call } = useBooks();
-  const accounts = useMoneyAccounts();
-  if (accounts === null) return null;
+  const { accounts, load } = useMoneyAccounts();
+  if (accounts === null)
+    return <UnreadDialog title="Virman" reads={[load]} onClose={onClose} />;
   return (
     <TransferDialog
       isOpen
@@ -192,8 +211,11 @@ const TakeBackDialog: FC<TakeBackDialogProps> = ({
   onDone,
 }) => {
   const { call } = useBooks();
-  const accounts = useMoneyAccounts();
-  if (accounts === null) return null;
+  const { accounts, load } = useMoneyAccounts();
+  if (accounts === null)
+    return (
+      <UnreadDialog title="Hareketi geri al" reads={[load]} onClose={onClose} />
+    );
   return (
     <ReverseMovementDialog
       movement={movement}

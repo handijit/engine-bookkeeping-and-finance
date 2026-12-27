@@ -10,6 +10,7 @@ import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import { expect, it } from "vitest";
 
 import { openBooks } from "../support/books";
+import { addPapers, documentReads, plainReads } from "../support/report-reads";
 
 const COMPANY = Number(process.env["VOLUME_COMPANY"] ?? 200);
 const COPIES = Number(process.env["VOLUME_COPIES"] ?? 100);
@@ -61,7 +62,7 @@ const NAMED: Readonly<Record<string, readonly string[]>> = {
     "search",
     "external_ref",
   ],
-  treasury_movement: ["number"],
+  treasury_movement: ["number", "party_name", "search"],
 };
 
 /** Copies the company's rows `COPIES - 1` times; an id's first eight digits name the copy. */
@@ -213,6 +214,7 @@ it.runIf(process.env["VOLUME"] === "1")(
     }
     const { db } = (engine as BookkeepingWorld).data;
     copyCompany(db);
+    addPapers(books, db, COMPANY * COPIES);
     // One cari is the busy one: a statement of a thousand lines, written into the full file.
     const busiest = books.account("Yoğun Market").id;
     for (let line = 0; line < 1_000; line += 1)
@@ -412,6 +414,15 @@ it.runIf(process.env["VOLUME"] === "1")(
         "party.quickMovement",
         { account: busiest, amount: 100 },
       ],
+      ...documentReads(busiest, {
+        documents: COMPANY * COPIES * DOCUMENTS,
+        month: MONTH,
+      }),
+      ...plainReads(books, {
+        documents: COMPANY * COPIES * DOCUMENTS,
+        today: "2026-12-22",
+        year: YEAR,
+      }),
     ];
     // As a program just opened reads it: nothing of the file in SQLite's cache.
     books.restart();

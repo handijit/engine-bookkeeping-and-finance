@@ -98,13 +98,16 @@ const hit = (
 /** The same rows as a list's, asked from the side they are sooner counted. */
 type Counted = { readonly from: string; readonly where: Clause };
 
+/** A count that is known already. */
+type Known = { readonly count: number; readonly isCapped: boolean };
+
 type Found = Parameters<typeof readPage>[1] & {
   /**
    * How the rows are counted: by the list's own question, no further than its `countLimit` (left
    * out), or `"once"`, together with the page, for a list whose finding is the slow part, or by
-   * another question that finds the same rows sooner.
+   * another question that finds the same rows sooner. One counted before is only said.
    */
-  readonly total?: "once" | Counted | undefined;
+  readonly total?: "once" | Counted | Known | undefined;
   /** Reads the rows of these ids whole, in any order (`marks`: their question marks). */
   readonly rows: (
     ids: readonly string[],
@@ -135,6 +138,12 @@ const pageOf = (
         `SELECT ${select} FROM ${from} WHERE ${conditionOf(where)} ORDER BY ${orderBy} LIMIT ? OFFSET ?`
       )
       .all(...where.params, limit, offset) as { id: string }[];
+    if ("count" in total)
+      return {
+        rows,
+        total: total.count,
+        ...(total.isCapped ? { isTotalCapped: true } : {}),
+      };
     const { countLimit = -1 } = query;
     const { count } = db
       .prepare(
@@ -185,5 +194,5 @@ const readFound = (
 const quoted = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
 
-export type { BookkeepingRefusal, Reader };
+export type { BookkeepingRefusal, Found, Reader };
 export { conditionOf, createReader, hit, IN, quoted, readFound, refuse };

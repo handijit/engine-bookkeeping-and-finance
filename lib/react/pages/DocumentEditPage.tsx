@@ -144,105 +144,72 @@ const shared = <Value,>(
   return lines.every((line) => (read(line) ?? null) === value) ? value : null;
 };
 
+/** Back to the drafts, where a document left unfinished is. */
+const backTo = (
+  term: ReturnType<typeof useBooks>["term"],
+  navigation: ReturnType<typeof useNavigation<Route>>
+) => ({
+  label: term("document.plural"),
+  onClick: () => navigation.navigate({ view: "documents", tab: "draft" }),
+});
+
+/** What the page starts from: a new document's own values, or a draft as it was kept. */
+type First = {
+  readonly draft: Draft;
+  readonly account: AccountRow | null;
+  readonly vat: VatRates;
+  /** A due day that is not the one the cari's rule gives was typed by hand. */
+  readonly isDueTyped: boolean;
+};
+
+/** What a new document starts with, by its type, its cari and its day. */
+const startOf = (
+  call: ReturnType<typeof useBooks>["call"],
+  type: DocumentType,
+  account: string | null,
+  date: string
+): Promise<Start> =>
+  call<Start>("billing.document.start", { type, account, date });
+
+type WritingProps = {
+  readonly route: EditRoute;
+  readonly first: First;
+  /** The first save gave the draft its row: the route is about to name it. */
+  readonly onKept: (id: string) => void;
+};
+
 /** A document being written: who and when, its lines, and issuing it. */
-const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
+const Writing: FC<WritingProps> = ({ first, onKept, route }) => {
   const { call, say, term } = useBooks();
   const act = useAct();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
   const header = useRef<HTMLDivElement>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [account, setAccount] = useState<AccountRow | null>(null);
+  const [draft, setDraft] = useState(first.draft);
+  const [account, setAccount] = useState(first.account);
   const [isDirty, setDirty] = useState(false);
   // A due day typed by hand stays; otherwise it follows the cari's rule and the date.
-  const [isDueTyped, setDueTyped] = useState(false);
+  const isDueTyped = useRef(first.isDueTyped);
+  // The question whose answer the due day still waits for; an older one's answer is not taken.
+  const asking = useRef<Promise<Start> | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const [dialog, setDialog] = useState<"account" | "reason" | "remove" | null>(
     null
   );
   // A new document's header choices, waiting for its first line.
-  const [stopaj, setStopaj] = useState<number | null>(null);
-  const [vat, setVat] = useState<VatRates>({ company: 0, cards: {} });
+  const [stopaj, setStopaj] = useState(() =>
+    shared(first.draft.lines, ({ stopajRate }) => stopajRate as number | null)
+  );
+  const [vat, setVat] = useState(first.vat);
   const isBusy = useRef(false);
   const guard = useLeaveGuard(isDirty);
-
-  const startOf = (
-    type: DocumentType,
-    of: string | null,
-    date: string
-  ): Promise<Start> =>
-    call<Start>("billing.document.start", { type, account: of, date });
-  const load = useLoad(async () => {
-    // The first save gives the route its id; what is on screen is that draft already.
-    if (route.id !== undefined && route.id === draft?.id) return null;
-    if (route.id !== undefined) {
-      const { document, vat: rates } = await call<DocumentView>(
-        "billing.document.view",
-        { id: route.id }
-      );
-      if (rates !== null) setVat(rates);
-      const next = draftOf(document);
-      setDraft(next);
-      setStopaj(shared(next.lines, ({ stopajRate }) => stopajRate));
-      setDueTyped(true);
-      setAccount(
-        document.accountId === null
-          ? null
-          : await call<AccountRow>("party.account:get", document.accountId)
-      );
-      return null;
-    }
-    const type = route.type ?? "sales_invoice";
-    const date = todayIso();
-    const [start, owner] = await Promise.all([
-      startOf(type, route.account ?? null, date),
-      route.account === undefined
-        ? null
-        : call<AccountRow>("party.account:get", route.account),
-    ]);
-    setAccount(owner);
-    setVat({ company: start.vatRate, cards: {} });
-    setDraft({
-      id: null,
-      version: null,
-      type,
-      date,
-      dueDate: start.dueDate,
-      accountId: route.account ?? null,
-      currency: start.currency,
-      rate: null,
-      pricesIncludeVat: start.pricesIncludeVat,
-      documentDiscount: null,
-      vatCorrections: [],
-      externalRef: null,
-      note: null,
-      shipment: null,
-      lines: [],
-    });
-    return null;
-  }, [route.id, route.type, route.account]);
-
-  const back = {
-    label: term("document.plural"),
-    onClick: () => navigation.navigate({ view: "documents", tab: "draft" }),
-  };
-  if (draft === null)
-    return (
-      <RecordPage
-        title={term("document")}
-        back={back}
-        tabs={[]}
-        isLoading={load.isLoading}
-        error={load.error}
-        onRetry={load.reload}
-      />
-    );
+  const back = backTo(term, navigation);
 
   const { type } = draft;
   const isPurchase = typeOf(type)?.direction === "purchase";
   const isForeign = (draft.currency ?? "TRY") !== "TRY";
   const change = (patch: Partial<Draft>): void => {
-    setDraft((now) => (now === null ? now : { ...now, ...patch }));
+    setDraft((now) => ({ ...now, ...patch }));
     setDirty(true);
     setFailure(null);
   };
@@ -282,38 +249,54 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
           : { code: goods.withholding },
     });
   };
-  const follow = async (
-    of: string | null,
-    date: string,
-    isNewAccount: boolean
-  ): Promise<void> => {
-    try {
-      const start = await startOf(type, of, date);
-      setDraft((now) =>
-        now === null
-          ? now
-          : {
-              ...now,
-              ...(isDueTyped ? {} : { dueDate: start.dueDate }),
-              ...(isNewAccount ? { currency: start.currency } : {}),
-            }
-      );
-    } catch (error) {
-      setFailure(error);
-    }
+  /** Asks the due day of the chosen cari and day. */
+  const follow = (of: string | null, date: string): void => {
+    const answer = startOf(call, type, of, date);
+    asking.current = answer;
+    answer.then(
+      ({ dueDate }) => {
+        if (asking.current !== answer) return;
+        asking.current = null;
+        if (!isDueTyped.current) setDraft((now) => ({ ...now, dueDate }));
+      },
+      (error: unknown) => {
+        // The question stays open: the save asks it again.
+        if (asking.current === answer) setFailure(error);
+      }
+    );
   };
   const choose = (next: AccountRow | null): void => {
     setAccount(next);
-    change({ accountId: next?.id ?? null });
-    void follow(next?.id ?? null, draft.date, next !== null);
+    change({
+      accountId: next?.id ?? null,
+      // The cari's currency is the document's; the rate typed was another currency's.
+      ...(next === null || next.currency === (draft.currency ?? "TRY")
+        ? {}
+        : { currency: next.currency, rate: null }),
+    });
+    follow(next?.id ?? null, draft.date);
+  };
+  /** The draft with the due day of its own cari, whose answer may still be on its way. */
+  const whole = async (): Promise<Draft> => {
+    if (asking.current === null || isDueTyped.current || draft.date === "")
+      return draft;
+    const { dueDate } = await startOf(
+      call,
+      type,
+      draft.accountId ?? null,
+      draft.date
+    );
+    asking.current = null;
+    setDraft((now) => ({ ...now, dueDate }));
+    return { ...draft, dueDate };
   };
   /** Keeps the draft; its row's id and version come back with it. */
   const keep = async (): Promise<{ id: string; version: number }> => {
     const kept = await call<{ id: string; version: number }>(
       "billing.document.write",
-      draft
+      await whole()
     );
-    setDraft((now) => (now === null ? now : { ...now, ...kept }));
+    setDraft((now) => ({ ...now, ...kept }));
     setDirty(false);
     return kept;
   };
@@ -336,6 +319,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
       toast.success("Taslak kaydedildi.");
       if (route.id === undefined) {
         guard.release();
+        onKept(id);
         land({ view: "document-edit", id }, "replace");
       }
     });
@@ -410,8 +394,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
                 onChange={(event) => {
                   const date = event.target.value;
                   change({ date });
-                  if (date !== "")
-                    void follow(draft.accountId ?? null, date, false);
+                  if (date !== "") follow(draft.accountId ?? null, date);
                 }}
               />
             )}
@@ -426,7 +409,7 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
                   value={draft.dueDate ?? ""}
                   min={draft.date}
                   onChange={(event) => {
-                    setDueTyped(true);
+                    isDueTyped.current = true;
                     change({ dueDate: event.target.value || null });
                   }}
                 />
@@ -543,7 +526,8 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
                       onChange={(currency) =>
                         change({
                           currency,
-                          ...(currency === "TRY" ? { rate: null } : {}),
+                          // The rate typed was another currency's.
+                          rate: null,
                         })
                       }
                       options={[...CURRENCY_OPTIONS]}
@@ -665,7 +649,10 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
           onClose={() => setDialog(null)}
           onSaved={(id) => {
             setDialog(null);
-            void call<AccountRow>("party.account:get", id).then(choose);
+            void call<AccountRow>("party.account:get", id).then(
+              choose,
+              setFailure
+            );
           }}
         />
       ) : null}
@@ -720,6 +707,115 @@ const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
         onConfirm={guard.proceed}
       />
     </>
+  );
+};
+
+/** What is on the page: whose route it was read for, and the row its first save made. */
+type Shown = {
+  readonly session: number;
+  readonly route: string;
+  readonly kept: string | null;
+  readonly first: First;
+};
+
+/** Reads what is written on; another document's page starts anew, a first save does not. */
+const DocumentEditPage: FC<{ readonly route: EditRoute }> = ({ route }) => {
+  const { call, term } = useBooks();
+  const navigation = useNavigation<Route>();
+  const [shown, setShown] = useState<Shown | null>(null);
+  const key = JSON.stringify([route.id, route.type, route.account]);
+  const isKept = route.id !== undefined && shown?.kept === route.id;
+  const isShown = shown?.route === key || isKept;
+  const load = useLoad(async (): Promise<{
+    readonly key: string;
+    readonly first: First;
+  } | null> => {
+    // What is being typed stays: only another document is read.
+    if (isShown) return null;
+    if (route.id !== undefined) {
+      const { document, vat } = await call<DocumentView>(
+        "billing.document.view",
+        { id: route.id }
+      );
+      const draft = draftOf(document);
+      const [account, start] = await Promise.all([
+        document.accountId === null
+          ? null
+          : call<AccountRow>("party.account:get", document.accountId),
+        startOf(call, draft.type, document.accountId, document.date),
+      ]);
+      return {
+        key,
+        first: {
+          draft,
+          account,
+          vat: vat ?? { company: start.vatRate, cards: {} },
+          isDueTyped: document.dueDate !== start.dueDate,
+        },
+      };
+    }
+    const type = route.type ?? "sales_invoice";
+    const date = todayIso();
+    const [start, account] = await Promise.all([
+      startOf(call, type, route.account ?? null, date),
+      route.account === undefined
+        ? null
+        : call<AccountRow>("party.account:get", route.account),
+    ]);
+    return {
+      key,
+      first: {
+        account,
+        vat: { company: start.vatRate, cards: {} },
+        isDueTyped: false,
+        draft: {
+          id: null,
+          version: null,
+          type,
+          date,
+          dueDate: start.dueDate,
+          accountId: route.account ?? null,
+          currency: start.currency,
+          rate: null,
+          pricesIncludeVat: start.pricesIncludeVat,
+          documentDiscount: null,
+          vatCorrections: [],
+          externalRef: null,
+          note: null,
+          shipment: null,
+          lines: [],
+        },
+      },
+    };
+  }, [route.id, route.type, route.account]);
+  if (isKept && shown.route !== key) setShown({ ...shown, route: key });
+  else if (!isShown && load.data?.key === key)
+    setShown({
+      session: (shown?.session ?? 0) + 1,
+      route: key,
+      kept: null,
+      first: load.data.first,
+    });
+  if (shown === null || !isShown)
+    return (
+      <RecordPage
+        title={term("document")}
+        back={backTo(term, navigation)}
+        tabs={[]}
+        isLoading={load.isLoading}
+        error={load.error}
+        onRetry={load.reload}
+      />
+    );
+  return (
+    <Writing
+      key={shown.session}
+      route={route}
+      first={shown.first}
+      onKept={(kept) =>
+        setShown((now) => (now === null ? now : { ...now, kept }))
+      }
+    />
   );
 };
 

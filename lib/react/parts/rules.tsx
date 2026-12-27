@@ -9,11 +9,14 @@ import {
   SETTING_DEFAULTS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
+  Alert,
+  Button,
   Field,
   FormGrid,
   FormGridItem,
   PercentInput,
   toast,
+  UIVariant,
 } from "@handijitcom/ui";
 import { useState } from "react";
 import type { ReactElement } from "react";
@@ -153,6 +156,24 @@ const usePaymentRule = (): Saved => {
     onSave: save,
     content: (
       <FormGrid>
+        {rule === null && load.error !== null ? (
+          <FormGridItem span={12}>
+            <Alert
+              tone="danger"
+              action={
+                <Button
+                  type="button"
+                  variant={UIVariant.SECONDARY}
+                  onClick={load.reload}
+                >
+                  Yeniden dene
+                </Button>
+              }
+            >
+              {load.error}
+            </Alert>
+          </FormGridItem>
+        ) : null}
         <FormGridItem span={6}>
           <Field label="Erken ödeme iskontosu (%)">
             {(field) => (

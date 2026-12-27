@@ -1,5 +1,6 @@
 import { fieldError, todayIso } from "@handijitcom/app-kit";
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
+import type { Load } from "@handijitcom/app-kit/program-react";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import type {
   Cheque,
@@ -208,7 +209,11 @@ const ChequeEntryDialog: FC<ChequeEntryDialogProps> = ({
             <AccountField
               label={isTaken ? "Kimden" : "Kime"}
               value={account}
-              onChange={setAccount}
+              onChange={(next) => {
+                // The rate typed was the other currency's.
+                if (next?.currency !== account?.currency) setRate(null);
+                setAccount(next);
+              }}
               error={errorOf("account").error}
             />
           </FormGridItem>
@@ -357,6 +362,8 @@ type MoveForm = {
   readonly run: () => Promise<void>;
   /** The refusal no field on screen says. */
   readonly error: string | undefined;
+  /** What the step's offers are read from: nothing is written before them. */
+  readonly reads: readonly Load<unknown>[];
 };
 
 /** The questions of one step for the cheques that take it together. */
@@ -444,6 +451,7 @@ const useMoveForm = (cheques: readonly Moved[], to: ChequeStatus): MoveForm => {
         ? "Nereye alındı"
         : "Hangi bankaya";
   return {
+    reads: [view, places],
     isDirty:
       chosen !== null ||
       account !== null ||
@@ -635,7 +643,10 @@ const ChequeMoveDialog: FC<ChequeMoveDialogProps> = ({
   onSaved,
 }) => {
   const { say } = useBooks();
-  const { check, content, error, isDirty, run } = useMoveForm(cheques, to);
+  const { check, content, error, isDirty, reads, run } = useMoveForm(
+    cheques,
+    to
+  );
   const [isSaving, setSaving] = useState(false);
   const [first] = cheques;
   const what =
@@ -664,6 +675,7 @@ const ChequeMoveDialog: FC<ChequeMoveDialogProps> = ({
       isSubmitting={isSaving}
       isDirty={isDirty}
       error={error}
+      reads={reads}
       testId="cheque-move"
     >
       {content}

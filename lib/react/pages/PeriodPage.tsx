@@ -1,4 +1,5 @@
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
+import type { Load } from "@handijitcom/app-kit/program-react";
 import {
   ListPage,
   useNavigation,
@@ -33,13 +34,16 @@ type Lock = {
 
 type LockDialogProps = {
   readonly lock: Lock | null;
+  /** What the lock is read by: it may still be on its way as the dialog opens. */
+  readonly load: Load<unknown>;
   readonly onClose: () => void;
   readonly onSaved: () => void;
 };
 
-const LockDialog: FC<LockDialogProps> = ({ lock, onClose, onSaved }) => {
+const LockDialog: FC<LockDialogProps> = ({ load, lock, onClose, onSaved }) => {
   const { call } = useBooks();
-  const [through, setThrough] = useState(lock?.lockedThrough ?? "");
+  const [typed, setThrough] = useState<string | null>(null);
+  const through = typed ?? lock?.lockedThrough ?? "";
   const [reason, setReason] = useState("");
   const [isTouched, setTouched] = useState(false);
   const [isSaving, setSaving] = useState(false);
@@ -71,6 +75,7 @@ const LockDialog: FC<LockDialogProps> = ({ lock, onClose, onSaved }) => {
       onSubmit={save}
       isSubmitting={isSaving}
       isDirty={through !== (lock?.lockedThrough ?? "") || reason !== ""}
+      reads={[load]}
       error={problem ?? undefined}
     >
       <Field
@@ -286,6 +291,7 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
       {isLocking ? (
         <LockDialog
           lock={lock}
+          load={load}
           onClose={() => setLocking(false)}
           onSaved={() => {
             setLocking(false);

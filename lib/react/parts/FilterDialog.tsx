@@ -90,11 +90,15 @@ const FilterDialog: FC<FilterDialogProps> = ({
   // The chosen cari with its name; the filter itself holds only the id.
   const [picked, setPicked] = useState<AccountRow | null>(null);
   const accountId = (chosen[ACCOUNT] as readonly string[] | undefined)?.[0];
-  useLoad(async () => {
-    if (accountId !== undefined && picked?.id !== accountId)
-      setPicked(await call<AccountRow>("party.account:get", accountId));
-    return null;
-  }, [accountId]);
+  const named = useLoad(
+    async () =>
+      accountId === undefined || picked?.id === accountId
+        ? null
+        : call<AccountRow>("party.account:get", accountId),
+    [accountId]
+  );
+  const account =
+    [picked, named.data].find((each) => each?.id === accountId) ?? null;
   const chooseDay = (id: string, end: keyof Days, day: string): void => {
     const value = chosen[id];
     const days = Object.fromEntries(
@@ -119,6 +123,7 @@ const FilterDialog: FC<FilterDialogProps> = ({
       title="Süz"
       submitLabel="Uygula"
       onSubmit={() => onApply(chosen)}
+      reads={[listed, named]}
     >
       {filters.map(({ id, kind, label, field: name }) => {
         const title = said(label);
@@ -168,10 +173,10 @@ const FilterDialog: FC<FilterDialogProps> = ({
               key={id}
               label={title}
               isOptional
-              value={picked?.id === accountId ? picked : null}
-              onChange={(account) => {
-                setPicked(account);
-                choose(id, account?.id ?? null);
+              value={account}
+              onChange={(next) => {
+                setPicked(next);
+                choose(id, next?.id ?? null);
               }}
             />
           );

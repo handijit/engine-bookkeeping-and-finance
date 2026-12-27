@@ -63,4 +63,4 @@ A push to `master` that carries a version not yet on npm verifies, publishes, ta
   a program without a valid license: add the new ones there.
 - A record's `:list` pages by `cursor`; the engine's own list operations page by `offset`.
 - After an awaited write a page is opened only with app-kit's `useLanding()`.
-- With 500,000 documents and 2 million movements the lists, the search and a card take under 0.25 s of work, a year's sales 4.2 s, a month day by day 3.5 s and a month handed to the accountant 3.5 s (`VOLUME=1 npx vitest run volume`); the first read after the program opens also waits for the disk.
+- With 500,000 documents and 2 million movements the lists, the search and a card take under 0.25 s of work, a year's sales 2.8 s, a year day by day 1.1 s and a month handed to the accountant 3.5 s (`VOLUME=1 npx vitest run volume`); the first read after the program opens also waits for the disk.

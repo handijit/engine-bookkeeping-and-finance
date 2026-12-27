@@ -168,4 +168,60 @@ describe("the reports of the documents", () => {
       { day: TODAY, sold: 24_000, collected: 10_000, bought: 0, till: 10_000 },
     ]);
   });
+
+  test("a period's days say what they say in the whole history, the till's money from before it too", () => {
+    const books = openReports();
+    const { call, issue, report, save } = books;
+    const ada = books.account("Ada");
+    const cash = save("treasury.account", {
+      name: "Şube kasası",
+      kind: "cash",
+      opening_balance: 50_000,
+    });
+    const rent = save("treasury.category", { name: "Kira" });
+    for (const day of ["05", "09", "14", "20"]) {
+      const date = `2026-12-${day}`;
+      const id = issue("sales_invoice", ada, {
+        date,
+        lines: [line("Pirinç", Number(day) * 100_000)],
+      });
+      if (day === "09")
+        call("billing.document.cancel", {
+          id,
+          date: "2026-12-14",
+          reason: "Yanlış cari",
+        });
+      call("billing.collect", {
+        account: ada.id,
+        amount: Number(day) * 100,
+        method: "cash",
+        place: cash.id,
+        date,
+      });
+      call("treasury.quickExpense", {
+        account: cash.id,
+        category: rent.id,
+        amount: 70,
+        date,
+      });
+    }
+    const all = report("dashboard.daily");
+    expect(all.length).toBeGreaterThan(4);
+    for (const [from, to] of [
+      [null, null],
+      [null, "2026-12-09"],
+      ["2026-12-05", "2026-12-05"],
+      ["2026-12-06", "2026-12-14"],
+      ["2026-12-14", null],
+      ["2026-12-15", "2026-12-31"],
+    ] as const)
+      expect(
+        report("dashboard.daily", { filters: { period: { from, to } } })
+      ).toEqual(
+        all.filter(
+          ({ day }) =>
+            String(day) >= (from ?? "") && String(day) <= (to ?? "9999")
+        )
+      );
+  });
 });

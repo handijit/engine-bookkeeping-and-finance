@@ -233,6 +233,18 @@ CREATE INDEX bookkeeping_line_tax_idx ON commercialdocument_line
   WHERE deleted_at IS NULL;`;
 
 /**
+ * The documents by their amount and by their number, with what the filters ask of each: a page of
+ * the list in one of these orders is walked to, whatever it is narrowed by.
+ */
+const ORDER_INDEXES_SQL = `
+CREATE INDEX bookkeeping_document_payable_idx ON commercialdocument_document
+  (payable_amount, date, id, type, movement_id, finalized_at, edocument_number, deleted_at)
+  WHERE deleted_at IS NULL;
+CREATE INDEX bookkeeping_document_number_idx ON commercialdocument_document
+  (number, date, id, type, movement_id, finalized_at, edocument_number, deleted_at)
+  WHERE deleted_at IS NULL;`;
+
+/**
  * The engine's tables (engine document section 3.1) as one migration step. Until the engine is
  * published this step may change; once a program has shipped, every change is a new step.
  */
@@ -266,5 +278,6 @@ export {
   BOOKKEEPING_TABLE,
   BOOKKEEPING_TABLES,
   ENGINE,
+  ORDER_INDEXES_SQL,
   SETTING_TABLE,
 };

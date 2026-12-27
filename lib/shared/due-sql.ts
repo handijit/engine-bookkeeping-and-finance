@@ -96,7 +96,7 @@ const DUE_LINE_SQL = `${debtLine(OPEN_DAY)}
   ${OTHER_LINES}`;
 
 /** The debts whose day is no longer their own: one was agreed for them, or they were postponed. */
-const MOVED = `(SELECT movement_id FROM party_item_due WHERE deleted_at IS NULL
+const MOVED_DEBT_SQL = `(SELECT movement_id FROM party_item_due WHERE deleted_at IS NULL
     UNION ALL SELECT movement_id FROM ${POSTPONED})`;
 /**
  * The lines of `DUE_LINE_SQL` in two halves. The debts on their own day are nearly all of a large
@@ -104,10 +104,10 @@ const MOVED = `(SELECT movement_id FROM party_item_due WHERE deleted_at IS NULL
  */
 const DUE_OWN_DAY_SQL = `${debtLine("o.due_date")}
   FROM party_open_item o
-  WHERE o.movement_id NOT IN ${MOVED} AND ${FALLS_DUE}`;
+  WHERE o.movement_id NOT IN ${MOVED_DEBT_SQL} AND ${FALLS_DUE}`;
 const DUE_REST_SQL = `${debtLine(OPEN_DAY)}
   FROM ${OPEN_FROM}
-  WHERE o.movement_id IN ${MOVED} AND ${FALLS_DUE}
+  WHERE o.movement_id IN ${MOVED_DEBT_SQL} AND ${FALLS_DUE}
   UNION ALL
   ${OTHER_LINES}`;
 
@@ -166,6 +166,7 @@ export {
   DUE_REST_SQL,
   DUE_SQL,
   FALLS_DUE,
+  MOVED_DEBT_SQL,
   OPEN_DAY,
   OPEN_FROM,
   quoted,

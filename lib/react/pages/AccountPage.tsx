@@ -71,6 +71,7 @@ import { NotesTab } from "../parts/NotesTab";
 import { PaymentDialog } from "../parts/PaymentDialog";
 import { StatementCard } from "../parts/StatementCard";
 import type { StatementLine } from "../parts/StatementCard";
+import { UnreadDialog } from "../parts/UnreadDialog";
 import type { Route } from "../routes";
 import { closedColumns, useNewRow } from "../parts/cells";
 
@@ -265,6 +266,14 @@ const LineDialog: FC<LineDialogProps> = ({ line, onClose, onReversed }) => {
         </FormGridItem>
       </FormGrid>
     );
+  if (load.error !== null)
+    return (
+      <UnreadDialog
+        title={say("Cari hareketi")}
+        reads={[load]}
+        onClose={onClose}
+      />
+    );
   // Read-only, the line is still looked at; its button is greyed and says why.
   if (readOnly !== null)
     return (
@@ -274,6 +283,7 @@ const LineDialog: FC<LineDialogProps> = ({ line, onClose, onReversed }) => {
         title={say("Cari hareketi")}
         submitLabel="Hareketi sil"
         onSubmit={onClose}
+        reads={[load]}
       >
         {content}
       </WriteFormDialog>

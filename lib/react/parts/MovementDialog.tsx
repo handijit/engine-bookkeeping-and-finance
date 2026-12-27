@@ -77,11 +77,19 @@ const MovementDialog: FC<MovementDialogProps> = ({
   const ready = texts.data?.rows ?? [];
   const isForeign = account !== null && account.currency !== "TRY";
 
-  const use = (text: ReadyText): void => {
+  const fill = (text: ReadyText): void => {
     setDescription(text.text);
     if (text.side === "debit" || text.side === "credit") setSide(text.side);
     if (text.default_amount !== null && amount === null)
       setAmount(text.default_amount);
+  };
+  const choose = (next: AccountRow | null): void => {
+    // The rate typed was the other currency's, and the reason another cari's limit's.
+    if (next?.currency !== account?.currency) setRate(null);
+    setAsksReason(false);
+    setReason("");
+    setFailure(null);
+    setAccount(next);
   };
   const missing = {
     account: account === null ? say("Cari seçin.") : undefined,
@@ -96,6 +104,15 @@ const MovementDialog: FC<MovementDialogProps> = ({
     return error === undefined ? {} : { error };
   };
   const save = async (): Promise<void> => {
+    // Enter saves without leaving the field: a shortcut typed last is written out first.
+    const text = quickTextOf(ready, description);
+    if (text !== null) {
+      fill(text);
+      const isOther =
+        (text.side === "debit" || text.side === "credit") && text.side !== side;
+      // A side or an amount that changes is seen before it is written.
+      if (isOther || (text.default_amount !== null && amount === null)) return;
+    }
     setTouched(true);
     if (Object.values(missing).some((text) => text !== undefined)) return;
     setSaving(true);
@@ -107,7 +124,7 @@ const MovementDialog: FC<MovementDialogProps> = ({
           account: account?.id,
           amount,
           side,
-          description: description.trim(),
+          description: text?.text ?? description.trim(),
           date,
           due_date: side === "credit" || due === "" ? null : due,
           rate: isForeign ? rate : null,
@@ -161,6 +178,7 @@ const MovementDialog: FC<MovementDialogProps> = ({
       }
       submitLabel="Kaydet"
       onSubmit={save}
+      reads={[texts]}
       isSubmitting={isSaving}
       isDirty={
         amount !== null || description !== "" || account !== (given ?? null)
@@ -174,7 +192,7 @@ const MovementDialog: FC<MovementDialogProps> = ({
             <AccountField
               label={term("account")}
               value={account}
-              onChange={setAccount}
+              onChange={choose}
               {...errorOf("account")}
             />
           </FormGridItem>
@@ -224,7 +242,7 @@ const MovementDialog: FC<MovementDialogProps> = ({
                 onChange={(event) => setDescription(event.target.value)}
                 onBlur={() => {
                   const text = quickTextOf(ready, description);
-                  if (text !== null) use(text);
+                  if (text !== null) fill(text);
                 }}
               />
             )}
@@ -238,7 +256,7 @@ const MovementDialog: FC<MovementDialogProps> = ({
                 .map(({ id, text }) => ({ value: id, label: text }))}
               onChange={(id) => {
                 const text = ready.find((each) => each.id === id);
-                if (text !== undefined) use(text);
+                if (text !== undefined) fill(text);
               }}
             />
           )}

@@ -28,6 +28,7 @@ import {
   ENGINE,
   BOOKKEEPING_SCHEMA_V1_SQL,
   BOOKKEEPING_TABLES,
+  ORDER_INDEXES_SQL,
 } from "./schema";
 
 /** The packages' tables, in the engine document's order (section 3.6). */
@@ -62,6 +63,7 @@ const BOOKKEEPING_MODULE: EngineModule = defineEngineModule({
         companyRate: () => DEFAULT_VAT_RATE as Pct2,
       });
     },
+    ORDER_INDEXES_SQL,
   ],
 });
 

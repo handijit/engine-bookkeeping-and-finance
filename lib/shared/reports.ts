@@ -206,10 +206,13 @@ const BALANCES_REPORT: ReportDefinition = {
   sort: { key: "name", direction: "asc" },
 };
 
-/** What counts as the promised money: the live payments from the note's day through the promise's. */
+/**
+ * What counts as the promised money: the live payments from the note's day through the promise's.
+ * An account that is gone has none; saying so lets SQLite find a contact's accounts by their index.
+ */
 const PROMISED_PAID = `COALESCE((SELECT SUM(m.amount) FROM party_movement m
   JOIN party_account p ON p.id = m.account_id
-  WHERE p.contact_id = n.contact_id AND m.currency = n.currency AND m.side = 'credit'
+  WHERE p.contact_id = n.contact_id AND p.deleted_at IS NULL AND m.currency = n.currency AND m.side = 'credit'
     AND m.kind IN (${PROMISE_PAYING_KINDS.map((kind) => `'${kind}'`).join(", ")})
     AND m.reversed_by IS NULL AND m.reversal_of IS NULL AND m.date >= report_day(n.at)
     AND m.date <= n.promise_date), 0)`;

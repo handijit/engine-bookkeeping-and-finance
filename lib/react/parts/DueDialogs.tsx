@@ -217,6 +217,7 @@ const PlannedPaymentDialog: FC<DueDialogProps> = ({
       isSubmitting={isSaving}
       isDirty={amount !== planned}
       error={failure === null || isNamed ? undefined : sayError(failure)}
+      reads={[places]}
       testId="planned-payment-dialog"
     >
       <FormGrid>

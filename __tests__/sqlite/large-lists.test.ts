@@ -9,7 +9,12 @@ import { expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
 import { openBooks } from "../support/books";
-import { addDocumentCopies, addOldDebts } from "../support/copies";
+import {
+  addCopies,
+  addDocumentCopies,
+  addOldDebts,
+  COPY_ID,
+} from "../support/copies";
 
 const STATES = [
   ["draft"],
@@ -18,7 +23,12 @@ const STATES = [
   ["overdue"],
   ["open", "partial", "overdue"],
   ["open", "partial"],
+  ["open"],
+  ["partial"],
   ["issued", "invoiced"],
+  ["issued"],
+  ["invoiced"],
+  ["issued", "open"],
   ["paid", "overdue"],
 ];
 
@@ -87,8 +97,111 @@ it("finds and counts the documents of a state as each document's own state says"
       total: expected.length,
     });
   }
-  const paid = rows.filter(({ state }) => state === "paid");
-  expect(paid.length).toBeGreaterThan(0);
+  // Every state but "invoiced" stands in the sample.
+  expect(new Set(rows.map(({ state }) => state)).size).toBeGreaterThan(5);
+});
+
+/** The same documents in the order asked: by the amount or the number, the newer first of two alike. */
+it("puts the documents of every filter in the order asked", () => {
+  const { documents } = openSample();
+  const whole = documents({}).rows as ({
+    number: string | null;
+    payable: number;
+    date: string;
+  } & Page["rows"][number])[];
+  const byText = (left: string, right: string): number =>
+    left === right ? 0 : left < right ? -1 : 1;
+  const filters = [
+    {},
+    ...STATES.map((state) => ({ state })),
+    { type: ["sales_invoice"] },
+    { type: ["proforma"], state: ["paid"] },
+    { type: ["sales_invoice"], state: ["issued"] },
+    { date: { from: "2026-10-01", to: null } },
+    { "no-e-document": true },
+  ];
+  for (const filter of filters) {
+    const ids = new Set(
+      documents({ filters: filter }).rows.map(({ id }) => id)
+    );
+    for (const direction of ["asc", "desc"] as const) {
+      const turn = direction === "asc" ? 1 : -1;
+      const sorted = whole
+        .filter(({ id }) => ids.has(id))
+        .toSorted(
+          (left, right) =>
+            turn * (left.payable - right.payable) ||
+            byText(right.date, left.date) ||
+            byText(left.id, right.id)
+        );
+      const asked = { filters: filter, sort: { field: "payable", direction } };
+      expect(documents(asked)).toMatchObject({
+        rows: sorted.map(({ id }) => ({ id })),
+        total: ids.size,
+      });
+      const numbered = documents({
+        filters: filter,
+        sort: { field: "number", direction },
+      });
+      expect(new Set(numbered.rows.map(({ id }) => id))).toEqual(ids);
+      expect(numbered.total).toBe(ids.size);
+    }
+  }
+});
+
+/** In the order of the caris' names, a document of no cari last both ways, in a short list and a long. */
+it("puts the documents in the order of their caris' names", () => {
+  const { books, db, documents } = openSample();
+  const inOrder = (way: string, where: string): string[] =>
+    books
+      .read(
+        `SELECT doc.id FROM commercialdocument_document doc
+          LEFT JOIN party_account a ON a.id = doc.account_id
+          LEFT JOIN party_contact c ON c.id = a.contact_id
+          WHERE doc.deleted_at IS NULL AND ${where}
+          ORDER BY c.id IS NULL, c.name_sort ${way}, c.id ${way}, doc.date DESC, doc.id`
+      )
+      .map((row) => (row as { id: string }).id);
+  const check = (cursors: readonly number[]): void => {
+    for (const direction of ["asc", "desc"] as const)
+      for (const [filters, where] of [
+        [{}, "1"],
+        [{ type: ["sales_invoice"] }, "doc.type = 'sales_invoice'"],
+        [{ type: ["proforma"] }, "doc.type = 'proforma'"],
+      ] as const) {
+        const ids = inOrder(direction, where);
+        for (const cursor of cursors) {
+          const page = documents({
+            filters,
+            sort: { field: "party_name", direction },
+            cursor: String(cursor),
+            limit: 60,
+          });
+          expect(page.rows.map(({ id }) => id)).toEqual(
+            ids.slice(cursor, cursor + 60)
+          );
+          expect(page.total).toBe(ids.length);
+        }
+      }
+  };
+  check([0, 5]);
+  const [invoice] = documents({ filters: { type: ["sales_invoice"] } }).rows;
+  addCopies(
+    db,
+    { table: "commercialdocument_document", key: "id", id: invoice?.id ?? "" },
+    10_100,
+    {
+      id: COPY_ID,
+      number: "printf('KOPYA-%d', n.value)",
+      movement_id: "NULL",
+      external_ref: "NULL",
+      edocument_number: "NULL",
+      account_id: `CASE WHEN n.value % 50 > 0 THEN (SELECT a.id FROM (SELECT id,
+          ROW_NUMBER() OVER (ORDER BY id) - 1 AS at, COUNT(*) OVER () AS many
+          FROM party_account) a WHERE a.at = n.value % a.many) END`,
+    }
+  );
+  check([0, 700, 9_890, 9_930]);
 });
 
 /** A count that stops says how far it went, on every list that is searched or filtered. */
@@ -120,6 +233,15 @@ it("counts a long list no further than the screen asks", () => {
       countLimit: 1,
     })
   ).toMatchObject({ total: 1, isTotalCapped: true });
+  // In the order of the caris' names the count is known before the page is read.
+  const named = documents({
+    ...asked,
+    sort: { field: "party_name", direction: "asc" },
+    limit: 1,
+    countLimit: 2,
+  });
+  expect(named).toMatchObject({ total: 2, isTotalCapped: true });
+  expect(named.rows).toHaveLength(1);
 });
 
 it("finds the unpaid documents of a book with many open debts as of a small one", () => {

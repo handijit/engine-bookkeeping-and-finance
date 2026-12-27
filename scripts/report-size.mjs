@@ -6,12 +6,16 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // above the measured size: enough to catch another entry bundled in by a relative import or a
 // peer copied into the build, and at least 1 %: another computer's gzip differs by a few bytes.
 const BUDGETS = {
-  "build/index.mjs": 34_700,
+  // 1.2.5 measured 35_284: the daily summary, the documents' list and the VAT reports ask their
+  // rows in shapes of their own, read by index at 500,000 documents.
+  "build/index.mjs": 35_700,
   // 1.2.0 measured 78_595: the share of a discount taken back with returned goods, an invoice
   // issued anew within its sale and the accountant's export by invoice days are its own code.
-  "build/sqlite.mjs": 81_200,
+  // 1.2.5 measured 81_998: the documents' list picks its way by filter and order.
+  "build/sqlite.mjs": 82_900,
   // 1.2.0 measured 86_952: the cells edited in place on every list.
-  "build/react.mjs": 88_800,
+  // 1.2.5 measured 89_100: a form writes nothing before what it shows is read.
+  "build/react.mjs": 90_000,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,
   "build/preload.mjs": 1_000,

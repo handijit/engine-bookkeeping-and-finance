@@ -7,6 +7,7 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
+  Alert,
   ChipGroup,
   ConfirmDialog,
   DataTable,
@@ -252,7 +253,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
                 type="button"
                 variant={UIVariant.GHOST}
                 size={UISize.SMALL}
-                disabled={isConfirming}
+                disabled={isConfirming || offers.isLoading}
                 onClick={() => confirm([offer])}
               >
                 Onayla
@@ -346,7 +347,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
                 type="button"
                 variant={UIVariant.SECONDARY}
                 size={UISize.SMALL}
-                disabled={isConfirming}
+                disabled={isConfirming || offers.isLoading}
                 onClick={() => confirm(sure)}
               >
                 {`Kesin önerileri onayla (${String(sure.length)})`}
@@ -357,7 +358,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
                 type="button"
                 variant={UIVariant.SECONDARY}
                 size={UISize.SMALL}
-                disabled={isConfirming}
+                disabled={isConfirming || offers.isLoading}
                 onClick={() => setAsking(true)}
               >
                 {`Hepsini onayla (${String(ready.length)})`}
@@ -374,6 +375,9 @@ const StatementMatching: FC<StatementMatchingProps> = ({
         }
         testId="statement-lines"
       >
+        {offers.error === null ? null : (
+          <Alert tone="warning">{`Öneriler okunamadı. ${offers.error}`}</Alert>
+        )}
         {rows.length === 0 && !list.isLoading && list.error === null ? (
           <EmptyState title={NOTHING[view]} />
         ) : (

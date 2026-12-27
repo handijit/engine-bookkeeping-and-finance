@@ -63,7 +63,6 @@ const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
       setSaving(false);
     }
   };
-  const problem = failure === null ? load.error : sayError(failure);
   return (
     <WriteFormDialog
       isOpen
@@ -71,9 +70,10 @@ const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
       title={`Vade farkı faturası · ${account.name}`}
       submitLabel={isEmpty ? "Tamam" : "Taslağı hazırla"}
       onSubmit={save}
-      isSubmitting={isSaving || suggestion === null}
+      isSubmitting={isSaving}
+      reads={[load]}
       size="standard"
-      error={problem ?? undefined}
+      error={failure === null ? undefined : sayError(failure)}
       testId="late-charge-dialog"
     >
       {isEmpty ? (
@@ -89,7 +89,7 @@ const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
             <DataTable<Line>
               label="Geciken borçlar"
               rows={suggestion?.lines ?? []}
-              isLoading={suggestion === null}
+              isLoading={load.isLoading}
               getRowKey={(line) => line.baseId}
               columns={closedColumns("computed", [
                 {

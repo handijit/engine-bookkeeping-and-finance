@@ -168,7 +168,10 @@ describe("a file from before the company's rate", () => {
         code
       );
     }
-    db.exec("UPDATE bookkeeping_schema SET version = 1");
+    // As the first step left it: the indexes of the third are not there yet.
+    db.exec(`UPDATE bookkeeping_schema SET version = 1;
+      DROP INDEX bookkeeping_document_payable_idx;
+      DROP INDEX bookkeeping_document_number_idx`);
     migrateModules(db, BOOKKEEPING_MIGRATION_CHAIN);
     expect(
       db

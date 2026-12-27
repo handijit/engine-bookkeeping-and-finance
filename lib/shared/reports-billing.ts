@@ -4,6 +4,7 @@ import type { ReportColumn, ReportDefinition } from "@handijitcom/report";
 import {
   DISPATCH_INVOICED,
   DOCUMENT_VOID,
+  documentsAddedUp,
   documentsOfDays,
 } from "./document-sql";
 import { quoted } from "./due-sql";
@@ -107,7 +108,7 @@ const TRADE: ReportDefinition = {
       id,
       name,
       turn,
-    }) => `l.id${id} AS id, ${day} AS day, ${MONTH(day)} AS month,
+    }) => `${id("l.id")} AS id, ${day} AS day, ${MONTH(day)} AS month,
       substr(${day}, 1, 7) AS month_sort, ${TYPE_NAME}${name} AS type_name, ${NUMBER} AS number,
       doc.party_name, doc.search, l.description AS item_name, ${UNIT_NAME} AS unit_name,
       ${turn}${SIGN} * l.quantity AS quantity,
@@ -160,11 +161,13 @@ const TRADE: ReportDefinition = {
 
 /** An expense's VAT is the company's; one taken back gives it back. */
 const SPENT_SIGN = "(CASE WHEN m.amount < 0 THEN 1 ELSE -1 END)";
+const SPENT_VAT = `CAST(ROUND(${SPENT_SIGN} * m.vat_amount * m.rate / 1000000.0) AS INTEGER)`;
 
 /**
  * R09: VAT by rate and withholding. A return and a cancellation of a later day stand on their own
  * rows and an expense written with its VAT counts, so the accountant reads the declaration's lines
  * from it.
+ * `0 +`: a column is of one kind in all three halves, for the order `documentsOfDays` tells of.
  */
 const VAT: ReportDefinition = {
   id: "billing.vat",
@@ -173,32 +176,32 @@ const VAT: ReportDefinition = {
   description:
     "Ay ay KDV: oran ve tevkifata göre matrah, KDV ve tevkif edilen tutar.",
   keywords: "beyanname matrah tevkifat hesaplanan indirilecek vergi",
-  source: `SELECT t.*, vat - withheld AS net_vat FROM (
-      ${documentsOfDays(
-        ({
-          day,
-          id,
-          name,
-          turn,
-        }) => `l.id${id} AS id, ${day} AS day, ${MONTH(day)} AS month,
+  source: `${documentsOfDays(
+    ({
+      day,
+      id,
+      name,
+      turn,
+    }) => `${id("l.id")} AS id, ${day} AS day, ${MONTH(day)} AS month,
         substr(${day}, 1, 7) AS month_sort, ${TYPE_NAME}${name} AS type_name, ${NUMBER} AS number,
         doc.party_name, doc.search, l.vat_rate,
         CASE WHEN l.withholding_code IS NULL THEN '' ELSE COALESCE((
             SELECT x.numerator || '/' || x.denominator || ' ' FROM commercialdocument_tax x
             WHERE x.document_id = doc.id AND x.tax_type = 'tevkifat' AND x.code = l.withholding_code
             LIMIT 1), '') || '(' || l.withholding_code || ')' END AS withholding,
-        ${turn}${inLira("l.base_amount")} AS base, ${turn}${inLira("l.vat_amount")} AS vat,
-        ${turn}${inLira("l.withholding_amount")} AS withheld`,
-        TRADED,
-        LINES
-      )}
+        0 ${turn || "+"} ${inLira("l.base_amount")} AS base, 0 ${turn || "+"} ${inLira("l.vat_amount")} AS vat,
+        0 ${turn || "+"} ${inLira("l.withholding_amount")} AS withheld,
+        0 ${turn || "+"} (${inLira("l.vat_amount")} - ${inLira("l.withholding_amount")}) AS net_vat`,
+    TRADED,
+    LINES
+  )}
       UNION ALL
-      SELECT m.id, m.date, ${MONTH("m.date")}, substr(m.date, 1, 7), 'Gider fişi', m.document_ref,
+      SELECT m.id, m.date, ${MONTH("m.date")}, substr(m.date, 1, 7), 'Gider fişi', m.document_ref || '',
         m.party_name, m.search, m.vat_rate, '',
-        CAST(ROUND((-m.amount - ${SPENT_SIGN} * m.vat_amount) * m.rate / 1000000.0) AS INTEGER),
-        CAST(ROUND(${SPENT_SIGN} * m.vat_amount * m.rate / 1000000.0) AS INTEGER), 0
+        0 + CAST(ROUND((-m.amount - ${SPENT_SIGN} * m.vat_amount) * m.rate / 1000000.0) AS INTEGER),
+        0 + ${SPENT_VAT}, 0, 0 + ${SPENT_VAT}
       FROM ${MONEY_FROM}
-      WHERE ${MONEY_KIND} = 'expense' AND m.vat_amount > 0 AND ${MONEY_COUNTS}) t`,
+      WHERE ${MONEY_KIND} = 'expense' AND m.vat_amount > 0 AND ${MONEY_COUNTS}`,
   rowKey: "id",
   columns: [
     DAY,
@@ -285,6 +288,11 @@ const billingReports = (today: () => string): readonly ReportDefinition[] => [
   unbilledReport(today),
 ];
 
+/** Past so long a period most of the documents are of it. */
+const SEASON_MS = 100 * 86_400_000;
+/** What a period filter gives the source; an open end is null. */
+type DaySpan = { readonly from: string | null; readonly to: string | null };
+
 /**
  * R01: a day a row, in lira: what was sold and bought (VAT in), what came and went, and what the
  * tills held at the day's end.
@@ -296,13 +304,23 @@ const DAILY_REPORT: ReportDefinition = {
   description:
     "Gün gün satış, alış, tahsilat, ödeme, gider ve kasada kalan para.",
   keywords: "gün sonu özet kasa tahsilat ciro",
-  source: `WITH paper AS (
-      SELECT day, SUM(sold) AS sold, SUM(bought) AS bought FROM (${documentsOfDays(
+  // Only the period's days are added up; what the tills held before it is one sum of theirs.
+  source: ({ period }) => {
+    const { from = null, to = null } = (period ?? {}) as Partial<DaySpan>;
+    const span = [from ?? "", to ?? "9999-12-31"];
+    const isLong =
+      from === null ||
+      to === null ||
+      Date.parse(to) - Date.parse(from) > SEASON_MS;
+    return {
+      sql: `WITH paper AS (
+      SELECT day, SUM(sold) AS sold, SUM(bought) AS bought FROM (${documentsAddedUp(
         ({ day, turn }) => `${day} AS day,
         CASE WHEN ${IS_SALE} THEN ${turn}${SIGN} * ${inLira("doc.payable_amount")} ELSE 0 END AS sold,
         CASE WHEN ${IS_SALE} THEN 0 ELSE ${turn}${SIGN} * ${inLira("doc.payable_amount")} END AS bought`,
-        TRADED
-      )}) GROUP BY day),
+        TRADED,
+        isLong
+      )}) GROUP BY day HAVING SUM(stands) > 0),
     cash AS (
       SELECT m.date AS day,
         SUM(CASE WHEN ${MONEY_KIND} = 'collection' THEN m.amount_base ELSE 0 END) AS collected,
@@ -310,13 +328,20 @@ const DAILY_REPORT: ReportDefinition = {
         SUM(CASE WHEN ${MONEY_KIND} = 'expense' THEN -m.amount_base ELSE 0 END) AS spent,
         SUM(CASE WHEN a.kind = 'cash' AND a.currency = 'TRY' THEN m.amount ELSE 0 END) AS moved
       FROM ${MONEY_FROM} JOIN treasury_account a ON a.id = m.account_id
-      WHERE m.deleted_at IS NULL GROUP BY m.date),
+      WHERE m.deleted_at IS NULL AND m.date BETWEEN ? AND ? GROUP BY m.date),
+    held AS (
+      SELECT COALESCE(SUM(m.amount), 0) AS amount FROM treasury_account a
+      CROSS JOIN treasury_movement m ON m.account_id = a.id
+      WHERE a.kind = 'cash' AND a.currency = 'TRY' AND m.deleted_at IS NULL AND m.date < ?),
     days AS (SELECT day FROM paper UNION SELECT day FROM cash)
     SELECT days.day, COALESCE(paper.sold, 0) AS sold, COALESCE(paper.bought, 0) AS bought,
       COALESCE(cash.collected, 0) AS collected, COALESCE(cash.paid, 0) AS paid,
       COALESCE(cash.spent, 0) AS spent,
-      SUM(COALESCE(cash.moved, 0)) OVER (ORDER BY days.day) AS till
-    FROM days LEFT JOIN paper ON paper.day = days.day LEFT JOIN cash ON cash.day = days.day`,
+      held.amount + SUM(COALESCE(cash.moved, 0)) OVER (ORDER BY days.day) AS till
+    FROM days CROSS JOIN held LEFT JOIN paper ON paper.day = days.day LEFT JOIN cash ON cash.day = days.day`,
+      params: [...span, ...span, ...span, ...span, ...span.slice(0, 1)],
+    };
+  },
   rowKey: "day",
   columns: [
     DAY,
