@@ -328,14 +328,50 @@ describe("a renamed card", () => {
     expect(buyer(draft)).toBe("Yeni Kafe");
   });
 
-  it("is renamed though a draft of its waits in a closed period", () => {
-    const { call, customer, draft, get, save } = openRenamed();
-    call("settings.period.lock", { through: TODAY });
+  it("is never issued by its old name from a draft of a period that was closed", () => {
+    const { byHand, call, customer, draft, get, issued, refused, save } =
+      openRenamed();
+    const lock = (): void => {
+      call("settings.period.lock", { through: TODAY });
+    };
+    const draftOf = (id: string) => get("billing.document", id);
+    const names = (): unknown[] =>
+      [draft, byHand, issued].map((id) => draftOf(id)["party_name"]);
+    const kept = { ...draftOf(draft) };
+    const before = { ...draftOf(issued) };
+    lock();
     save("party.account", { name: "Yeni Kafe" }, customer);
-    expect(get("party.account", customer.id)["name"]).toBe("Yeni Kafe");
-    expect(get("billing.document", draft)["party_name"]).toBe(
-      "Eski Çınar Kafe"
+    expect(names()).toEqual([
+      "Yeni Kafe",
+      "Kafe'nin şubesi",
+      "Eski Çınar Kafe",
+    ]);
+    const { step } = call<{ step: number }>("core.undo.peek");
+    call("core.undo", { step });
+    expect(names()[0]).toBe("Eski Çınar Kafe");
+    save(
+      "party.account",
+      { name: "Yeni Kafe" },
+      get("party.account", customer.id)
     );
+    // Its day and its amount stand, the issued one whole; nothing else of it may be written.
+    const { date, id, payable, version } = draftOf(draft);
+    expect([date, payable]).toEqual([kept.date, kept.payable]);
+    expect(draftOf(issued)).toEqual(before);
+    expect(
+      refused("billing.document:save", { id, version, note: "Kapıya bırakın" })
+    ).toMatchObject({ code: "PERIOD_LOCKED" });
+    expect(refused("billing.invoice.issue", { id, version })).toMatchObject({
+      code: "PERIOD_LOCKED",
+    });
+    const [held] = call<{ version: number }[]>("settings.period.list");
+    call("settings.period.unlock", { version: held?.version });
+    call("billing.invoice.issue", { id, version });
+    expect(names()).toEqual([
+      "Yeni Kafe",
+      "Kafe'nin şubesi",
+      "Eski Çınar Kafe",
+    ]);
   });
 
   it("goes back with its records when the change is undone", () => {

@@ -1,7 +1,11 @@
 import { searchText } from "@handijitcom/data";
 import type { TableDefinition } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
-import type { DataContext, SqlConnection } from "@handijitcom/data/sqlite";
+import type {
+  DataContext,
+  SqlConnection,
+  WriteEvent,
+} from "@handijitcom/data/sqlite";
 import { COMMERCIAL_DOCUMENT_TABLES } from "@handijitcom/domain-commercial-document/sqlite";
 import { REMINDER_TABLES } from "@handijitcom/domain-reminder/sqlite";
 import { TREASURY_TABLES } from "@handijitcom/domain-treasury/sqlite";
@@ -28,9 +32,7 @@ const WRITTEN: readonly Written[] = [
     table: COMMERCIAL_DOCUMENT_TABLES.document,
     column: "party_name",
     account: "account_id",
-    // A draft of a closed period does not change, whatever it says.
-    living: `finalized_at IS NULL AND date > COALESCE((SELECT max(locked_through)
-      FROM access_period_lock WHERE deleted_at IS NULL AND domain IN ('*', 'commercialdocument')), '')`,
+    living: "finalized_at IS NULL",
   },
   {
     table: TREASURY_TABLES.cheque,
@@ -113,4 +115,31 @@ const followFormerNames = (db: Pick<SqlConnection, "prepare">): void => {
     }
 };
 
-export { followCardName, followFormerNames, PROMISE_TASK, promiseTitle };
+/** What a new name moves in a draft's row. */
+const MOVED_BY_NAME = new Set([
+  "party_name",
+  "search",
+  "updated_at",
+  "version",
+]);
+
+/**
+ * Whether a write changes only whom a draft names. A closed period holds what is issued, and the
+ * days and amounts of the rest: a draft in it still follows its cari's card, so that it is not
+ * issued by an old name once the period is open again.
+ */
+const isDraftNaming = ({ op, previous, row, table }: WriteEvent): boolean =>
+  op === "update" &&
+  table.name === COMMERCIAL_DOCUMENT_TABLES.document.name &&
+  previous?.["finalized_at"] === null &&
+  Object.entries(row).every(
+    ([column, value]) => MOVED_BY_NAME.has(column) || value === previous[column]
+  );
+
+export {
+  followCardName,
+  followFormerNames,
+  isDraftNaming,
+  PROMISE_TASK,
+  promiseTitle,
+};

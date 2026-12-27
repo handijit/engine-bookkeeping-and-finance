@@ -18,7 +18,8 @@ All notable changes to this package are documented here. The format follows
 - A renamed cari is known by its new name wherever its record lives: the cheques and notes not yet over with where they
   are, their dues and reports, the draft documents and the "Ödeme sözü" tasks went on saying the old one. The new name
   finds them too. What is issued, paid or over keeps the name of its day, and a buyer or a drawer written otherwise than
-  the card stays as it was written.
+  the card stays as it was written. A draft in a closed period follows the card too; its day, its amounts and all that is
+  issued stay closed.
 
 ## [1.2.6] - 2026-12-27
 

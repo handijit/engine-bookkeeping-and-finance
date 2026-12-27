@@ -13,6 +13,7 @@ import type {
   SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { isDraftNaming } from "./card-names";
 import { BOOKKEEPING_MIGRATION_CHAIN } from "./chain";
 import { accountingExportModule } from "./modules/accounting-export";
 import { attachmentsModule } from "./modules/attachments";
@@ -162,7 +163,12 @@ const createBookkeepingDataHost = ({
     isModuleOn: program.isModuleOn,
     text: program.text,
     // Before every write of the file, the undo's among them: a locked period stays as it is.
-    beforeWrite: (db) => createPeriodLockGuard(db, { tables: LOCKED_TABLES }),
+    beforeWrite: (db) => {
+      const refuseLocked = createPeriodLockGuard(db, { tables: LOCKED_TABLES });
+      return (event) => {
+        if (!isDraftNaming(event)) refuseLocked(event);
+      };
+    },
     ...(now === undefined ? {} : { now }),
     ...(sector.modules === undefined
       ? {}
