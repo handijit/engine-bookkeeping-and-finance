@@ -342,7 +342,7 @@ const EVERY_ROUTE = [
   {
     name: "Faturalar",
     open: { menu: "Faturalar" },
-    tabs: ["Taslak", "Ödenmemiş", "Ödenmiş", "İrsaliyeler", "İptal", "Tümü"],
+    tabs: ["Ödenmemiş", "Taslak", "Ödenmiş", "İrsaliyeler", "İptal", "Tümü"],
     dialogs: [{ name: "Süz", open: button("Süz") }],
   },
   {

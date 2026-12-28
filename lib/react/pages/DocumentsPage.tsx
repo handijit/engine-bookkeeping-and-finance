@@ -43,16 +43,16 @@ const TABS: readonly {
   readonly empty: string;
 }[] = [
   {
-    id: "draft",
-    label: "Taslak",
-    filters: { state: ["draft"] },
-    empty: "Taslak belge yok.",
-  },
-  {
     id: "unpaid",
     label: "Ödenmemiş",
     filters: { state: ["open", "partial", "overdue"] },
     empty: "Ödenmemiş belge yok.",
+  },
+  {
+    id: "draft",
+    label: "Taslak",
+    filters: { state: ["draft"] },
+    empty: "Taslak belge yok.",
   },
   {
     id: "paid",
