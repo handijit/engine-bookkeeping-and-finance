@@ -727,7 +727,10 @@ describe("the lateness letter", () => {
     const text = JSON.stringify(letter(ada.id));
     expect(text).toContain("1.200,00");
     expect(text).toContain("Gecikme mektubu");
-    expect(JSON.stringify(letter(can.id))).toContain("Cari hareketi");
+    const byHand = JSON.stringify(letter(can.id));
+    expect(byHand).toContain("Cari hareketi");
+    // The day it was written stands on its line.
+    expect(byHand).toMatch(/<tr><td>\d\d\.\d\d\.\d{4}<\/td><td>–/u);
   });
 
   test("says where to pay: the company's bank accounts, offered from the till's", () => {

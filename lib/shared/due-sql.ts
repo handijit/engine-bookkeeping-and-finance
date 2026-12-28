@@ -129,7 +129,7 @@ const DUE_SQL = `SELECT o.movement_id AS id, m.version, m.created_at, m.updated_
     c.search || ' ' || COALESCE(doc.search, '') AS search,
     COALESCE(CASE WHEN plan.id IS NOT NULL THEN m.description
       WHEN doc.type IN (${quoted(SUPPLIER_TYPES)}) THEN doc.external_ref END, doc.number, m.reference) AS reference,
-    m.description, COALESCE(m.counts_from, m.date), m.due_date AS original_date, ${OPEN_DAY} AS due_date,
+    m.description, COALESCE(m.counts_from, m.date) AS date, m.due_date AS original_date, ${OPEN_DAY} AS due_date,
     m.amount, o.open_amount, o.currency,
     CAST(ROUND(o.open_amount * m.rate / 1000000.0) AS INTEGER) AS open_base
   FROM ${OPEN_FROM}

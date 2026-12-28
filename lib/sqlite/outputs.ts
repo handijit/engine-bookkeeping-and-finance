@@ -551,7 +551,8 @@ const registerOutputs = (
       return {
         of: account.name,
         document: program.outputNames[OUTPUT.cashClose] as string,
-        detail: session.openingDate,
+        // The day the paper says: the one it was counted on.
+        detail: session.closingDate ?? session.openingDate,
       };
     },
     layouts: { A4: closing, "receipt-80": closingRoll },

@@ -190,13 +190,15 @@ const createStatementReader = ({
         id
       ) as { description: string; stands: number };
       const description = withoutReason(written.description);
+      // What "Hızlı hareket" calls its two sides.
+      const type = kind === "adjustment" ? "Alacak" : movementKindLabel(kind);
       return {
         // A line taken back has nothing left to open.
         document: written.stands === 1 ? document : NOTHING_TO_OPEN,
         documentId,
         number: "",
-        label: description === "" ? movementKindLabel(kind) : description,
-        type: movementKindLabel(kind),
+        label: description === "" ? type : description,
+        type,
         description,
       };
     };
