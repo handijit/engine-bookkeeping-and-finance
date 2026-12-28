@@ -199,6 +199,7 @@ const NotesTab: FC<NotesTabProps> = ({ account, revision, onChanged }) => {
               {
                 key: "note",
                 label: "Not",
+                isWrapped: true,
                 ...cells("note"),
                 render: (row) => row.note ?? "–",
               },

@@ -282,6 +282,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
     {
       key: "description",
       label: "Açıklama",
+      isWrapped: true,
       isAlwaysVisible: true,
       render: (line) => line.description,
     },

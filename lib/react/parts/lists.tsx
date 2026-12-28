@@ -147,6 +147,7 @@ const MatchRuleList: FC = () => (
       {
         key: "note",
         label: "Not",
+        isWrapped: true,
         render: (row) => (row["note"] as string | null) || "–",
       },
     ]}

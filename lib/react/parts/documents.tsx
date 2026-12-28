@@ -239,7 +239,12 @@ const useDocumentColumns = (
           label: "e-Belge no",
           render: (row) => row.e_document_number ?? "",
         },
-        { key: "note", label: "Not", render: (row) => row.note ?? "" },
+        {
+          key: "note",
+          label: "Not",
+          isWrapped: true,
+          render: (row) => row.note ?? "",
+        },
       ]
     )
   );

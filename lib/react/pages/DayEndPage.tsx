@@ -152,6 +152,7 @@ const DayEndsPage: FC = () => {
                   {
                     key: "note",
                     label: "Not",
+                    isWrapped: true,
                     render: (row: DayEnd) => row.note ?? "",
                   },
                 ]

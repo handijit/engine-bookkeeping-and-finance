@@ -329,6 +329,7 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
                           {
                             key: "description",
                             label: "Açıklama",
+                            isWrapped: true,
                             render: (row) => row.description ?? "",
                           },
                           {

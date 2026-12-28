@@ -175,6 +175,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
     {
       key: "description",
       label: "Ekstre açıklaması",
+      isWrapped: true,
       isAlwaysVisible: true,
       render: (row) =>
         [row.counterparty, row.description].filter(Boolean).join(" · ") || "–",
@@ -208,6 +209,7 @@ const StatementMatching: FC<StatementMatchingProps> = ({
             : {
                 key: "reason",
                 label: "Neden",
+                isWrapped: true,
                 render: (row: StatementRow) => row.ignore_reason || "–",
               },
         ]),

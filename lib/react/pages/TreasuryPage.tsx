@@ -160,6 +160,7 @@ const MOVEMENT_COLUMNS = closedColumns<MovementRow>("log", [
   {
     key: "description",
     label: "Açıklama",
+    isWrapped: true,
     render: (row) => row.description ?? "",
   },
   {

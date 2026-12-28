@@ -241,6 +241,7 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
                     {
                       key: "note",
                       label: "Not",
+                      isWrapped: true,
                       render: (row) =>
                         [
                           row.bankNote,

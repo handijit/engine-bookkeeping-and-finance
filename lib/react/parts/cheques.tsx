@@ -172,7 +172,7 @@ const allColumns = (account: string | null): DataTableColumn<ChequeRow>[] => [
     label: "Telefon",
     render: (row) => (row.phone === null ? "" : formatPhone(row.phone)),
   },
-  { key: "note", label: "Not", render: (row) => row.note },
+  { key: "note", label: "Not", isWrapped: true, render: (row) => row.note },
 ];
 /**
  * The columns of a list of cheques; on a cari's own page its name is not repeated. `hidden`: the
