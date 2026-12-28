@@ -11,6 +11,8 @@ import { REMINDER_TABLES } from "@handijitcom/domain-reminder/sqlite";
 import { TREASURY_TABLES } from "@handijitcom/domain-treasury/sqlite";
 import { endedChequeSql } from "@handijitcom/engine-bookkeeping-and-finance";
 
+/** What a task or an attachment of a cari points at. */
+const ACCOUNT_TARGET = "party.account";
 /** The task a payment promise whose day has come opens. */
 const PROMISE_TASK = "party.promise";
 /** The words of that task, which name the cari. */
@@ -59,7 +61,7 @@ const WRITTEN: readonly Written[] = [
     table: REMINDER_TABLES.task,
     says: { name: "title" },
     account: "target_id",
-    living: `kind = '${PROMISE_TASK}' AND status = 'open'`,
+    living: `kind = '${PROMISE_TASK}' AND target_type = '${ACCOUNT_TARGET}' AND status = 'open'`,
     words: promiseTitle,
   },
 ];
@@ -100,7 +102,9 @@ const followed = function* (
     };
     const rows = db
       .prepare(
-        `SELECT * FROM ${table.name} WHERE ${account} IN (SELECT id FROM party_account WHERE contact_id = ?)
+        // An account with papers is not removed; the live ones are found by their index.
+        `SELECT * FROM ${table.name} WHERE ${account} IN
+            (SELECT id FROM party_account WHERE contact_id = ? AND deleted_at IS NULL)
           AND deleted_at IS NULL AND ${living}`
       )
       .all(contact) as unknown as readonly Named[];
@@ -215,6 +219,7 @@ const isDraftNaming = ({ op, previous, row, table }: WriteEvent): boolean =>
   );
 
 export {
+  ACCOUNT_TARGET,
   cardOf,
   followCard,
   followFormerCards,

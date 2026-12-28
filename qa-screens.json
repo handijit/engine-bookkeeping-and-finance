@@ -1,7 +1,7 @@
 {
   "engine": {
     "name": "@handijitcom/engine-bookkeeping-and-finance",
-    "version": "1.2.5"
+    "version": "1.2.7"
   },
   "program": {
     "menu": "88c49b87b96de403",
@@ -10,7 +10,7 @@
     "vatRate": "81a83544cf93c245",
     "accounts": "e1a32caf9176bb67",
     "sector": "74234e98afe7498f",
-    "records": "90b7f74aa565b7ea",
+    "records": "240c26c91a54f28a",
     "outputNames": "bf29985c2dca1553",
     "settingDefaults": "dffd03b80f7f4aa4",
     "channels": "a62b21f000ba177a",

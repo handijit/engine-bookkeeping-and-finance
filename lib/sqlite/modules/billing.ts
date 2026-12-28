@@ -1226,8 +1226,9 @@ const billingModule = (
     let opened = 0;
     for (const [id, { date, number, partyName }] of waiting) {
       const known = read.one(
-        "SELECT 1 FROM reminder_task WHERE kind = ? AND target_id = ? AND deleted_at IS NULL",
+        "SELECT 1 FROM reminder_task WHERE kind = ? AND target_type = ? AND target_id = ? AND deleted_at IS NULL",
         UNBILLED_TASK,
+        DOCUMENT_SOURCE,
         id
       );
       if (known !== undefined) continue;
@@ -1241,7 +1242,6 @@ const billingModule = (
     }
     return { opened, closed };
   };
-  registry.scans.push(scanUnbilled);
 
   const one = z.object({ id: IN.id });
   return {

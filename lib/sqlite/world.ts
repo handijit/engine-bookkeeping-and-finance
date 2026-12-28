@@ -98,6 +98,7 @@ import { DOCUMENT_ITEM, documentItems, moveDocumentStock } from "./goods";
 import { createReader, refuse } from "./kit";
 import type { Reader } from "./kit";
 import {
+  ACCOUNT_TARGET,
   cardOf,
   followCard,
   FOLLOWING_TABLES,
@@ -155,8 +156,8 @@ type Registry = {
    * or null. A card named there is neither removed nor taken back with the file that brought it.
    */
   readonly contactUses: ((contact: string) => string | null)[];
-  /** The scans that open tasks by themselves: run again once a merge of two cards is taken back. */
-  readonly scans: (() => unknown)[];
+  /** The scans that open tasks for cards by themselves: run for the two a taken back merge parts. */
+  readonly scans: ((cards: readonly string[]) => unknown)[];
   /** What a sector has waiting on Bugün, asked for each time the page is drawn. */
   readonly waiting: (() => readonly WaitingItem[])[];
   /**
@@ -222,8 +223,6 @@ type BookkeepingWorld = EngineWorld & {
 
 /** The one open task a dispatch without its invoice has. */
 const UNBILLED_TASK = "billing.unbilled";
-/** What a task or an attachment of a cari points at. */
-const ACCOUNT_TARGET = "party.account";
 
 /** The stock written by hand, which alone is taken back from the product's page. */
 const HAND_STOCK = "bookkeeping.stock-movement";
@@ -362,8 +361,8 @@ const createWorld = (
       moveSubject("party.contact", from, to);
       for (const move of registry.contactMoves) move(from, to);
     },
-    onContactUnmerge: () => {
-      for (const scan of registry.scans) scan();
+    onContactUnmerge: (back, kept) => {
+      for (const scan of registry.scans) scan([back, kept]);
     },
     onAccountMerge: (from, to) => {
       documents.movePartyAccount(from, to);

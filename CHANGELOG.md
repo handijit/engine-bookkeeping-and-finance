@@ -29,6 +29,9 @@ All notable changes to this package are documented here. The format follows
   as the one that stays, and get their own back when the merge is undone, also when the card was changed since.
 - Ctrl+K and the cheques' search read the cards once instead of once for each cheque: with 20,000 caris and 20,000 cheques
   a phone is found in two thirds of the time.
+- Taking a merge back looks at the promises of the two caris alone, not of the whole file, and the scans of promises and
+  of dispatches without an invoice find a task by its index. With domain-party 1.25.4 a merge and its taking back take a
+  fraction of a second among 2,000,000 movements; they took seconds and minutes.
 
 ## [1.2.6] - 2026-12-27
 

@@ -394,14 +394,25 @@ const partyModule = (
     },
   };
 
-  /** One open task per cari whose promised day came and was not kept; closed once it is. */
-  const scanPromises = (): {
+  /**
+   * One open task per cari whose promised day came and was not kept; closed once it is. Of every
+   * card, or of these alone.
+   */
+  const scanPromises = (
+    cards?: readonly string[]
+  ): {
     readonly opened: number;
     readonly closed: number;
   } => {
     const today = clock.today();
     const due = new Map<string, Promised>();
-    for (const note of promisesOf({ to: today })) {
+    const notes =
+      cards === undefined
+        ? promisesOf({ to: today })
+        : cards.flatMap((card) =>
+            promisesOf({ contactId: card as ContactId, to: today })
+          );
+    for (const note of notes) {
       const account = accountOfNote(note.contactId, note.currency);
       if (note.status !== "kept" && account !== null) due.set(account, note);
     }
@@ -412,8 +423,11 @@ const partyModule = (
       target_id: string;
     }>(
       `SELECT id, version, target_id FROM reminder_task
-        WHERE kind = ? AND status = 'open' AND deleted_at IS NULL`,
-      PROMISE_TASK
+        WHERE kind = ? AND target_type = ? AND status = 'open' AND deleted_at IS NULL
+          AND ${cards === undefined ? "TRUE" : "target_id IN (SELECT id FROM party_account WHERE contact_id IN (SELECT value FROM json_each(?)))"}`,
+      PROMISE_TASK,
+      ACCOUNT_TARGET,
+      ...(cards === undefined ? [] : [JSON.stringify(cards)])
     ))
       if (!due.has(account)) {
         tasks.completeTask(id as never, version, "Söz yerine geldi.");
@@ -423,9 +437,10 @@ const partyModule = (
     for (const [account, note] of due) {
       const day = note.promiseDate as string;
       const handled = read.one(
-        `SELECT 1 FROM reminder_task WHERE kind = ? AND target_id = ? AND deleted_at IS NULL
+        `SELECT 1 FROM reminder_task WHERE kind = ? AND target_type = ? AND target_id = ? AND deleted_at IS NULL
           AND (status = 'open' OR due_date >= ?)`,
         PROMISE_TASK,
+        ACCOUNT_TARGET,
         account,
         day
       );
@@ -830,7 +845,7 @@ const partyModule = (
         input: IN.noInput,
         write: true,
         // Nobody wrote these: they do not stop a merge from being taken back.
-        run: () => party.contacts.derived(scanPromises),
+        run: () => party.contacts.derived(() => scanPromises()),
       }),
       "party.duplicates.find": operation({
         input: z.object({

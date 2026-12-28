@@ -1,9 +1,11 @@
+import { DatabaseSync } from "node:sqlite";
+
 import {
   auditPartyMerge,
   findPartyReferences,
 } from "@handijitcom/domain-party/testing";
 import type { BookkeepingWorld } from "@handijitcom/engine-bookkeeping-and-finance/sqlite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SAMPLE } from "../../host/sample";
 import { openBooks } from "../support/books";
 import { packHistory } from "../support/copies";
@@ -462,6 +464,62 @@ describe("two cards made one", () => {
       // The next morning finds nothing more to open or close.
       scan();
       expect(whose()).toEqual(before);
+    });
+
+    // Guard: every promise of the file was scanned again, minutes long in a large one.
+    it("looks at the two cards alone when they part", () => {
+      const { books, merge, scan, unmerge, whose } = joined();
+      const other = books.account("Can", { opening_balance: 50_000 });
+      books.save("party.promise", {
+        account: other.id,
+        promised_on: "2026-12-24",
+      });
+      merge();
+      books.later(5);
+      books.call("party.duplicates.unmerge", unmerge());
+      expect(whose().map(([title]) => title)).toEqual([
+        "Ödeme sözü: Ada",
+        "Ödeme sözü: Bora",
+      ]);
+      scan();
+      expect(whose().map(([title]) => title)).toContain("Ödeme sözü: Can");
+    });
+
+    // Guard: each lookup read every task of its kind and every account.
+    it("finds a card's tasks and accounts by their indexes", () => {
+      const { books, merge, scan, unmerge } = joined();
+      const { prepare } = DatabaseSync.prototype;
+      const asked = new Set<string>();
+      const listening = vi
+        .spyOn(DatabaseSync.prototype, "prepare")
+        .mockImplementation(function (this: DatabaseSync, sql: string) {
+          if (sql.includes("reminder_task WHERE") && !sql.startsWith("EXPLAIN"))
+            asked.add(sql);
+          return prepare.call(this, sql);
+        });
+      merge();
+      books.later(5);
+      scan();
+      books.call("party.duplicates.unmerge", unmerge());
+      listening.mockRestore();
+      const plans = [...asked]
+        .filter((sql) =>
+          /\bkind = [\s\S]*target_id|target_id[\s\S]*\bkind = /u.test(sql)
+        )
+        .map((sql) =>
+          books
+            .read<{ detail: string }>(
+              `EXPLAIN QUERY PLAN ${sql}`,
+              ...Array.from({ length: sql.split("?").length - 1 }, () => "[]")
+            )
+            .map(({ detail }) => detail)
+            .join("\n")
+        );
+      expect(plans.length).toBeGreaterThan(2);
+      for (const plan of plans) {
+        expect(plan).not.toMatch(/SCAN (?:party_account|reminder_task)/u);
+        expect(plan).not.toMatch(/reminder_task_kind_idx \(kind=\?\)/u);
+      }
     });
 
     it("stays one once the user answered one of them", () => {
