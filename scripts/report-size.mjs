@@ -8,14 +8,18 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 const BUDGETS = {
   // 1.2.5 measured 35_284: the daily summary, the documents' list and the VAT reports ask their
   // rows in shapes of their own, read by index at 500,000 documents.
-  "build/index.mjs": 35_700,
+  // 1.2.7 measured 35_763: a card keeps the code of a sale without VAT.
+  "build/index.mjs": 36_150,
   // 1.2.0 measured 78_595: the share of a discount taken back with returned goods, an invoice
   // issued anew within its sale and the accountant's export by invoice days are its own code.
   // 1.2.5 measured 81_998: the documents' list picks its way by filter and order.
-  "build/sqlite.mjs": 83_500,
+  // 1.2.7 measured 85_090: drafts, cheques and promises follow their card, through a merge and in
+  // the fourth migration step.
+  "build/sqlite.mjs": 86_000,
   // 1.2.0 measured 86_952: the cells edited in place on every list.
   // 1.2.5 measured 89_100: a form writes nothing before what it shows is read.
-  "build/react.mjs": 90_100,
+  // 1.2.7 measured 89_286: the code of a sale without VAT on the card's form and summary.
+  "build/react.mjs": 90_200,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,
   "build/preload.mjs": 1_000,
