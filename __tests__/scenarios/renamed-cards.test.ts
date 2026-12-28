@@ -588,4 +588,16 @@ describe("a card made one with another", () => {
     followFormerCards(db);
     expect(said()).toEqual(now);
   });
+
+  it("is followed in an older file when the card that went had never changed", () => {
+    const { db, debtor, merge, said } = openTwo();
+    merge(debtor);
+    const now = said();
+    db.exec(
+      `UPDATE reminder_task SET title = 'Ödeme sözü: Eski Söz Market' WHERE title = 'Ödeme sözü: ${KEPT.name}'`
+    );
+    expect(said()).not.toEqual(now);
+    followFormerCards(db);
+    expect(said()).toEqual(now);
+  });
 });

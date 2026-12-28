@@ -154,7 +154,7 @@ const formerCards = (db: Reads): ReadonlyMap<string, readonly Row[]> => {
         ? [[column, pair[0] as unknown] as const]
         : []
     );
-    if (before.length > 0) add(contact, Object.fromEntries(before));
+    add(contact, Object.fromEntries(before));
   }
   // In the order they were made one: a card brings what was made one with it before.
   const merged = db
