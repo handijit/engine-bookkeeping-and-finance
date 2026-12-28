@@ -151,6 +151,37 @@ test("a row found by its phone stays when the phone is corrected", async () => {
   expect(cellOf("Hücre carisi", "Telefon").textContent).toContain("444 55 66");
 });
 
+test("what is taken off a draft is written in the list, and nothing more off an issued one", async () => {
+  const { books, go } = await openProgram();
+  const { id: account } = books.account("Hücre carisi");
+  const draft = books.call<{ id: string }>("billing.document.write", {
+    type: "sales_invoice",
+    date: "2026-12-22",
+    accountId: account,
+    lines: [
+      {
+        description: "Keşif",
+        quantity: 10_000,
+        unitCode: "C62",
+        unitPrice: 10_000_000,
+        vatRate: 2_000,
+      },
+    ],
+  });
+  await go({ view: "documents", tab: "draft" });
+  await write(cellOf("Hücre carisi", "İskonto"), "%10");
+  expect(cellOf("Hücre carisi", "İskonto").textContent).toContain("100,00");
+  expect(books.list("billing.document", { limit: 100 })).toContainEqual(
+    expect.objectContaining({ id: draft.id, discount_rate: 1_000 })
+  );
+  const { version } = books.get("billing.document", draft.id);
+  books.call("billing.invoice.issue", { id: draft.id, version });
+  await go({ view: "documents", tab: "unpaid" });
+  const issued = cellOf("Hücre carisi", "İskonto");
+  expect(issued.textContent).toContain("100,00");
+  expect(issued.querySelector("[data-ui-cell-stop]")).toBeNull();
+}, 60_000);
+
 test("a promise is corrected in its cells", async () => {
   const { books, go } = await openProgram();
   const { id } = books.account("Hücre carisi");

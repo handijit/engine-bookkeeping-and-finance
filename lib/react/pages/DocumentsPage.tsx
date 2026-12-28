@@ -28,9 +28,9 @@ import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
 import {
   CUSTOMER_NEW,
-  documentColumns,
   OTHER_NEW,
   TYPE_ACTIONS,
+  useDocumentColumns,
 } from "../parts/documents";
 import type { DocumentRow } from "../parts/documents";
 import type { DocumentsTab, Route } from "../routes";
@@ -113,6 +113,7 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
     revision
   );
   const rows = list.data?.rows ?? [];
+  const columns = useDocumentColumns(term("account"), rows, list.reload);
   const many = lower("document");
   const isTicked = (id: string): boolean => ticked.includes(id);
   const toggle = (id: string): void =>
@@ -229,11 +230,7 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
                 : { view: "document", id: row.id }
             )
           }
-          columns={
-            isDispatches
-              ? [tick, ...documentColumns(term("account"), rows)]
-              : documentColumns(term("account"), rows)
-          }
+          columns={isDispatches ? [tick, ...columns] : columns}
           {...(isDispatches && ticked.length > 0
             ? {
                 bulkBar: (

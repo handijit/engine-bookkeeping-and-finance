@@ -62,7 +62,7 @@ import type { AccountRow } from "../parts/AccountField";
 import { ChequeEntryDialog } from "../parts/ChequeDialogs";
 import { chequeColumns } from "../parts/cheques";
 import type { ChequeRow } from "../parts/cheques";
-import { documentColumns, TYPE_ACTIONS } from "../parts/documents";
+import { TYPE_ACTIONS, useDocumentColumns } from "../parts/documents";
 import type { DocumentRow } from "../parts/documents";
 import { LateChargeDialog } from "../parts/LateChargeDialog";
 import { LetterCard, LetterDialog } from "../parts/LetterCard";
@@ -472,6 +472,7 @@ const DocumentsCard: FC<{
     revision
   );
   const rows = list.data?.rows ?? [];
+  const columns = useDocumentColumns(null, rows, list.reload);
   const title = term("document.plural");
   return (
     <TableCard title={title}>
@@ -495,7 +496,7 @@ const DocumentsCard: FC<{
               id,
             })
           }
-          columns={documentColumns(null, rows)}
+          columns={columns}
         />
       )}
       <MoreRows list={list} />

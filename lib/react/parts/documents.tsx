@@ -1,4 +1,7 @@
 import { formatPct } from "@handijitcom/app-kit";
+import { sayError } from "@handijitcom/app-kit/program-react";
+import { discountCell, useReadOnly } from "@handijitcom/app-kit/react";
+import type { Kurus, Pct2 } from "@handijitcom/decimal";
 import type { DocumentLine } from "@handijitcom/domain-commercial-document";
 import {
   DEBT_TYPES,
@@ -13,7 +16,7 @@ import type {
 import { formatDate, formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
 
-import { moneyText } from "../kit";
+import { moneyText, useBooks } from "../kit";
 import { closedColumns, filledColumns } from "./cells";
 
 /** A document as Faturalar and a cari's page list it. */
@@ -35,8 +38,8 @@ type DocumentRow = {
   readonly contents: string;
   /** What was taken off the whole of it; its rate when it was said as a share. */
   readonly discount: number | null;
-  readonly discount_amount: number | null;
-  readonly discount_rate: number | null;
+  readonly discount_amount: Kurus | null;
+  readonly discount_rate: Pct2 | null;
   readonly phone: string | null;
   readonly e_document_number: string | null;
   readonly note: string | null;
@@ -104,19 +107,26 @@ const isDispatch = (type: string): boolean => DISPATCH_TYPES.includes(type);
 
 /**
  * The columns of a list of documents: whose, what for, how much, what is left; then the rest.
- * `account` heads whose each is, null on a cari's own page.
+ * `account` heads whose each is, null on a cari's own page. What is taken off the whole of a draft
+ * is written in its cell; `onChanged` reads the list again.
  */
-const documentColumns = (
+const useDocumentColumns = (
   account: string | null,
-  rows: readonly DocumentRow[]
-): DataTableColumn<DocumentRow>[] =>
-  closedColumns(
+  rows: readonly DocumentRow[],
+  onChanged: () => void
+): DataTableColumn<DocumentRow>[] => {
+  const { call } = useBooks();
+  const isWritable = useReadOnly() === null;
+  const canDiscount = ({ state }: DocumentRow): boolean =>
+    isWritable && state === "draft";
+  return closedColumns(
     "final",
     filledColumns(
       rows,
       [
         "contents",
-        "discount",
+        // Empty, it is there to be written in.
+        ...(rows.some(canDiscount) ? [] : (["discount"] as const)),
         "paid",
         "due_date",
         "phone",
@@ -139,13 +149,27 @@ const documentColumns = (
           key: "discount",
           label: "İskonto",
           isMoney: true,
+          edit: discountCell<DocumentRow>({
+            canEdit: canDiscount,
+            value: ({ discount_amount: amount, discount_rate: rate }) =>
+              rate !== null ? { rate } : amount !== null ? { amount } : null,
+            onSave: async ({ id }, discount) => {
+              try {
+                await call("billing.document.discount", { id, discount });
+                onChanged();
+                return null;
+              } catch (error) {
+                return sayError(error);
+              }
+            },
+          }),
           render: (row) =>
             row.discount === null
               ? ""
               : `${moneyText(row.discount, row.currency)}${
                   row.discount_rate === null
                     ? ""
-                    : ` (${formatPct(row.discount_rate as never)})`
+                    : ` (${formatPct(row.discount_rate)})`
                 }`,
         },
         {
@@ -219,6 +243,7 @@ const documentColumns = (
       ]
     )
   );
+};
 
 /** What a line comes to as its price is written: price × quantity less its own discount. */
 const lineAmount = ({
@@ -229,7 +254,6 @@ const lineAmount = ({
 
 export type { DocumentRow };
 export {
-  documentColumns,
   isDebt,
   isDispatch,
   lineAmount,
@@ -238,4 +262,5 @@ export {
   stateOf,
   TYPE_ACTIONS,
   typeLabel,
+  useDocumentColumns,
 };
