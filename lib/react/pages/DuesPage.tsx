@@ -10,6 +10,7 @@ import {
   ListPage,
   useNavigation,
   WriteButton,
+  useAcceptQuestion,
 } from "@handijitcom/app-kit/react";
 import { addDays, getIsoWeekday } from "@handijitcom/date";
 import {
@@ -173,6 +174,7 @@ type DuesPageProps = {
 /** Vadeler (ListPage): what is to be collected and paid by its day, and what repeats. */
 const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
   const { call, choice, lower, printMerged, recordOf, say, term } = useBooks();
+  const ask = useAcceptQuestion();
   const act = useAct();
   const navigation = useNavigation<Route>();
   const today = todayIso();
@@ -237,10 +239,14 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
   /** Writes what is due of one record now, and says why when it cannot be. */
   const runNow = async (id: string, name: string): Promise<void> => {
     try {
-      const { refused } = await call<{
-        refused: readonly { readonly message: string }[];
-      }>("schedules.recurring.run", { id });
-      const [problem] = refused;
+      const run = await ask((yes) =>
+        call<{ refused: readonly { readonly message: string }[] }>(
+          "schedules.recurring.run",
+          { id, ...yes }
+        )
+      );
+      if (run === null) return;
+      const [problem] = run.refused;
       if (problem === undefined) toast.success(`${name} yazıldı.`);
       else toast.error(problem.message);
     } catch (error) {

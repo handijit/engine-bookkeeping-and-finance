@@ -417,6 +417,35 @@ describe("the matching desk", () => {
     expect(wrongPlace(euro.id)?.message).toContain("Virman");
   });
 
+  test("money the bank says came from a till that holds less is asked about", () => {
+    const { bank, call, lineOf, load, moneyIn, refused, till } = openDesk();
+    load(
+      ["12.12.2026", "ATM PARA YATIRMA", "15.000,00", "", null],
+      ["12.12.2026", "ATM PARA CEKME", "-20.000,00", "", null]
+    );
+    const before = moneyIn(till);
+    const matching = (text: string) => ({
+      items: [
+        { line: lineOf(text).id, target: { kind: "transfer", place: till.id } },
+      ],
+    });
+    expect(refused("reconciliation.match", matching("YATIRMA"))).toMatchObject({
+      code: "BLOCKED",
+      details: { accept: "insufficient_balance" },
+    });
+    // Nothing of it was written, and the line still waits.
+    expect([moneyIn(till), moneyIn(bank)]).toEqual([before, 0]);
+    expect(lineOf("YATIRMA").state).toBe("waiting");
+    call("reconciliation.match", {
+      ...matching("YATIRMA"),
+      accept: ["insufficient_balance"],
+    });
+    expect(moneyIn(till)).toBe(before - 1_500_000);
+    // What left the bank itself is the bank's own word: nothing to ask.
+    call("reconciliation.match", matching("CEKME"));
+    expect(moneyIn(bank)).toBe(1_500_000 - 2_000_000);
+  });
+
   test("a line may be left out with its reason, and brought back", () => {
     const books = openDesk();
     const { call, lineOf, load, refused } = books;

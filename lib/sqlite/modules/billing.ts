@@ -78,7 +78,7 @@ import { z } from "zod";
 import { createDiscountReturns, DISCOUNT_RETURN } from "../discount-returns";
 import { DOCUMENT_ITEM, goodsOf, goodsOfProduct, LINE } from "../goods";
 import type { GoodsSource } from "../goods";
-import { ask, HAPPENED, hit, IN, quoted, readFound, refuse } from "../kit";
+import { ask, hit, IN, quoted, readFound, refuse } from "../kit";
 import type { Found } from "../kit";
 import { SALE_STANDS } from "../journal";
 import { UNBILLED_TASK } from "../world";
@@ -1480,10 +1480,11 @@ const billingModule = (
           money: z.enum(["returned", "kept"]).optional(),
           /** The till or the bank it was handed back from; none: the one it went in or out of. */
           place: IN.id.nullable().default(null),
+          accept: IN.accept,
         }),
         // A document is taken back by its cancellation, which the books keep.
         write: true,
-        run: ({ date = clock.today(), id, money, place, reason }) => {
+        run: ({ accept, date = clock.today(), id, money, place, reason }) => {
           if (saleStands(id)) {
             for (const { id: plan } of billingSchedule.listPlans({
               sourceType: DOCUMENT_SOURCE,
@@ -1550,8 +1551,8 @@ const billingModule = (
                   ];
             for (const { amount, method, place: from, rate } of parts)
               moneyWithin({
-                // Said to be given back already.
-                accept: HAPPENED,
+                // That it was handed back is said; that the till holds less is still asked.
+                accept: ["over_debt", ...accept],
                 way: direction === "sales" ? "out" : "in",
                 account: accountId,
                 amount,

@@ -42,7 +42,7 @@ import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { searchWords, uniqueKey } from "@handijitcom/data";
 import { z } from "zod";
 
-import { conditionOf, HAPPENED, IN, readFound, refuse } from "../kit";
+import { conditionOf, IN, readFound, refuse } from "../kit";
 import type { Reader } from "../kit";
 import type { BookkeepingWorld } from "../world";
 import { DOCUMENT_SOURCE } from "./billing";
@@ -305,6 +305,8 @@ const schedulesModule = (
     });
 
   // --- Tekrarlayanlar ---------------------------------------------------------------------
+  /** What was said yes to for the record being run by hand; a run by itself has no one to ask. */
+  let accepted: readonly string[] = [];
   const handlers: Readonly<
     Record<RecurringKind, (typeof registry.recurringHandlers)[string]>
   > = {
@@ -313,7 +315,7 @@ const schedulesModule = (
     expense: ({ occurrence, task }) => {
       const { category, place, vatRate } = templateOf(task);
       const { id } = entryWithin({
-        accept: HAPPENED,
+        accept: accepted,
         account: place as string,
         kind: "expense",
         category: category as string,
@@ -390,9 +392,10 @@ const schedulesModule = (
 
   /**
    * Writes what is due of the recurring records, each on its own: one that cannot be written (a
-   * locked month, a till that was closed) waits and says why, and the others are written.
+   * locked month, a till that holds less) waits and says why, and the others are written. Run by
+   * hand, a question is asked of who pressed.
    */
-  const runRecurring = (only: string | null) => {
+  const runRecurring = (only: string | null, accept: readonly string[]) => {
     const asOf = clock.today();
     let written = 0;
     const refused: { id: string; name: string; message: string }[] = [];
@@ -401,11 +404,17 @@ const schedulesModule = (
     })) {
       if (nextOn === null || nextOn > asOf || (only !== null && only !== id))
         continue;
+      accepted = accept;
       try {
         written += billingSchedule.runRecurringTasks({ asOf, taskIds: [id] })
           .runs.length;
       } catch (error) {
-        refused.push({ id, name, message: refusalOf(error).message });
+        const refusal = refusalOf(error);
+        if (only !== null && refusal.details?.["accept"] !== undefined)
+          throw error;
+        refused.push({ id, name, message: refusal.message });
+      } finally {
+        accepted = [];
       }
     }
     return { written, refused };
@@ -685,9 +694,11 @@ const schedulesModule = (
         },
       }),
       "schedules.recurring.run": operation({
-        input: z.object({ id: IN.id.nullable().default(null) }).optional(),
+        input: z
+          .object({ id: IN.id.nullable().default(null), accept: IN.accept })
+          .optional(),
         write: true,
-        run: (input) => runRecurring(input?.id ?? null),
+        run: (input) => runRecurring(input?.id ?? null, input?.accept ?? []),
       }),
       "schedules.rule.get": operation({ input: IN.noInput, run: ruleView }),
       "schedules.rule.save": operation({

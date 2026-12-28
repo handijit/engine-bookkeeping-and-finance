@@ -128,6 +128,25 @@ describe("cancelling an invoice that was paid", () => {
     expect(balance()).toBe(0);
   });
 
+  test("handed back from a till that holds less, it asks first", () => {
+    const { ada, call, id, refused, till, view } = paid();
+    call("billing.pay", {
+      account: ada.id,
+      amount: 30_000,
+      accept: ["over_debt"],
+    });
+    const input = { id, money: "returned" };
+    expect(refused("billing.document.cancel", input)).toMatchObject({
+      details: { accept: "insufficient_balance" },
+    });
+    expect([view(id).state, till()]).toEqual(["partial", 20_000]);
+    call("billing.document.cancel", {
+      ...input,
+      accept: ["insufficient_balance"],
+    });
+    expect([view(id).state, till()]).toEqual(["cancelled", -30_000]);
+  });
+
   test("kept, it waits on the account for the next invoice", () => {
     const { balance, call, id, issue, till, view } = paid();
     call("billing.document.cancel", { id, money: "kept" });

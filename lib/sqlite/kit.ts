@@ -72,7 +72,10 @@ const optionalReason = z
 const noInput = z.object({}).optional();
 /** The questions the engine asked (`details.accept`) that the user said yes to. */
 const accept = z.array(z.string().min(1).max(40)).max(20).default([]);
-/** Money that moved already (a bank's own line, a task's run) is written without a question. */
+/**
+ * What a bank's own statement says of that bank happened: it is written without a question. Never
+ * for the other side of it: a till that would fall below nothing is asked about.
+ */
 const HAPPENED = ["insufficient_balance", "over_debt"] as const;
 
 /** Refuses with a question: the same input with `word` in `accept` is the yes. */

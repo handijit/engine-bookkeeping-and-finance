@@ -776,15 +776,8 @@ const INVARIANTS: readonly Invariant<World>[] = [
           "SELECT COALESCE(SUM(amount), 0) AS total FROM treasury_movement WHERE account_id = ?",
           id
         );
-        // A till goes below nothing only by a transfer the bank's own line tells of.
-        const [sent] = all<{ total: number }>(
-          world,
-          `SELECT COALESCE(SUM(-amount), 0) AS total FROM treasury_movement
-            WHERE account_id = ? AND kind LIKE 'transfer%' AND amount < 0`,
-          id
-        );
-        return balance === moved?.total &&
-          (index === 2 || balance + (sent?.total ?? 0) >= 0)
+        // No world says yes to a question, so no way of writing may leave a till below nothing.
+        return balance === moved?.total && (index === 2 || balance >= 0)
           ? []
           : [`${id}: ${String(balance)} against ${String(moved?.total)}`];
       }),

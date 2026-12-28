@@ -1,6 +1,6 @@
 import { fieldError } from "@handijitcom/app-kit";
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { WriteFormDialog, useAcceptQuestion } from "@handijitcom/app-kit/react";
 import {
   ChipGroup,
   Field,
@@ -51,6 +51,7 @@ const CancelDocumentDialog: FC<CancelDocumentDialogProps> = ({
   onCancelled,
 }) => {
   const { call, say } = useBooks();
+  const ask = useAcceptQuestion();
   const [reason, setReason] = useState("");
   const [where, setWhere] = useState<Where | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -77,12 +78,16 @@ const CancelDocumentDialog: FC<CancelDocumentDialogProps> = ({
     setSaving(true);
     setFailure(null);
     try {
-      await call("billing.document.cancel", {
-        id,
-        reason,
-        ...(isPaid ? { money: where } : {}),
-        ...(where === "returned" && chosen !== null ? { place: chosen } : {}),
-      });
+      const cancelled = await ask((yes) =>
+        call<object>("billing.document.cancel", {
+          id,
+          reason,
+          ...(isPaid ? { money: where } : {}),
+          ...(where === "returned" && chosen !== null ? { place: chosen } : {}),
+          ...yes,
+        })
+      );
+      if (cancelled === null) return;
       const draft = isFixing
         ? await call<{ id: string }>("billing.document.copy", { id })
         : null;

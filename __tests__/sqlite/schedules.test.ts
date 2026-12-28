@@ -323,19 +323,33 @@ describe("the records that repeat", () => {
     repeat({ name: "Bakım", ...care });
     repeat({ name: "Danışmanlık", ...care, vat_rate: 1_000 });
     repeat({ name: "Su", kind: "expense", place: till.id, vat_rate: 100 });
-    const shut = books.save("treasury.account", { name: "Eski", kind: "cash" });
-    const big = repeat({ name: "Vergi", kind: "expense", place: shut.id });
-    books.save("treasury.account", { is_active: false }, shut);
+    const big = repeat({
+      name: "Vergi",
+      kind: "expense",
+      place: till.id,
+      amount: 9_000_000,
+    });
     const { refused, written } = run();
     expect(written).toBe(3);
     expect(refused).toEqual([
       expect.objectContaining({ id: big.id, name: "Vergi" }),
     ]);
-    expect(run(big.id).refused).toHaveLength(1);
+    // By itself it waits; asked for by hand, it asks, and is written on a yes.
+    const byHand = { id: big.id };
+    expect(books.refused("schedules.recurring.run", byHand)).toMatchObject({
+      message: expect.stringContaining("yeterli para yok"),
+      details: { accept: "insufficient_balance" },
+    });
     expect(list("treasury.movement")[0]).toMatchObject({
       description: "Su",
       money_out: 50_000,
     });
+    expect(
+      call("schedules.recurring.run", {
+        ...byHand,
+        accept: ["insufficient_balance"],
+      })
+    ).toMatchObject({ written: 1, refused: [] });
     expect(
       list("billing.document", { filters: { state: ["draft"] } })
         .map(({ due_date: due, payable }) => [due, payable])

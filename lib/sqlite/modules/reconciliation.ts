@@ -534,7 +534,8 @@ const reconciliationModule = (
   const write = (
     { accountId, date, description, remaining }: StatementLine,
     target: LineTarget,
-    rate: number | null
+    rate: number | null,
+    accepted: readonly string[]
   ): MovementId => {
     const amount = Math.abs(remaining);
     const isIn = remaining > 0;
@@ -591,7 +592,8 @@ const reconciliationModule = (
           );
         const bank = accountId as TreasuryAccountId;
         const legs = treasury.transfer({
-          accept: HAPPENED,
+          // The statement knows of its own bank only: what the other one holds is asked about.
+          accept: isIn ? accepted : HAPPENED,
           fromAccountId: isIn ? other.id : bank,
           toAccountId: isIn ? bank : other.id,
           amount: amount as never,
@@ -686,9 +688,10 @@ const reconciliationModule = (
               })
             )
             .min(1, "En az bir satır seçin."),
+          accept: IN.accept,
         }),
         write: true,
-        run: ({ items }) => {
+        run: ({ accept, items }) => {
           const wanted = new Map(items.map((item) => [item.line, item]));
           const { lines: matched, unsavedRules } = matching.lines.match(
             items.map(({ keep, line, target }) => ({
@@ -710,7 +713,10 @@ const reconciliationModule = (
                         `${line.currency} hesabında kur gerekir: 1 ${line.currency} kaç lira?`,
                         { field: "rate" }
                       );
-                  treasury.setStatementLine(write(line, target, rate), line.id);
+                  treasury.setStatementLine(
+                    write(line, target, rate, accept),
+                    line.id
+                  );
                 }
               },
             }

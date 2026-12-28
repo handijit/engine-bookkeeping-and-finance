@@ -1,6 +1,6 @@
 import { fieldError, todayIso } from "@handijitcom/app-kit";
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { WriteFormDialog, useAcceptQuestion } from "@handijitcom/app-kit/react";
 import { VAT_TIERS, vatRateOn } from "@handijitcom/domain-tax";
 import {
   Checkbox,
@@ -110,6 +110,7 @@ const MatchDialog: FC<MatchDialogProps> = ({
   onSaved,
 }) => {
   const { call, lower, say, term } = useBooks();
+  const ask = useAcceptQuestion();
   const { amount, currency, id } = line;
   const isIn = amount > 0;
   const first = offer?.target ?? null;
@@ -212,9 +213,8 @@ const MatchDialog: FC<MatchDialogProps> = ({
     setSaving(true);
     setFailure(null);
     try {
-      const { unkept } = await call<{ unkept: number }>(
-        "reconciliation.match",
-        {
+      const done = await ask((yes) =>
+        call<{ unkept: number }>("reconciliation.match", {
           items: [
             {
               line: id,
@@ -223,11 +223,13 @@ const MatchDialog: FC<MatchDialogProps> = ({
               keep: kind === "category" && isKept,
             },
           ],
-        }
+          ...yes,
+        })
       );
+      if (done === null) return;
       toast.success(
         "Ekstre satırı eşleşti.",
-        unkept === 0
+        done.unkept === 0
           ? {}
           : {
               description:
