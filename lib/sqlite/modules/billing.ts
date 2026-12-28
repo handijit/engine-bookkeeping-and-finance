@@ -1522,6 +1522,21 @@ const billingModule = (
             documents.cancel(id, { reason, date });
             return view(id);
           }
+          const plans = billingSchedule.listPlans({
+            sourceType: DOCUMENT_SOURCE,
+            sourceId: id,
+            status: "active",
+          });
+          // Said before anything is asked: no answer would let it be cancelled.
+          if (
+            plans.some(
+              ({ id: plan }) => billingSchedule.getPlanStanding(plan).paid > 0
+            )
+          )
+            refuse(
+              "WRONG_STATUS",
+              "Bu belge için para alınmış; önce tahsilatı geri alın ya da iade faturası kesin."
+            );
           const paid = moneyOf(documentOf(id));
           if (paid.length > 0 && money === undefined)
             refuse(
@@ -1546,18 +1561,8 @@ const billingModule = (
               .map((charge) => charge.id),
             date,
           });
-          for (const plan of billingSchedule.listPlans({
-            sourceType: DOCUMENT_SOURCE,
-            sourceId: id,
-            status: "active",
-          })) {
-            if (billingSchedule.getPlanStanding(plan.id).paid > 0)
-              refuse(
-                "WRONG_STATUS",
-                "Bu belge için para alınmış; önce tahsilatı geri alın ya da iade faturası kesin."
-              );
+          for (const plan of plans)
             billingSchedule.cancelPlan(plan.id, plan.version, reason, date);
-          }
           discountReturns.undo(id, date, reason);
           const { accountId, direction, number } = documents.cancel(id, {
             reason,

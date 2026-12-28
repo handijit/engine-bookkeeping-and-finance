@@ -551,7 +551,7 @@ describe("the printouts of a cari", () => {
         record: firm.id,
         params: range,
       })
-    ).toMatchObject({ tables: [{ rows: { length: 2 } }] });
+    ).toMatchObject({ tables: [{ rows: { length: 1 } }] });
     // A cari may be a supplier: what they billed is no money paid to them.
     const words = print("account-statement", range).html;
     for (const word of ["Borç", "Alacak", "Kalan"])

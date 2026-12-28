@@ -57,9 +57,11 @@ const requestFor = (text: string): Asked => {
   if (found === undefined) throw new Error(`Nothing was asked for "${text}".`);
   return found;
 };
+/** Opens the box, which is typed in itself. */
 const open = (): HTMLElement => {
-  fireEvent.click(screen.getByRole("combobox"));
-  return screen.getByRole("textbox");
+  const box = screen.getByRole("combobox");
+  fireEvent.click(box);
+  return box;
 };
 const type = (box: HTMLElement, value: string): void => {
   fireEvent.change(box, { target: { value } });

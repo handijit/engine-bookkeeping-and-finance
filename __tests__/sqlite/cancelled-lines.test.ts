@@ -14,6 +14,7 @@ type Row = {
   readonly document: string;
   readonly documentId: string;
   readonly label: string;
+  readonly type: string;
 };
 type Books = ReturnType<typeof openBooks>;
 
@@ -157,11 +158,15 @@ describe("a line taken back on a later day says so", () => {
       rowsOf(books, account, { to: TODAY }).map(({ label }) => label)
     ).toEqual(before.map(({ label }) => label));
     const output = { output: "account-statement", record: account.id };
-    const said = rows[1]?.label as string;
+    // On paper and in Excel the type is a column of its own.
+    const said = rows[1]?.type as string;
+    expect(said).toBe(`${rows[0]?.type as string} iptali`);
     expect(
       books.call<{ html: string }>("outputs.render", output).html
-    ).toContain(said);
-    expect(JSON.stringify(books.call("outputs.excel", output))).toContain(said);
+    ).toContain(`<td>${said}</td>`);
+    expect(JSON.stringify(books.call("outputs.excel", output))).toContain(
+      `"${said}"`
+    );
   });
 
   test("a sector's own line it gave no name", () => {

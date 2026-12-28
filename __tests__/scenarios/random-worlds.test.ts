@@ -916,6 +916,8 @@ describe("S17: random worlds keep section 3.5's promises", () => {
         run,
       })
     ).toEqual([]);
+    // A shorter run asked for by hand meets fewer of the writes.
+    if (process.env.SEEDS !== undefined) return;
     expect([...done].sort()).toEqual([
       "accountingExport.build",
       "billing.collect",

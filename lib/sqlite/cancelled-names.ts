@@ -23,14 +23,26 @@ const cancelled = (words: string): string =>
 
 /**
  * What a line taken back on a later day is called: "Satış faturası SFT-1" is "Satış faturası iptali
- * SFT-1" there, and a line that goes by its own words "Tüp (iptal)".
+ * SFT-1" there, and a line that goes by its own words "Tüp (iptal)". Its type says so as well: the
+ * paper and Excel write that one.
  */
 const cancelledName = (named: Named): Named => {
-  const { label, number } = named;
-  if (number === "") return { ...named, label: cancelled(label) };
+  const { description, label, number, type } = named;
+  const back = {
+    ...named,
+    ...(type === undefined ? {} : { type: cancelled(type) }),
+  };
+  if (number === "")
+    return {
+      ...back,
+      label:
+        type !== undefined && label === description
+          ? `${label} (iptal)`
+          : cancelled(label),
+    };
   const at = label.indexOf(` ${number}`);
   return {
-    ...named,
+    ...back,
     label:
       at < 0
         ? `${label} (iptal)`

@@ -337,7 +337,7 @@ describe("the records that repeat", () => {
     // By itself it waits; asked for by hand, it asks, and is written on a yes.
     const byHand = { id: big.id };
     expect(books.refused("schedules.recurring.run", byHand)).toMatchObject({
-      message: expect.stringContaining("yeterli para yok"),
+      message: expect.stringContaining("eksiye düşer"),
       details: { accept: "insufficient_balance" },
     });
     expect(list("treasury.movement")[0]).toMatchObject({

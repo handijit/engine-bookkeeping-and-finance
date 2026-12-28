@@ -42,6 +42,7 @@ test("the screen, the paper and the sheet tell one account", async () => {
       type,
       date: "2026-12-22",
       accountId: ada.id,
+      pricesIncludeVat: true,
       ...(type === "purchase_invoice" ? { externalRef: "ALS-7" } : {}),
       lines: [
         {
@@ -49,7 +50,7 @@ test("the screen, the paper and the sheet tell one account", async () => {
           quantity: 10_000,
           unitCode: "C62",
           unitPrice,
-          vatRate: 0,
+          vatRate: 2_000,
         },
       ],
     });

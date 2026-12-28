@@ -75,10 +75,9 @@ const press = async (name: RegExp | string): Promise<void> => {
 };
 /** Picks a cari in the box that has this label. */
 const pick = async (label: string, name: string): Promise<void> => {
-  fireEvent.click(screen.getByRole("combobox", { name: new RegExp(label) }));
-  // The box's own field is drawn last, over a page that may have one of the same words.
-  const boxes = await screen.findAllByPlaceholderText(/^Ad, telefon/);
-  fireEvent.change(boxes.at(-1) as HTMLElement, { target: { value: name } });
+  const box = screen.getByRole("combobox", { name: new RegExp(label) });
+  fireEvent.click(box);
+  fireEvent.change(box, { target: { value: name } });
   await settle(500);
   fireEvent.click(screen.getByRole("option", { name: new RegExp(name) }));
   await settle();

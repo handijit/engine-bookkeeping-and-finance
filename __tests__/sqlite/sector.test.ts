@@ -411,7 +411,7 @@ describe("an invoice paid by a plan", () => {
     });
     call("billing.invoice.issue", { id: back.id, version: 1 });
     // What was paid of it goes to the older debt; the rest stays the customer's.
-    expect(get("billing.document", document)["state"]).toBe("paid");
+    expect(get("billing.document", document)["state"]).toBe("returned");
     expect(dues()).toEqual([]);
     expect(state(ada)).toMatchObject({ balance: -300_000 });
   });
