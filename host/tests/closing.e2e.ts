@@ -250,9 +250,9 @@ test("a press on the menu asks for what was typed and is never lost", async () =
   await summary(page);
   await page.getByRole("main").getByRole("textbox").first().fill("120.99");
   await menu(page, "Bugün");
-  await button(page, "Kaydetmeden devam et").waitFor();
+  await button(page, "Sil ve çık").waitFor();
   await expect(today).not.toHaveAttribute("aria-current", "page");
-  await button(page, "Kaydetmeden devam et").click();
+  await button(page, "Sil ve çık").click();
   await expect(today).toHaveAttribute("aria-current", "page");
   await app.close();
 });

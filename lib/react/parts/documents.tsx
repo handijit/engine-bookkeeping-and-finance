@@ -1,3 +1,4 @@
+import { formatPct } from "@handijitcom/app-kit";
 import type { DocumentLine } from "@handijitcom/domain-commercial-document";
 import {
   DEBT_TYPES,
@@ -9,11 +10,11 @@ import type {
   DocumentState,
   DocumentType,
 } from "@handijitcom/engine-bookkeeping-and-finance";
-import { formatDate, StatusBadge } from "@handijitcom/ui";
+import { formatDate, formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
 
 import { moneyText } from "../kit";
-import { closedColumns } from "./cells";
+import { closedColumns, filledColumns } from "./cells";
 
 /** A document as Faturalar and a cari's page list it. */
 type DocumentRow = {
@@ -27,8 +28,18 @@ type DocumentRow = {
   readonly party_name: string | null;
   readonly currency: string;
   readonly payable: number;
+  /** What was paid of its debt; null where it leaves none. */
+  readonly paid: number | null;
   readonly open_amount: number;
   readonly state: DocumentState;
+  readonly contents: string;
+  /** What was taken off the whole of it; its rate when it was said as a share. */
+  readonly discount: number | null;
+  readonly discount_amount: number | null;
+  readonly discount_rate: number | null;
+  readonly phone: string | null;
+  readonly e_document_number: string | null;
+  readonly note: string | null;
 };
 
 /** The state's colour by its meaning (program-docs ux/, section 2). */
@@ -40,6 +51,7 @@ const TONES: Readonly<Record<DocumentState, StatusTone>> = {
   partial: "info",
   overdue: "danger",
   paid: "success",
+  returned: "neutral",
   cancelled: "neutral",
 };
 const stateOf = (
@@ -74,7 +86,6 @@ const TYPE_ACTIONS: Readonly<
 
 /** The documents written from nothing, beside the sales invoice; a return starts at its invoice. */
 const OTHER_NEW: readonly DocumentType[] = [
-  "purchase_invoice",
   "sales_dispatch",
   "purchase_dispatch",
   "freelance_receipt",
@@ -91,66 +102,123 @@ const CUSTOMER_NEW: readonly DocumentType[] = [
 const isDebt = (type: string): boolean => DEBT_TYPES.includes(type);
 const isDispatch = (type: string): boolean => DISPATCH_TYPES.includes(type);
 
-/** The columns of a list of documents; `account` heads whose each is, null on a cari's own page. */
+/**
+ * The columns of a list of documents: whose, what for, how much, what is left; then the rest.
+ * `account` heads whose each is, null on a cari's own page.
+ */
 const documentColumns = (
-  account: string | null
+  account: string | null,
+  rows: readonly DocumentRow[]
 ): DataTableColumn<DocumentRow>[] =>
-  closedColumns("final", [
-    {
-      key: "number",
-      label: "Belge no",
-      isAlwaysVisible: true,
-      render: (row) => row.number ?? "Taslak",
-    },
-    ...(account === null
-      ? []
-      : [
-          {
-            key: "party_name",
-            label: account,
-            isAlwaysVisible: true,
-            render: (row: DocumentRow) => row.party_name ?? "–",
+  closedColumns(
+    "final",
+    filledColumns(
+      rows,
+      [
+        "contents",
+        "discount",
+        "paid",
+        "due_date",
+        "phone",
+        "e_document_number",
+        "note",
+      ],
+      [
+        ...(account === null
+          ? []
+          : [
+              {
+                key: "party_name",
+                label: account,
+                isAlwaysVisible: true,
+                render: (row: DocumentRow) => row.party_name ?? "",
+              },
+            ]),
+        { key: "contents", label: "Ne için", render: (row) => row.contents },
+        {
+          key: "discount",
+          label: "İskonto",
+          isMoney: true,
+          render: (row) =>
+            row.discount === null
+              ? ""
+              : `${moneyText(row.discount, row.currency)}${
+                  row.discount_rate === null
+                    ? ""
+                    : ` (${formatPct(row.discount_rate as never)})`
+                }`,
+        },
+        {
+          key: "payable",
+          label: "Tutar",
+          isMoney: true,
+          isAlwaysVisible: true,
+          render: (row) => moneyText(row.payable, row.currency),
+        },
+        {
+          key: "paid",
+          label: "Ödenen",
+          isMoney: true,
+          render: (row) => (row.paid ? moneyText(row.paid, row.currency) : ""),
+        },
+        {
+          key: "open_amount",
+          label: "Kalan",
+          isMoney: true,
+          isAlwaysVisible: true,
+          render: (row) =>
+            row.open_amount === 0 || !isDebt(row.document_type) ? (
+              ""
+            ) : (
+              <strong>{moneyText(row.open_amount, row.currency)}</strong>
+            ),
+        },
+        {
+          key: "state",
+          label: "Durum",
+          render: (row) => {
+            const { label, tone } = stateOf(row.state);
+            return <StatusBadge tone={tone}>{label}</StatusBadge>;
           },
-        ]),
-    {
-      key: "document_type",
-      label: "Tür",
-      render: (row) => typeLabel(row.document_type),
-    },
-    { key: "date", label: "Tarih", render: (row) => formatDate(row.date) },
-    {
-      key: "due_date",
-      label: "Vade",
-      render: (row) =>
-        row.due_date === null || !isDebt(row.document_type)
-          ? "–"
-          : formatDate(row.due_date),
-    },
-    {
-      key: "payable",
-      label: "Tutar",
-      isMoney: true,
-      isAlwaysVisible: true,
-      render: (row) => moneyText(row.payable, row.currency),
-    },
-    {
-      key: "open_amount",
-      label: "Kalan",
-      isMoney: true,
-      render: (row) =>
-        row.open_amount === 0 || !isDebt(row.document_type)
-          ? "–"
-          : moneyText(row.open_amount, row.currency),
-    },
-    {
-      key: "state",
-      label: "Durum",
-      render: (row) => {
-        const { label, tone } = stateOf(row.state);
-        return <StatusBadge tone={tone}>{label}</StatusBadge>;
-      },
-    },
-  ]);
+        },
+        {
+          key: "document_type",
+          label: "Tür",
+          render: (row) => typeLabel(row.document_type),
+        },
+        {
+          key: "number",
+          label: "Belge no",
+          isAlwaysVisible: true,
+          render: (row) => row.number ?? "Taslak",
+        },
+        {
+          key: "date",
+          label: "Tarih",
+          render: (row) => formatDate(row.date),
+        },
+        {
+          key: "due_date",
+          label: "Vade",
+          render: (row) =>
+            row.due_date === null || !isDebt(row.document_type)
+              ? ""
+              : formatDate(row.due_date),
+        },
+        {
+          key: "phone",
+          label: "Telefon",
+          render: (row) => (row.phone === null ? "" : formatPhone(row.phone)),
+        },
+        {
+          key: "e_document_number",
+          label: "e-Belge no",
+          render: (row) => row.e_document_number ?? "",
+        },
+        { key: "note", label: "Not", render: (row) => row.note ?? "" },
+      ]
+    )
+  );
 
 /** What a line comes to as its price is written: price × quantity less its own discount. */
 const lineAmount = ({

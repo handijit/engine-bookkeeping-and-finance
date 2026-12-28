@@ -20,7 +20,11 @@ export {
   FIRST_CHEQUE_FORM,
 } from "./shared/cheque-form";
 export type { ChequeForm, ChequePart } from "./shared/cheque-form";
-export { DISPATCH_INVOICED, DOCUMENT_VOID } from "./shared/document-sql";
+export {
+  DISPATCH_INVOICED,
+  DOCUMENT_RETURNED,
+  DOCUMENT_VOID,
+} from "./shared/document-sql";
 export {
   DUE_DAY,
   DUE_LINE_SQL,
@@ -57,11 +61,14 @@ export {
   RUNNING_LABEL,
 } from "./shared/outputs";
 export {
+  BAR_FIGURES,
   DEFAULT_VAT_RATE,
   defineBookkeepingProgram,
   MENU_ITEMS,
 } from "./shared/program";
 export type {
+  BarFigure,
+  BarFigureId,
   MenuItemId,
   BookkeepingProgramDefinition,
   BookkeepingProgramSpec,

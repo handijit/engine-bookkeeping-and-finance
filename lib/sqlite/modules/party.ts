@@ -42,6 +42,7 @@ import {
   readPage,
   searchClause,
   textOf,
+  withColumns,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { newId, uniqueKey } from "@handijitcom/data";
@@ -49,10 +50,29 @@ import { z } from "zod";
 
 import { NOTHING_TO_OPEN, statementNames } from "../cancelled-names";
 import { PROMISE_TASK, promiseTitle } from "../card-names";
-import { hit, IN, refuse } from "../kit";
+import { createHandDebts } from "../hand-debt";
+import type { HandDebt } from "../hand-debt";
+import { ask, hit, IN, refuse } from "../kit";
 import { lateDuesOf } from "./schedules";
+import { askingOfTwins } from "../same-person";
 import { ACCOUNT_TARGET } from "../world";
 import type { BookkeepingWorld, StoredRow } from "../world";
+import { accountColumns } from "../list-columns";
+
+/** Whom the company owes: the accounts whose balance is on their side. */
+const CREDITORS = {
+  from: `party_balance b
+    JOIN party_account a ON a.id = b.account_id AND a.deleted_at IS NULL
+    JOIN party_contact c ON c.id = a.contact_id AND c.deleted_at IS NULL`,
+  where: { sql: "b.credit > b.debit", params: [] },
+};
+
+/** What the lira rows of "Borçlu olduklarımız" add up to. */
+const owedToOthers = (read: BookkeepingWorld["read"]): number =>
+  read.one<{ amount: number }>(
+    `SELECT COALESCE(SUM(b.credit - b.debit), 0) AS amount FROM ${CREDITORS.from}
+      WHERE ${CREDITORS.where.sql} AND a.currency = 'TRY'`
+  )?.amount ?? 0;
 
 /** The source of a line written by hand: its description names it in the statement. */
 const ENTRY_SOURCE = "bookkeeping.entry";
@@ -64,6 +84,13 @@ const withoutReason = (description: string): string => {
   return at < 0 ? description : description.slice(0, at).replace(/ · $/u, "");
 };
 const BASE_CURRENCY = "TRY";
+
+/** What a person writes of a debt of a customer's ("Borç yaz"). */
+const DEBT = {
+  amount: IN.amount,
+  date: IN.day.optional(),
+  description: z.string().trim().max(300).default(""),
+};
 
 const PROMISE_LABEL = "Ödeme sözü";
 
@@ -214,6 +241,41 @@ const partyModule = (
   const accountOf = (id: string) =>
     party.accounts.get(id as AccountId) ??
     refuse("NOT_FOUND", "Cari bulunamadı.", { field: "account" });
+
+  // --- Elle borç --------------------------------------------------------------------------
+  // The debts "Hızlı hareket" wrote are of the same source, so they are corrected here too.
+  const handDebts = createHandDebts({
+    data,
+    ledger,
+    source: ENTRY_SOURCE,
+    today: clock.today,
+  });
+  const ownerOf = (debt: string): string =>
+    read.one<{ account: string }>(
+      `SELECT account_id AS account FROM party_movement WHERE source_type = ? AND source_id = ?
+        ORDER BY created_at DESC, id DESC LIMIT 1`,
+      ENTRY_SOURCE,
+      debt
+    )?.account ?? refuse("NOT_FOUND", "Borç bulunamadı.");
+  const said = (debt: HandDebt | null): HandDebt | null =>
+    debt === null
+      ? null
+      : { ...debt, description: withoutReason(debt.description) };
+  const askOfLimit = (
+    account: string,
+    more: number,
+    accepted: readonly string[]
+  ): void => {
+    if (more <= 0) return;
+    const { exceeded } = world.riskOf(account, more);
+    ask(
+      accepted,
+      "over_limit",
+      exceeded
+        ? "Bu borç carinin risk limitini aşar. Yine de yazılsın mı?"
+        : null
+    );
+  };
 
   // --- Cari hareketi ----------------------------------------------------------------------
   const LIVE = "m.reversed_by IS NULL AND m.reversal_of IS NULL";
@@ -638,7 +700,11 @@ const partyModule = (
   return {
     ...record(CONTACT_GROUP as never, groups),
     ...record(TAG as never, tagRecordService(party, { context: data })),
-    ...record(ACCOUNT as never, contacts),
+    ...askingOfTwins(
+      record(ACCOUNT as never, withColumns(contacts, accountColumns(world))),
+      "party.account:save",
+      party
+    ),
     ...record(
       PERSON as never,
       contactPersonRecordService(party, { context: data, contacts })
@@ -701,6 +767,58 @@ const partyModule = (
             id
           );
         },
+      }),
+      "party.charge": operation({
+        input: z.object({ account: IN.id, ...DEBT, accept: IN.accept }),
+        write: true,
+        run: ({ accept: accepted, account, ...input }) => {
+          const { currency, id } = accountOf(account);
+          if (currency !== BASE_CURRENCY)
+            refuse(
+              "INVALID",
+              "Dövizli cariye borç Hızlı hareket'ten yazılır; orada kur sorulur."
+            );
+          askOfLimit(account, input.amount, accepted);
+          const written = handDebts.write(id, input);
+          settle(id);
+          return written;
+        },
+      }),
+      "party.charge.change": operation({
+        input: z.object({ debt: IN.id, ...DEBT, accept: IN.accept }),
+        write: true,
+        run: ({ accept: accepted, debt, ...input }) => {
+          const old = handDebts.get(debt);
+          const kept = old?.description ?? "";
+          const owner = ownerOf(debt);
+          askOfLimit(owner, input.amount - (old?.amount ?? 0), accepted);
+          const changed = handDebts.change(
+            debt,
+            {
+              ...input,
+              // Why the limit was passed stays with the line: the window does not show it.
+              description: `${input.description}${kept.slice(withoutReason(kept).length)}`,
+            },
+            accepted
+          );
+          settle(owner);
+          return said(changed);
+        },
+      }),
+      // What it was comes back with it: "Geri al" writes it again with `party.charge.change`.
+      "party.charge.reverse": operation({
+        input: z.object({ debt: IN.id, accept: IN.accept }),
+        write: true,
+        run: ({ accept: accepted, debt }) => {
+          const owner = ownerOf(debt);
+          const before = handDebts.reverse(debt, accepted);
+          settle(owner);
+          return said(before);
+        },
+      }),
+      "party.charge.get": operation({
+        input: z.object({ debt: IN.id }),
+        run: ({ debt }) => said(handDebts.get(debt)),
       }),
       "party.account.state": operation({
         input: accountInput,
@@ -767,6 +885,25 @@ const partyModule = (
         }),
         run: (query) =>
           ledger.debtors({ ...query, today: clock.today(), dueBy: "terms" }),
+      }),
+      // The other side of "Borçlular", with the columns of the accounts' own list.
+      "party.account.creditors": operation({
+        input: z.object({
+          search: z.string().max(200).default(""),
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(200).default(50),
+        }),
+        run: ({ limit, offset, search }) => {
+          const { rows, total } = readPage<{ id: string }>(data.db, {
+            select: "a.id",
+            from: CREDITORS.from,
+            where: allOf([CREDITORS.where, searchClause("c.search", search)]),
+            orderBy: "b.credit - b.debit DESC, a.id",
+            offset,
+            limit,
+          });
+          return { rows: rows.map(({ id }) => contacts.get(id)), total };
+        },
       }),
       "party.account.notes": operation({
         input: accountInput,
@@ -919,4 +1056,10 @@ const partyModule = (
 };
 
 export type { EntryInput, PartyFaces, StatementReader };
-export { createPartyFaces, createStatementReader, ENTRY_SOURCE, partyModule };
+export {
+  createPartyFaces,
+  createStatementReader,
+  ENTRY_SOURCE,
+  owedToOthers,
+  partyModule,
+};

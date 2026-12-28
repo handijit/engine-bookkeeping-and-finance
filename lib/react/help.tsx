@@ -14,8 +14,10 @@ const HELP: readonly HelpArticle<Route>[] = [
         adını yazın ya da barkodunu okutun; miktarı ve fiyatı satırın üstünde
         değiştirin. Yarım kalan faturayı Taslağı kaydet ile bırakabilirsiniz.
         Faturayı kes&apos;e basınca numara verilir, tutar carinin borcuna
-        yazılır, ürünler stoktan düşer. Kesilen fatura değişmez: yanlışsa iptal
-        edin ya da iadesini kesin.
+        yazılır, ürünler stoktan düşer. Kesilen fatura değişmez: yanlışsa Diğer
+        işlemler &gt; İptal et ve düzelt&apos;e basın; aynı satırlarla yeni bir
+        taslak açılır, yanlışı düzeltip kesin. Parası alınmışsa program geri
+        verip vermediğinizi sorar. Mal geri geldiyse iadesini kesin.
       </p>
     ),
     keywords: ["fatura", "satış", "taslak", "kesmek", "iptal", "iade"],
@@ -128,10 +130,10 @@ const HELP: readonly HelpArticle<Route>[] = [
     body: (
       <p>
         Vadeler sayfasında alınacak ve ödenecek ne varsa gününe göre listelenir;
-        satırdan Tahsil et ya da Öde ile kapatın. Yeni bir gün için
-        anlaştıysanız Ertele&apos;ye basıp nedenini yazın. Geciken sekmesinde
-        carileri işaretleyip Gecikme mektubu yazdır ile hepsinin mektubunu
-        birlikte basın.
+        satırdan ya da yukarıdaki Tahsil et ile kapatın, borcunuzu Öde ile. Yeni
+        bir gün için anlaştıysanız Ertele&apos;ye basıp nedenini yazın. Geciken
+        sekmesinde carileri işaretleyip Gecikme mektubu yazdır ile hepsinin
+        mektubunu birlikte basın.
       </p>
     ),
     keywords: ["vade", "ertelemek", "geciken", "takvim", "mektup"],

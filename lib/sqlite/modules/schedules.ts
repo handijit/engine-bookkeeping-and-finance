@@ -36,16 +36,23 @@ import {
   operationTable,
   rangeClause,
   searchClause,
+  withColumns,
 } from "@handijitcom/engine-kit/sqlite";
 import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { searchWords, uniqueKey } from "@handijitcom/data";
 import { z } from "zod";
 
-import { conditionOf, IN, readFound, refuse } from "../kit";
+import { conditionOf, HAPPENED, IN, readFound, refuse } from "../kit";
 import type { Reader } from "../kit";
 import type { BookkeepingWorld } from "../world";
 import { DOCUMENT_SOURCE } from "./billing";
 import type { TreasuryFaces } from "./treasury";
+import {
+  dueColumns,
+  phoneColumns,
+  recurringAccounts,
+  recurringPlaces,
+} from "../list-columns";
 
 const RUN = BILLING_SCHEDULE_RECORD_TYPES.recurringRun;
 const GENERAL_RULE = "Genel kural";
@@ -306,6 +313,7 @@ const schedulesModule = (
     expense: ({ occurrence, task }) => {
       const { category, place, vatRate } = templateOf(task);
       const { id } = entryWithin({
+        accept: HAPPENED,
         account: place as string,
         kind: "expense",
         category: category as string,
@@ -382,7 +390,7 @@ const schedulesModule = (
 
   /**
    * Writes what is due of the recurring records, each on its own: one that cannot be written (a
-   * locked month, a till without money) waits and says why, and the others are written.
+   * locked month, a till that was closed) waits and says why, and the others are written.
    */
   const runRecurring = (only: string | null) => {
     const asOf = clock.today();
@@ -553,8 +561,17 @@ const schedulesModule = (
   const pct = z.number().int().min(0).max(10_000);
   const days = z.number().int().min(0).max(365);
   return {
-    ...record(DUE as never, dues),
-    ...record(RECURRING as never, recurring),
+    ...record(
+      DUE as never,
+      withColumns(withColumns(dues, dueColumns(world)), phoneColumns(world))
+    ),
+    ...record(
+      RECURRING as never,
+      withColumns(
+        withColumns(recurring, recurringAccounts(world)),
+        recurringPlaces(world)
+      )
+    ),
     ...operationTable(operations, "schedules", {
       // The calendar: what each day brings and takes, in lira.
       "schedules.due.days": operation({
@@ -614,14 +631,16 @@ const schedulesModule = (
           amount: IN.amount.optional(),
           date: IN.day.optional(),
           rate: z.number().int().positive().nullable().default(null),
+          accept: IN.accept,
         }),
         // Taken back from the money's own page; the payment then waits again.
         write: true,
-        run: ({ amount, date = clock.today(), id, place, rate }) => {
+        run: ({ accept, amount, date = clock.today(), id, place, rate }) => {
           const { due, task } = plannedOf(id);
           const { category, vatRate } = templateOf(task);
           return {
             id: entryWithin({
+              accept,
               account: place,
               kind: "expense",
               category: category as string,

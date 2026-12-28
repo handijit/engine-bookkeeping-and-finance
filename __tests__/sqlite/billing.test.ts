@@ -201,10 +201,8 @@ describe("billing: a sale from its draft to its money", () => {
       lines: [goodsLine(vida, 30_000)],
     });
     expect(goods("vida").onHand).toBe(70_000);
-    expect(
-      books.refused("billing.document.cancel", { id, reason: "ab" })?.fields
-    ).toMatchObject([{ field: "reason", message: "İptal nedenini yazın." }]);
-    call("billing.document.cancel", { id, reason: "Yanlış cari" });
+    // The reason is asked for, never demanded.
+    call("billing.document.cancel", { id });
     expect(goods("vida").onHand).toBe(100_000);
     expect(view(id).state).toBe("cancelled");
     expect(books.tab("cancelled")).toEqual([id]);
@@ -344,7 +342,7 @@ describe("billing: purchases, dispatches and returns", () => {
       state: "issued",
       isReturnable: false,
     });
-    expect(view(id)).toMatchObject({ state: "paid", isReturnable: false });
+    expect(view(id)).toMatchObject({ state: "returned", isReturnable: false });
     expect(books.state(ada)["balance"]).toBe(0);
     expect(books.refused("billing.invoice.return", { id: back.id })?.code).toBe(
       "WRONG_STATUS"
@@ -558,6 +556,7 @@ describe("billing: the e-document and the records", () => {
       account: euro.id,
       amount: 100,
       rate: 50_000_000,
+      accept: ["over_debt"],
     });
     expect(books.call("billing.places", { currency: "EUR" })).toMatchObject([
       { kind: "cash" },
@@ -583,7 +582,7 @@ type Printed = {
 };
 
 describe("billing: what is printed", () => {
-  test("S20: an invoice ends with the cari's account line, kept as it was given", () => {
+  test("S20: an invoice tells what is paid for it and what is left, never the cari's older debts", () => {
     const books = openBilling();
     const { call, issue, view } = books;
     const ada = books.account("Ada", { opening_balance: 150_000 });
@@ -602,9 +601,15 @@ describe("billing: what is printed", () => {
       call("outputs.render", { output, record, layout });
     const { html, title } = print("invoice", id);
     expect(title).toBe(`Satış faturası ${view(id).number} · Ada`);
-    expect(html).toContain("Önceki borcunuz");
-    expect(html).toContain("1.500,00 TL borçlu");
-    expect(html).toContain("3.500,00 TL borçlu");
+    const money = (output: string): readonly (string | undefined)[] =>
+      ["Ödenen", "Kalan"].map(
+        (label) =>
+          new RegExp(`<td>${label}</td><td class="num">([^<]*)<`, "u").exec(
+            output
+          )?.[1]
+      );
+    expect(html).not.toMatch(/borcunuz|borçlu/u);
+    expect(money(html)).toEqual([undefined, "2.000,00 TL"]);
     // The opening is closed first: the invoice still owes the rest.
     call("billing.collect", {
       account: ada.id,
@@ -613,8 +618,15 @@ describe("billing: what is printed", () => {
     });
     expect(view(id)).toMatchObject({ state: "partial", openAmount: 170_000 });
     expect(books.state(ada)["balance"]).toBe(170_000);
-    call("billing.document.cancel", { id, reason: "Yanlış cari" });
-    expect(print("invoice", id, "A5").html).toMatch(/İPTAL EDİLDİ/u);
+    // The same paper printed later says how it stands that day.
+    expect(money(print("invoice", id).html)).toEqual([
+      "300,00 TL",
+      "1.700,00 TL",
+    ]);
+    call("billing.document.cancel", { id, money: "kept" });
+    const cancelled = print("invoice", id, "A5").html;
+    expect(cancelled).toMatch(/İPTAL EDİLDİ/u);
+    expect(money(cancelled)).toEqual([undefined, undefined]);
   });
 
   test("the company leaves out what the law does not ask for, and an issued paper keeps its own", () => {
@@ -643,21 +655,21 @@ describe("billing: what is printed", () => {
       choices: object;
       offered: string[];
     }>(DOCUMENT_CHOICE_CHANNELS.get, null);
-    expect(offered).toEqual(["logo", "phone", "signs", "vat", "note"]);
+    // No line has VAT on it: there is no column of it to leave out.
+    expect(offered).toEqual(["logo", "phone", "signs", "note"]);
     const choose = (chosen: object) =>
       books.call(DOCUMENT_CHOICE_CHANNELS.save, { ...choices, ...chosen });
-    choose({ signs: false, vat: false, note });
+    choose({ signs: false, note });
     const shown = (page: string) => {
       const root = /<body[^>]*>\s*<[^>]*>/u.exec(page)?.[0] ?? "";
       return {
         note: page.includes(note),
         signs: !root.includes("hd-without-signs"),
-        vat: !root.includes("hd-without-vat"),
       };
     };
     const all = (list: ReturnType<typeof papers>) =>
       Object.fromEntries(list.map(([is, id]) => [is, shown(html(is, id))]));
-    const whole = { note: false, signs: true, vat: true };
+    const whole = { note: false, signs: true };
     expect(all(before)).toEqual({
       proforma: whole,
       invoice: whole,
@@ -666,10 +678,10 @@ describe("billing: what is printed", () => {
     });
     const after = papers();
     const chosen = {
-      proforma: { note: true, signs: false, vat: false },
-      invoice: { note: true, signs: true, vat: true },
-      despatch: { note: true, signs: false, vat: true },
-      receipt: { note: true, signs: true, vat: true },
+      proforma: { note: true, signs: false },
+      invoice: { note: true, signs: true },
+      despatch: { note: true, signs: false },
+      receipt: { note: true, signs: true },
     };
     expect(all(after)).toEqual(chosen);
     // A draft follows the choice; the papers issued stay as they are.
@@ -706,6 +718,7 @@ describe("billing: what is printed", () => {
     const { id } = books.call<{ id: string }>("billing.collect", {
       account: books.account("Ada").id,
       amount: 5_000,
+      accept: ["over_debt"],
     });
     const item = { output: "receipt", record: id };
     const print = (asked: object = item) =>
@@ -753,6 +766,7 @@ describe("billing: what is printed", () => {
     const { id } = books.call<{ id: string }>("billing.collect", {
       account: ada.id,
       amount: 5_000,
+      accept: ["over_debt"],
     });
     expect(print("receipt", id).html).toContain("50,00 TL");
     expect(print("invoice", books.draft("sales_invoice", ada).id).title).toBe(
@@ -764,7 +778,7 @@ describe("billing: what is printed", () => {
     ).toBe("NOT_FOUND");
   });
 
-  test("a printed line adds up without VAT, on the page and on the company's own form", () => {
+  test("a printed line adds up on its own prices, and without VAT on the company's own form", () => {
     const books = openBilling();
     const ada = books.account("Ada");
     const id = books.issue("sales_invoice", ada, {
@@ -794,13 +808,13 @@ describe("billing: what is printed", () => {
         })
         .html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/gu, " ")
         .replace(/\s+/gu, " ");
-    // 3 × 100 = 300; 2 × 50 − 10 = 90, which the form, without a place for it, writes as 2 × 45.
-    expect(cells("A4")).toMatch(/Kahve.*100,00.*300,00.*Şeker.*50,00.*90,00/u);
+    // With VAT in the prices: 3 × 120 = 360; 2 × 60 − 12 = 108. The form is without VAT and has no
+    // place for a discount: 3 × 100 = 300, 2 × 45 = 90.
+    expect(cells("A4")).toMatch(/Kahve.*120,00.*360,00.*Şeker.*60,00.*108,00/u);
     expect(cells("form")).toMatch(
       /Kahve.*100,00.*300,00.*Şeker.*45,00.*90,00/u
     );
-    for (const layout of ["A4", "form"])
-      expect(cells(layout)).not.toMatch(/Kahve [^Ş]*120,00/u);
+    expect(cells("form")).not.toMatch(/Kahve [^Ş]*120,00/u);
   });
 
   test("the company's own form takes the values alone, moved where its printer needs them", () => {

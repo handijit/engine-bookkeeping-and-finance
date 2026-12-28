@@ -33,6 +33,27 @@ const MENU_ITEMS = Object.freeze([
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
 
+/** The figures the bottom bar can show, each of a list of the engine that opens with it. */
+const BAR_FIGURES = Object.freeze([
+  "receivable",
+  "payable",
+  "cash",
+  "bank",
+  "due-today",
+  "overdue",
+] as const);
+
+type BarFigureId = (typeof BAR_FIGURES)[number];
+type BarFigure = { readonly id: BarFigureId; readonly label: string };
+
+const DEFAULT_BAR: readonly BarFigure[] = Object.freeze([
+  { id: "receivable", label: "Alacak" },
+  { id: "payable", label: "Borç" },
+  { id: "cash", label: "Kasa" },
+  { id: "bank", label: "Banka" },
+  { id: "overdue", label: "Vadesi geçen" },
+]);
+
 /** The VAT rate a program starts with: %20, the general one. */
 const DEFAULT_VAT_RATE = 2_000;
 
@@ -62,6 +83,8 @@ type BookkeepingProgramSpec = {
    * staff and none of the documents bought with. Default everyone.
    */
   readonly accounts?: "customers" | "everyone";
+  /** The bottom bar's figures, in order, by the names the program gives them. */
+  readonly bar?: readonly BarFigure[];
   /** What the program adds to the engine; default nothing. */
   readonly sector?: BookkeepingSector | null;
 };
@@ -109,6 +132,7 @@ const defineBookkeepingProgram = ({
   pricesIncludeVat = false,
   vatRate = DEFAULT_VAT_RATE,
   accounts = "everyone",
+  bar = DEFAULT_BAR,
   sector = null,
 }: BookkeepingProgramSpec): BookkeepingProgramDefinition => {
   const points = sector?.points ?? {};
@@ -160,6 +184,7 @@ const defineBookkeepingProgram = ({
     pricesIncludeVat,
     vatRate,
     accounts,
+    bar,
     sector,
     terms,
     // The sector's own operations, records and reports name the sector as their module.
@@ -203,8 +228,10 @@ const defineBookkeepingProgram = ({
 };
 
 export type {
+  BarFigure,
+  BarFigureId,
   MenuItemId,
   BookkeepingProgramDefinition,
   BookkeepingProgramSpec,
 };
-export { DEFAULT_VAT_RATE, defineBookkeepingProgram, MENU_ITEMS };
+export { BAR_FIGURES, DEFAULT_VAT_RATE, defineBookkeepingProgram, MENU_ITEMS };

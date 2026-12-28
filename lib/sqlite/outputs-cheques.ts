@@ -77,7 +77,7 @@ ${field("Düzenlenme yeri ve tarihi", "{{place}}, {{issued | day}}", " hd-field-
 ${field("Ödeme yeri", "{{place}}")}
 </div>
 <div class="hd-boxes">
-${field("Düzenleyen (borçlu)", '{{debtor.name}}<br>{{debtor.address}}<br>VKN / TCKN: {{debtor.taxNumber | default:"–"}}', " hd-field--2")}
+${field("Düzenleyen (borçlu)", "{{debtor.name}}<br>{{#if debtor.address}}{{debtor.address}}<br>{{/if}}VKN / TCKN: {{debtor.taxNumber}}", " hd-field--2")}
 ${field("İmza", "&nbsp;<br>&nbsp;<br>&nbsp;")}
 </div>`,
 };
@@ -121,6 +121,14 @@ const registerChequeOutputs = ({
 
   outputs.register({
     code: OUTPUT.note,
+    fileName: (record) => {
+      const { partyName, serialNo } = chequeOf(record);
+      return {
+        of: partyName,
+        document: OUTPUT_NAMES[OUTPUT.note] as string,
+        detail: serialNo,
+      };
+    },
     layouts: { "A5-landscape": NOTE_TEMPLATE },
     title: (record) =>
       `${OUTPUT_NAMES[OUTPUT.note] as string} · ${chequeOf(record).serialNo}`,
@@ -189,6 +197,14 @@ const registerChequeOutputs = ({
     ) ?? refuse("NOT_FOUND", "Bordro bulunamadı.");
   outputs.register({
     code: OUTPUT.bordro,
+    fileName: (record) => {
+      const { bank, kind, number, party_name: party } = bordroOf(record);
+      return {
+        of: party ?? bank,
+        document: MONEY_TEXTS.batchKinds[kind],
+        detail: number,
+      };
+    },
     layouts: { A4: BORDRO_TEMPLATE },
     title: (record) => {
       const { kind, number } = bordroOf(record);

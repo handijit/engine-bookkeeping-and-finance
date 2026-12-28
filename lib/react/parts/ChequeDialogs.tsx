@@ -1,7 +1,7 @@
 import { fieldError, todayIso } from "@handijitcom/app-kit";
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
 import type { Load } from "@handijitcom/app-kit/program-react";
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { WriteFormDialog, useAcceptQuestion } from "@handijitcom/app-kit/react";
 import type {
   Cheque,
   ChequeDirection,
@@ -105,6 +105,7 @@ const ChequeEntryDialog: FC<ChequeEntryDialogProps> = ({
   onSaved,
 }) => {
   const { call, print, say, term } = useBooks();
+  const ask = useAcceptQuestion();
   const isTaken = direction === "received";
   const [account, setAccount] = useState<AccountRow | null>(known ?? null);
   const [kind, setKind] = useState<ChequeKind>("cheque");
@@ -143,25 +144,30 @@ const ChequeEntryDialog: FC<ChequeEntryDialogProps> = ({
     setSaving(true);
     setFailure(null);
     try {
-      const { bordro } = await call<{ readonly bordro: string }>(
-        isTaken ? "cheques.receive" : "cheques.issue",
-        {
-          account: account.id,
-          date,
-          rate: isForeign ? rate : null,
-          items: [
-            {
-              kind,
-              number: number.trim(),
-              due_date: due,
-              amount,
-              bank: bank.trim(),
-              drawer: drawer.trim(),
-              issue_date: isTaken ? null : date,
-            },
-          ],
-        }
+      const input = {
+        account: account.id,
+        date,
+        rate: isForeign ? rate : null,
+        items: [
+          {
+            kind,
+            number: number.trim(),
+            due_date: due,
+            amount,
+            bank: bank.trim(),
+            drawer: drawer.trim(),
+            issue_date: isTaken ? null : date,
+          },
+        ],
+      };
+      const written = await ask((yes) =>
+        call<{ readonly bordro: string }>(
+          isTaken ? "cheques.receive" : "cheques.issue",
+          { ...input, ...yes }
+        )
       );
+      if (written === null) return;
+      const { bordro } = written;
       toast.success(
         `${account.name}: ${kindOfCheque(kind).toLocaleLowerCase("tr-TR")} ${number.trim()} ${isTaken ? "alındı" : "verildi"}.`,
         {

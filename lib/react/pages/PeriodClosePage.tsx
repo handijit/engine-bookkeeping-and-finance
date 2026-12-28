@@ -15,6 +15,7 @@ import {
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   Alert,
+  Disclosure,
   Field,
   formatDate,
   FormGrid,
@@ -137,6 +138,8 @@ const PeriodClosePage: FC = () => {
   // The uniform chart's code is what most accountants use: written in, open to change.
   const valueOf = (line: CodeLine): string =>
     typed[codeKey(line)] ?? line.suggestion ?? "";
+  // A line without a code stops nothing: it is said which they are, and the accountant writes them.
+  const empty = missing.filter((line) => valueOf(line).trim() === "");
   const waiting =
     wait ??
     (check === null
@@ -154,11 +157,7 @@ const PeriodClosePage: FC = () => {
         // Nothing is locked before what stands in the month's way was on the screen.
         if (check === null)
           return "Ayın kayıtları hesaplanıyor; sonucu görünce yeniden basın.";
-        if (isEmpty) return nothing;
-        const empty = missing.filter((line) => valueOf(line).trim() === "");
-        return empty.length === 0
-          ? null
-          : `Hesap kodunu yazın: ${empty.map(({ label }) => label).join(", ")}.`;
+        return isEmpty ? nothing : null;
       }}
       reads={[load]}
       onSave={async () => {
@@ -249,28 +248,34 @@ const PeriodClosePage: FC = () => {
         )}
         {missing.length === 0 ? null : (
           <FormGridItem span={12}>
-            <Alert tone="warning">
-              Bu ayda geçen şu kalemlerin muhasebe kodu yok. Önerilen kodları
-              muhasebecinizle kontrol edin.
+            <Alert tone="info">
+              {empty.length === 0
+                ? "Muhasebe kodları tekdüzen hesap planından yazıldı; siz bir şey yazmayın. Muhasebeciniz başka kod isterse aşağıdan değiştirin."
+                : `Kodu boş olanlar: ${empty.map(({ label }) => label).join(", ")}. Dönem yine de kapanır; dosyada bu satırların kodu boş çıkar, muhasebeciniz doldurur.`}
             </Alert>
+            {/* The codes are the accountant's: they are opened by whoever has one to write. */}
+            <Disclosure key={period} variant="plain" summary="Muhasebe kodları">
+              <FormGrid>
+                {groupsOf(missing).map(([group, lines]) => (
+                  <Fragment key={group}>
+                    <FormGridItem span={12}>
+                      <Heading level={3} size="xs">
+                        {group}
+                      </Heading>
+                    </FormGridItem>
+                    <CodeCells
+                      lines={lines}
+                      valueOf={valueOf}
+                      onChange={(key, value) =>
+                        setTyped((all) => ({ ...all, [key]: value }))
+                      }
+                    />
+                  </Fragment>
+                ))}
+              </FormGrid>
+            </Disclosure>
           </FormGridItem>
         )}
-        {groupsOf(missing).map(([group, lines]) => (
-          <Fragment key={group}>
-            <FormGridItem span={12}>
-              <Heading level={3} size="xs">
-                {group}
-              </Heading>
-            </FormGridItem>
-            <CodeCells
-              lines={lines}
-              valueOf={valueOf}
-              onChange={(key, value) =>
-                setTyped((all) => ({ ...all, [key]: value }))
-              }
-            />
-          </Fragment>
-        ))}
         {isEmpty ? (
           <FormGridItem span={12}>
             <Alert tone="info">{nothing}</Alert>

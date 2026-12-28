@@ -19,6 +19,10 @@ type AccountRow = {
   readonly overdue: number;
   readonly last_movement: string | null;
   readonly is_over_limit: boolean;
+  readonly credit_limit: number | null;
+  /** What was last bought or sold. */
+  readonly last_work: string;
+  readonly group_name: string | null;
 };
 
 type AccountFieldProps = {
@@ -28,8 +32,8 @@ type AccountFieldProps = {
   readonly error?: string | undefined;
   /** An account the field does not offer (the one a duplicate is merged into). */
   readonly except?: string;
-  /** Opens a new card's dialog, offered under what was found. */
-  readonly onNew?: () => void;
+  /** Opens a new card's dialog, offered under what was found, with the name that was looked for. */
+  readonly onNew?: (name: string) => void;
   /** Left empty it says "Tümü" (a filter), or `placeholder` where it is a question. */
   readonly isOptional?: boolean;
   readonly placeholder?: string;
@@ -81,7 +85,7 @@ const AccountField: FC<AccountFieldProps> = ({
           value={value?.id ?? null}
           isClearable={isOptional}
           onChange={(id) => {
-            if (id === NEW) onNew?.();
+            if (id === NEW) onNew?.(/\p{L}/u.test(asked) ? asked : "");
             else onChange(all.find((account) => account.id === id) ?? null);
           }}
           onSearch={setSearch}

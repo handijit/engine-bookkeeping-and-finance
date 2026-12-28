@@ -65,6 +65,8 @@ const DUE = defineRecord({
       currency: OWN_CURRENCY,
       readOnly: true,
     },
+    contents: { kind: "text", label: "Ne için", readOnly: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
     currency: CURRENCY_FIELD,
     days_late: { kind: "integer", label: "Geciken gün", readOnly: true },
     state: {
@@ -104,6 +106,8 @@ const DUE = defineRecord({
       "due_date",
       "direction",
       "name",
+      "phone",
+      "contents",
       "kind",
       "reference",
       "description",
@@ -214,6 +218,12 @@ const RECURRING = defineRecord({
     end: { kind: "date", label: "Son gün" },
     is_active: { kind: "boolean", label: "Sürüyor", default: true },
     note: { kind: "text", label: "Not", maxLength: 500 },
+    account_name: {
+      kind: "text",
+      label: { term: "account" },
+      readOnly: true,
+    },
+    place_name: { kind: "text", label: "Nereden ödeniyor", readOnly: true },
     currency: CURRENCY_FIELD,
     next_on: { kind: "date", label: "Sıradaki gün", readOnly: true },
     state: {
@@ -243,6 +253,8 @@ const RECURRING = defineRecord({
     columns: [
       "name",
       "kind",
+      "account_name",
+      "place_name",
       "frequency",
       "start",
       "end",

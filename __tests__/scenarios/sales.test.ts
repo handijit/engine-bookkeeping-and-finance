@@ -114,7 +114,7 @@ test("S01, S02: a sale is collected in two, cancelled whole; another gives one l
   expect(state(ada)["balance"]).toBe(0);
 
   // The money stays the customer's: it waits as an advance for the next invoice.
-  call("billing.document.cancel", { id: sold, reason: "Yanlış müşteri" });
+  call("billing.document.cancel", { id: sold, money: "kept" });
   expect(view(sold).state).toBe("cancelled");
   expect(onHand("Vida")).toBe(100_000);
   expect(state(ada)["balance"]).toBe(-70_000);

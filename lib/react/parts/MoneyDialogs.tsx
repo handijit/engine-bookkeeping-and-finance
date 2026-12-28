@@ -30,6 +30,8 @@ type MoneyAccount = Readonly<Record<string, unknown>> & {
   readonly credit_limit: number | null;
   readonly available: number | null;
   readonly is_active: boolean;
+  readonly bank_name: string | null;
+  readonly iban: string | null;
 };
 
 /** The VAT rates in force today, none first. */
@@ -99,10 +101,23 @@ const EntryDialog: FC<EntryDialogProps> = ({
         onClose={onClose}
       />
     );
+  // The till first: what is spent or earned by hand is cash as a rule. A card machine pays for
+  // nothing, and nothing is earned into a credit card or a loan.
+  const offered = accounts
+    .filter(
+      ({ id, kind: of }) =>
+        id === account ||
+        !(kind === "expense" ? ["pos"] : ["credit_card", "loan"]).includes(of)
+    )
+    .sort(
+      (a, b) =>
+        Number(b.id === account) - Number(a.id === account) ||
+        Number(b.kind === "cash") - Number(a.kind === "cash")
+    );
   return (
     <ExpenseDialog
       kind={kind}
-      accounts={accounts}
+      accounts={offered}
       categories={categories.data.rows.map(({ id, path }) => ({
         id,
         name: path,
@@ -111,6 +126,7 @@ const EntryDialog: FC<EntryDialogProps> = ({
       today={todayIso()}
       port={{
         save: async ({
+          accept,
           accountId,
           amount,
           categoryId,
@@ -122,6 +138,7 @@ const EntryDialog: FC<EntryDialogProps> = ({
         }) => {
           const { id } = await call<{ id: string }>("treasury.quickExpense", {
             account: accountId,
+            accept,
             amount,
             category: categoryId,
             kind,
@@ -188,6 +205,7 @@ const MoveDialog: FC<MoveDialogProps> = ({ from, onClose, onSaved }) => {
             to_rate: input.toRate ?? null,
             date: input.date,
             description: input.description ?? null,
+            accept: input.accept,
           });
           toast.success("Virman yazıldı.");
           onSaved();

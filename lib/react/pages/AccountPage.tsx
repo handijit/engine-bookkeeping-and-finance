@@ -493,7 +493,7 @@ const DocumentsCard: FC<{
               id,
             })
           }
-          columns={documentColumns(null)}
+          columns={documentColumns(null, rows)}
         />
       )}
       <MoreRows list={list} />
@@ -534,7 +534,7 @@ const ChequesCard: FC<{
           onRowActivate={({ id }) =>
             navigation.navigate({ view: "cheque", id })
           }
-          columns={chequeColumns(null)}
+          columns={chequeColumns(null, rows)}
         />
       )}
       <MoreRows list={list} />
@@ -654,6 +654,12 @@ const AccountPage: FC<AccountPageProps> = ({
         }
       : null;
   };
+  const setStatus = (next: string, said: string): Promise<void> =>
+    act(
+      "party.account:save",
+      { id, version: account.version, status: next },
+      `${account.name} ${said}`
+    ).then(reload);
   // Money is asked of who owes; to who is owed, or only sells to us, it is paid.
   const isPaid = balance < 0 || (balance === 0 && account.kind === "supplier");
   const address = [account.address, account.district, account.city]
@@ -702,10 +708,7 @@ const AccountPage: FC<AccountPageProps> = ({
                     print({
                       output: OUTPUT.statement,
                       record: id,
-                      params: {
-                        from: `${state.today.slice(0, 4)}-01-01`,
-                        to: state.today,
-                      },
+                      params: {},
                     }),
                 },
               ]),
@@ -830,12 +833,27 @@ const AccountPage: FC<AccountPageProps> = ({
                   isWrite: true,
                 },
               ]),
-          {
-            id: "remove",
-            label: "Sil",
-            onSelect: () => setDialog("remove"),
-            isWrite: true,
-          },
+          // One with a history is never removed: it is put away, and taken out again.
+          account.status === "passive"
+            ? {
+                id: "active",
+                label: "Yeniden kullan",
+                onSelect: () => setStatus("active", "yeniden kullanımda."),
+                isWrite: true,
+              }
+            : account.last_movement === null
+              ? {
+                  id: "remove",
+                  label: "Sil",
+                  onSelect: () => setDialog("remove"),
+                  isWrite: true,
+                }
+              : {
+                  id: "passive",
+                  label: "Pasif yap",
+                  onSelect: () => setStatus("passive", "pasif yapıldı."),
+                  isWrite: true,
+                },
         ]}
         activeTabId={tab}
         onTabChange={(next) =>
@@ -937,16 +955,15 @@ const AccountPage: FC<AccountPageProps> = ({
                       }
                     />
                     <Value label="Grup" value={load.data?.group} />
-                    <Value
-                      label="Etiketler"
-                      value={
-                        load.data?.tags.length === 0
-                          ? "–"
-                          : load.data?.tags.map((tag) => (
-                              <Badge key={tag.id}>{tag.name}</Badge>
-                            ))
-                      }
-                    />
+                    {/* No new one is given: those of an older card are still read. */}
+                    {(load.data?.tags ?? []).length === 0 ? null : (
+                      <Value
+                        label="Etiketler"
+                        value={load.data?.tags.map((tag) => (
+                          <Badge key={tag.id}>{tag.name}</Badge>
+                        ))}
+                      />
+                    )}
                     <FormGridItem span={12}>
                       <ReadOnlyValue label="Adres" value={address || "–"} />
                     </FormGridItem>
@@ -963,7 +980,6 @@ const AccountPage: FC<AccountPageProps> = ({
             content: (
               <StatementCard
                 account={{ id, currency }}
-                today={state.today}
                 revision={revision}
                 onOpen={openLine}
               />

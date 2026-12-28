@@ -1,6 +1,6 @@
 import { fieldError, formatMoney, todayIso } from "@handijitcom/app-kit";
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { WriteFormDialog, useAcceptQuestion } from "@handijitcom/app-kit/react";
 import { addDays } from "@handijitcom/date";
 import {
   DateField,
@@ -41,8 +41,13 @@ type DueRow = {
   readonly description: string;
   readonly due_date: string;
   readonly original_date: string;
+  /** What it was for before anything came of it. */
+  readonly amount: number;
   readonly open_amount: number;
   readonly currency: string;
+  /** The goods of its invoice, "" when it is no invoice's. */
+  readonly contents: string | null;
+  readonly phone: string | null;
   readonly days_late: number;
   readonly state: "overdue" | "today" | "waiting";
 };
@@ -154,6 +159,7 @@ const PlannedPaymentDialog: FC<DueDialogProps> = ({
   onSaved,
 }) => {
   const { call } = useBooks();
+  const ask = useAcceptQuestion();
   const { currency, id, name, open_amount: planned } = due;
   const [amount, setAmount] = useState<number | null>(planned);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -192,7 +198,12 @@ const PlannedPaymentDialog: FC<DueDialogProps> = ({
     setSaving(true);
     setFailure(null);
     try {
-      await call("schedules.planned.pay", { id, place, amount, date, rate });
+      const input = { id, place, amount, date, rate };
+      const isPaid = await ask(async (yes) => {
+        await call("schedules.planned.pay", { ...input, ...yes });
+        return true;
+      });
+      if (isPaid === null) return;
       toast.success(
         `${name}: ${formatMoney(amount as never, currency)} ödendi.`
       );

@@ -237,6 +237,15 @@ describe("a product", () => {
 });
 
 describe("the light stock", () => {
+  it("numbers a depot whose code nobody wrote", () => {
+    const books = openShop();
+    const [one, two] = ["Arka depo", "Yan depo"].map((name) =>
+      books.save("catalog.warehouse", { name, kind: "warehouse" })
+    );
+    expect(one?.["code"]).not.toBe("");
+    expect(two?.["code"]).not.toBe(one?.["code"]);
+  });
+
   it("enters, leaves, moves between warehouses and is taken back", () => {
     const books = openShop();
     const tea = books.product("Çay", { opening_stock: 10 * ONE });

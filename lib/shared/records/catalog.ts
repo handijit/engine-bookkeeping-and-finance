@@ -86,6 +86,7 @@ const PRODUCT = defineRecord({
     },
     active: PRODUCT_FIELDS.active,
     on_hand: PRODUCT_FIELDS.on_hand,
+    group_name: { kind: "text", label: "Grup", readOnly: true },
     is_critical: { kind: "boolean", label: "Kritik", readOnly: true },
   },
   title: "name",
@@ -191,7 +192,7 @@ const WAREHOUSE = defineRecord({
   channel: "catalog.warehouse",
   terms: { one: "warehouse", many: "warehouse.plural" },
   fields: {
-    code: { kind: "code", label: "Kod", required: true, search: true },
+    code: { kind: "code", label: "Kod", search: true },
     name: {
       kind: "text",
       label: "Ad",

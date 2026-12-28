@@ -35,7 +35,11 @@ const openDays = () => {
       "billing.document.view",
       { id }
     );
-    call("billing.invoice.issue", { id, version: document.version });
+    call("billing.invoice.issue", {
+      id,
+      version: document.version,
+      accept: ["future_date"],
+    });
     return id;
   };
   const issue = (type: string, account: Id, more: object = {}): string =>
@@ -175,6 +179,7 @@ const WRITTEN: readonly [string, (days: Days) => () => unknown][] = [
         account: ada.id,
         amount: 100_000,
         document,
+        accept: ["over_debt"],
       });
       return () => call("treasury.movement.takeBack", { id });
     },
@@ -281,6 +286,7 @@ const WRITTEN: readonly [string, (days: Days) => () => unknown][] = [
               ? []
               : [{ session: summary.session.id, counted, note: "Eksik" }]
           ),
+          accept: ["large_difference"],
         });
       };
       close(9_999_000);

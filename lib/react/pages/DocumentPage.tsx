@@ -58,6 +58,7 @@ import type { FC, ReactNode } from "react";
 import { moneyText, useAct, useBooks, useRevision } from "../kit";
 import type { AccountRow } from "../parts/AccountField";
 import { isDebt, lineAmount, stateOf } from "../parts/documents";
+import { CancelDocumentDialog } from "../parts/CancelDocumentDialog";
 import { PaymentDialog } from "../parts/PaymentDialog";
 import type { Route } from "../routes";
 import { closedColumns } from "../parts/cells";
@@ -81,7 +82,14 @@ type DocumentView = {
   readonly isReturnable: boolean;
   /** Cancelling it leaves its sale, with its plan, its payments and its goods, as it is. */
   readonly keepsSale: boolean;
+  /** Its lines may start a new draft. */
+  readonly isCopyable: boolean;
   readonly payments: readonly Payment[];
+  /** The money that closed it, and the till or bank that is in; cancelling asks about it. */
+  readonly paidMoney: number;
+  /** What came of its debt in any way that is a payment. */
+  readonly paid: number;
+  readonly paidPlace: string | null;
   readonly links: readonly {
     readonly id: string;
     readonly label: string;
@@ -94,7 +102,7 @@ type DocumentView = {
     readonly cards: Readonly<Record<string, number>>;
   } | null;
 };
-type Dialog = "cancel" | "dispatch-no" | "form-no" | "pay";
+type Dialog = "cancel" | "fix" | "dispatch-no" | "form-no" | "pay";
 
 const CASH_MOVEMENT = "treasury.movement";
 const DOCUMENT = "commercialdocument.document";
@@ -103,7 +111,7 @@ const E_DOCUMENT_TYPES: readonly string[] = ["sales_invoice", "sales_return"];
 
 /** An issued document (RecordPage): its lines and totals, what was paid for it, what came of it. */
 const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
-  const { call, print, say, term } = useBooks();
+  const { call, print, term } = useBooks();
   const act = useAct();
   const client = useProgramClient();
   const texts = useCommercialDocumentTexts();
@@ -141,7 +149,8 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
       recordEDocument: (of, numbers) =>
         call("billing.invoice.eDocument", { id: of, ...numbers }),
     },
-    reload
+    reload,
+    () => navigation.navigate({ view: "settings", section: "company" })
   );
   const back = {
     label: term("document.plural"),
@@ -238,6 +247,26 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
           },
         ]
       : []),
+    ...(isLive && view.isCopyable
+      ? [
+          {
+            id: "fix",
+            label: "İptal et ve düzelt",
+            onSelect: () => setDialog("fix"),
+            isWrite: true,
+          },
+        ]
+      : []),
+    ...(!isLive && view.isCopyable
+      ? [
+          {
+            id: "again",
+            label: "Aynısını yeniden yaz",
+            onSelect: () => start("billing.document.copy", { id }),
+            isWrite: true,
+          },
+        ]
+      : []),
     ...(isLive
       ? [
           {
@@ -271,19 +300,21 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
     },
     {
       key: "price",
-      label: "Birim fiyat",
+      label: `Birim fiyat (KDV ${document.pricesIncludeVat ? "dahil" : "hariç"})`,
       isNumeric: true,
       render: (line) => formatPrice(line.unitPrice),
     },
-    {
-      key: "discount",
-      label: "İskonto",
-      isNumeric: true,
-      render: (line) =>
-        line.discountRates.length === 0
-          ? "–"
-          : line.discountRates.map((rate) => formatPct(rate)).join(" + "),
-    },
+    ...(document.lines.some(({ discountRates }) => discountRates.length > 0)
+      ? [
+          {
+            key: "discount",
+            label: "İskonto",
+            isNumeric: true,
+            render: (line: DocumentLine) =>
+              line.discountRates.map((rate) => formatPct(rate)).join(" + "),
+          },
+        ]
+      : []),
     // VAT is only told at the end, by its rates (Tutar).
     {
       key: "total",
@@ -374,11 +405,13 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
               <>
                 <ContentCard title="Bilgiler">
                   <FormGrid>
-                    {facts.map(([label, value]) => (
-                      <FormGridItem key={label} span={4}>
-                        <ReadOnlyValue label={label} value={value ?? "–"} />
-                      </FormGridItem>
-                    ))}
+                    {facts.map(([label, value]) =>
+                      value === null || value === "" ? null : (
+                        <FormGridItem key={label} span={4}>
+                          <ReadOnlyValue label={label} value={value} />
+                        </FormGridItem>
+                      )
+                    )}
                   </FormGrid>
                 </ContentCard>
                 <TableCard title="Satırlar">
@@ -449,7 +482,7 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
                             {
                               key: "number",
                               label: "Belge no",
-                              render: (row) => row.number ?? "–",
+                              render: (row) => row.number ?? "",
                             },
                             {
                               key: "amount",
@@ -476,7 +509,10 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
                     amount(label, value, kind === "total")
                 ),
                 ...(isDebt(type) && isLive
-                  ? amount("Kalan", openAmount, true)
+                  ? [
+                      ...amount("Ödenen", view.paid),
+                      ...amount("Kalan", openAmount, true),
+                    ]
                   : []),
               ]}
             />
@@ -493,32 +529,20 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
           onSaved={reload}
         />
       ) : null}
-      {dialog === "cancel" ? (
-        <PromptDialog
-          isOpen
+      {dialog === "cancel" || dialog === "fix" ? (
+        <CancelDocumentDialog
+          id={id}
+          number={number}
+          currency={currency}
+          isOurs={document.direction === "sales"}
+          keepsSale={view.keepsSale}
+          paid={view.paidMoney}
+          paidPlace={view.paidPlace}
+          isFixing={dialog === "fix"}
           onClose={close}
-          title={`${number} iptal edilsin mi?`}
-          description={
-            view.keepsSale
-              ? "Yalnız fatura iptal edilir ve listede İptal olarak kalır. Satış, taksitleri, alınan ödemeler ve stok değişmez; satışın sayfasından yeniden fatura kesin."
-              : say(
-                  "Belge listede İptal olarak kalır; borcu ve stok çıkışı geri alınır, ödenen para carinin avansına döner."
-                )
-          }
-          label="İptal nedeni"
-          isRequired
-          maxLength={300}
-          submitLabel="Belgeyi iptal et"
-          cancelLabel="Vazgeç"
-          onSubmit={async (reason) => {
-            if (
-              await act(
-                "billing.document.cancel",
-                { id, reason },
-                `${number} iptal edildi.`
-              )
-            )
-              done();
+          onCancelled={(draft) => {
+            if (draft === null) done();
+            else land({ view: "document-edit", id: draft });
           }}
         />
       ) : null}

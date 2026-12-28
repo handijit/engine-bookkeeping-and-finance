@@ -1,3 +1,4 @@
+import type { OutputName } from "@handijitcom/doc-template/sqlite";
 import {
   formatMoney,
   formatPct,
@@ -137,6 +138,7 @@ const templateOf = (
 
 type Drawn = {
   readonly title: string;
+  readonly fileName?: OutputName;
   readonly html: string;
   readonly widthMm: number;
   readonly heightMm: number;
@@ -210,6 +212,11 @@ const drawForm = (
   );
   return {
     title: `Matbu fatura · ${document.number ?? "Taslak"}`,
+    fileName: {
+      of: document.party?.name ?? null,
+      document: "Matbu fatura",
+      detail: document.number ?? "Taslak",
+    },
     html: page.html,
     widthMm: page.widthMm,
     heightMm: page.heightMm,

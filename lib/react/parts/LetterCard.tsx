@@ -32,7 +32,7 @@ import { useState } from "react";
 import type { FC } from "react";
 
 import { balanceText, useAct, useBooks, useList, useRevision } from "../kit";
-import { closedColumns } from "./cells";
+import { closedColumns, filledColumns } from "./cells";
 
 type Letter = {
   readonly id: string;
@@ -278,70 +278,77 @@ const LetterCard: FC<LetterCardProps> = ({ account, revision, onWrite }) => {
             onRowActivate={(row) =>
               print({ output: OUTPUT.letter, record: row.id })
             }
-            columns={closedColumns("final", [
-              {
-                key: "as_of",
-                label: "Mutabakat tarihi",
-                isAlwaysVisible: true,
-                render: (row) => formatDate(row.as_of),
-              },
-              {
-                key: "balance",
-                label: "Kalan borç",
-                isNumeric: true,
-                render: (row) => balanceText(row.balance, row.currency),
-              },
-              {
-                key: "response",
-                label: "Yanıt",
-                render: (row) => (
-                  <StatusBadge tone={RESPONSES[row.response].tone}>
-                    {RESPONSES[row.response].label}
-                  </StatusBadge>
-                ),
-              },
-              {
-                key: "answered",
-                label: "Bildirilen bakiye",
-                isNumeric: true,
-                render: (row) =>
-                  row.response_amount === null
-                    ? "–"
-                    : balanceText(row.response_amount, row.currency),
-              },
-              {
-                key: "note",
-                label: "Not",
-                render: (row) => row.response_note ?? "–",
-              },
-              {
-                key: "actions",
-                srLabel: "İşlemler",
-                align: "end",
-                isAlwaysVisible: true,
-                render: (row) =>
-                  row.response !== "pending" ? null : (
-                    <>
-                      <WriteButton
-                        type="button"
-                        variant={UIVariant.SECONDARY}
-                        size={UISize.SMALL}
-                        onClick={() => setAnswering(row)}
-                      >
-                        Yanıtı yaz
-                      </WriteButton>{" "}
-                      <WriteButton
-                        type="button"
-                        variant={UIVariant.GHOST}
-                        size={UISize.SMALL}
-                        onClick={() => setRemoving(row)}
-                      >
-                        Sil
-                      </WriteButton>
-                    </>
-                  ),
-              },
-            ])}
+            columns={closedColumns(
+              "final",
+              filledColumns(
+                rows,
+                ["response_amount", "response_note"],
+                [
+                  {
+                    key: "as_of",
+                    label: "Mutabakat tarihi",
+                    isAlwaysVisible: true,
+                    render: (row) => formatDate(row.as_of),
+                  },
+                  {
+                    key: "balance",
+                    label: "Kalan borç",
+                    isNumeric: true,
+                    render: (row) => balanceText(row.balance, row.currency),
+                  },
+                  {
+                    key: "response",
+                    label: "Yanıt",
+                    render: (row) => (
+                      <StatusBadge tone={RESPONSES[row.response].tone}>
+                        {RESPONSES[row.response].label}
+                      </StatusBadge>
+                    ),
+                  },
+                  {
+                    key: "response_amount",
+                    label: "Bildirilen bakiye",
+                    isNumeric: true,
+                    render: (row) =>
+                      row.response_amount === null
+                        ? ""
+                        : balanceText(row.response_amount, row.currency),
+                  },
+                  {
+                    key: "response_note",
+                    label: "Not",
+                    render: (row) => row.response_note ?? "",
+                  },
+                  {
+                    key: "actions",
+                    srLabel: "İşlemler",
+                    align: "end",
+                    isAlwaysVisible: true,
+                    render: (row) =>
+                      row.response !== "pending" ? null : (
+                        <>
+                          <WriteButton
+                            type="button"
+                            variant={UIVariant.SECONDARY}
+                            size={UISize.SMALL}
+                            onClick={() => setAnswering(row)}
+                          >
+                            Yanıtı yaz
+                          </WriteButton>{" "}
+                          <WriteButton
+                            type="button"
+                            variant={UIVariant.GHOST}
+                            size={UISize.SMALL}
+                            onClick={() => setRemoving(row)}
+                          >
+                            Sil
+                          </WriteButton>
+                        </>
+                      ),
+                  },
+                ]
+              )
+            )}
           />
         )}
       </TableCard>

@@ -37,7 +37,7 @@ import type {
 } from "@handijitcom/matching";
 import { z } from "zod";
 
-import { IN, refuse } from "../kit";
+import { HAPPENED, IN, refuse } from "../kit";
 import type { BookkeepingWorld } from "../world";
 import type { BillingFaces } from "./billing";
 import type { TreasuryFaces } from "./treasury";
@@ -552,6 +552,7 @@ const reconciliationModule = (
       }
       case "account":
         return moneyWithin({
+          accept: HAPPENED,
           way: isIn ? "in" : "out",
           account: target.account,
           amount,
@@ -564,6 +565,7 @@ const reconciliationModule = (
         }).id as MovementId;
       case "category":
         return entryWithin({
+          accept: HAPPENED,
           account: accountId,
           kind: isIn ? "income" : "expense",
           category: target.category,
@@ -589,6 +591,7 @@ const reconciliationModule = (
           );
         const bank = accountId as TreasuryAccountId;
         const legs = treasury.transfer({
+          accept: HAPPENED,
           fromAccountId: isIn ? other.id : bank,
           toAccountId: isIn ? bank : other.id,
           amount: amount as never,

@@ -8,11 +8,11 @@ import {
   CHEQUE_KINDS,
   CHEQUE_STATES,
 } from "@handijitcom/engine-bookkeeping-and-finance";
-import { formatDate, StatusBadge } from "@handijitcom/ui";
+import { formatDate, formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
 
 import { moneyText } from "../kit";
-import { closedColumns } from "./cells";
+import { closedColumns, filledColumns } from "./cells";
 
 /** A cheque or note as Çek ve senet and a cari's page list it. */
 type ChequeRow = {
@@ -29,6 +29,9 @@ type ChequeRow = {
   readonly currency: string;
   readonly place: string;
   readonly status: ChequeStatus;
+  readonly branch: string;
+  readonly phone: string | null;
+  readonly note: string;
 };
 
 const TONES: Readonly<Record<ChequeStatus, StatusTone>> = {
@@ -116,31 +119,31 @@ const sharedMoves = (
   );
 };
 
-/** The columns of a list of cheques; on a cari's own page its name is not repeated. */
+/** Whose, how much, where it stands and when it falls due; then the paper itself. */
 const allColumns = (account: string | null): DataTableColumn<ChequeRow>[] => [
+  ...(account === null
+    ? []
+    : [
+        {
+          key: "party_name",
+          label: account,
+          isAlwaysVisible: true,
+          render: (row: ChequeRow) => row.party_name,
+        },
+      ]),
+  {
+    key: "amount",
+    label: "Tutar",
+    isMoney: true,
+    isAlwaysVisible: true,
+    render: (row) => moneyText(row.amount, row.currency),
+  },
   {
     key: "due_date",
     label: "Vade",
     isAlwaysVisible: true,
     render: (row) => formatDate(row.due_date),
   },
-  {
-    key: "number",
-    label: "Evrak",
-    isAlwaysVisible: true,
-    render: (row) => `${kindOfCheque(row.kind)} ${row.number}`,
-  },
-  ...(account === null
-    ? []
-    : [
-        {
-          key: "party",
-          label: account,
-          render: (row: ChequeRow) => row.party_name || "–",
-        },
-      ]),
-  { key: "bank", label: "Banka", render: (row) => row.bank || "–" },
-  { key: "place", label: "Nerede", render: (row) => row.place || "–" },
   {
     key: "status",
     label: "Durum",
@@ -149,22 +152,45 @@ const allColumns = (account: string | null): DataTableColumn<ChequeRow>[] => [
       return <StatusBadge tone={tone}>{label}</StatusBadge>;
     },
   },
+  { key: "place", label: "Nerede", render: (row) => row.place },
+  { key: "kind", label: "Tür", render: (row) => kindOfCheque(row.kind) },
   {
-    key: "amount",
-    label: "Tutar",
-    isMoney: true,
+    key: "number",
+    label: "Evrak no",
     isAlwaysVisible: true,
-    render: (row) => moneyText(row.amount, row.currency),
+    render: (row) => row.number,
   },
+  {
+    key: "drawer",
+    label: "Keşideci ya da borçlu",
+    render: (row) => row.drawer,
+  },
+  { key: "bank", label: "Banka", render: (row) => row.bank },
+  { key: "branch", label: "Şube", render: (row) => row.branch },
+  {
+    key: "phone",
+    label: "Telefon",
+    render: (row) => (row.phone === null ? "" : formatPhone(row.phone)),
+  },
+  { key: "note", label: "Not", render: (row) => row.note },
 ];
-/** `hidden`: the columns a list says already by what it holds. */
+/**
+ * The columns of a list of cheques; on a cari's own page its name is not repeated. `hidden`: the
+ * columns a list says already by what it holds.
+ */
 const chequeColumns = (
   account: string | null,
+  rows: readonly ChequeRow[],
   hidden: readonly string[] = []
 ): DataTableColumn<ChequeRow>[] =>
-  closedColumns("final", allColumns(account)).filter(
-    ({ key }) => !hidden.includes(key as string)
-  );
+  closedColumns(
+    "final",
+    filledColumns(
+      rows,
+      ["place", "drawer", "bank", "branch", "phone", "note"],
+      allColumns(account)
+    )
+  ).filter(({ key }) => !hidden.includes(key as string));
 
 export type { ChequeRow };
 export { chequeColumns, chequeState, kindOfCheque, MOVES, nextOf, sharedMoves };

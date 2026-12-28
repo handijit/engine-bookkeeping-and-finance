@@ -6,10 +6,8 @@ import {
   balanceInWords,
   PARTY_TEXTS,
 } from "@handijitcom/domain-party";
-import { ACCOUNT_LINE_PARTIAL, accountLine } from "@handijitcom/domain-party";
 import type {
   AccountId,
-  AccountLine,
   ContactId,
   PartyTexts,
 } from "@handijitcom/domain-party";
@@ -39,7 +37,6 @@ import {
   FORM_TRIAL,
   MONEY_TEXTS,
   OUTPUT,
-  PLAN_LINES,
   OUTPUT_NAMES,
   RUNNING_LABEL,
   SETTING,
@@ -49,9 +46,11 @@ import type { InvoiceForm } from "@handijitcom/engine-bookkeeping-and-finance";
 import { drawCalibration, drawForm } from "./form";
 import { refuse } from "./kit";
 import { numberOf, TYPE_LABELS } from "./modules/billing";
+import type { BillingFaces } from "./modules/billing";
 import { lateDuesOf } from "./modules/schedules";
 import type { StatementReader } from "./modules/party";
 import { registerChequeOutputs } from "./outputs-cheques";
+import { daysOf } from "./file-names";
 import type { BookkeepingWorld } from "./world";
 
 /** What a paper is called where the record's own name would mislead: a dispatch prints no irsaliye. */
@@ -77,8 +76,8 @@ const field = (label: string, value: string, look = ""): string =>
 
 const PARTY_BOXES = `<div class="hd-boxes">
 ${field("Cari", "{{party.name}}", " hd-field--2")}
-${field("VKN / TCKN", '{{party.taxNumber | default:"–"}}')}
-${field("Vergi dairesi", '{{party.taxOffice | default:"–"}}')}
+{{#if party.taxNumber}}${field("VKN / TCKN", "{{party.taxNumber}}")}{{/if}}
+{{#if party.taxOffice}}${field("Vergi dairesi", "{{party.taxOffice}}")}{{/if}}
 </div>`;
 
 /** Mutabakat mektubu: the balance asked about, and the place the other side answers in. */
@@ -117,15 +116,15 @@ const CARD_TEMPLATE: TemplateDefinition = {
 ${PARTY_BOXES}
 <div class="hd-section">02 · İLETİŞİM</div>
 <div class="hd-boxes">
-${field("Telefon", '{{party.phone | phone | default:"–"}}')}
-${field("E-posta", '{{party.email | default:"–"}}', " hd-field--2")}
-${field("Adres", '{{party.address | default:"–"}}', " hd-field--2")}
+{{#if party.phone}}${field("Telefon", "{{party.phone | phone}}")}{{/if}}
+{{#if party.email}}${field("E-posta", "{{party.email}}", " hd-field--2")}{{/if}}
+{{#if party.address}}${field("Adres", "{{party.address}}", " hd-field--2")}{{/if}}
 </div>
 <div class="hd-section">03 · BAKİYE VE LİMİT</div>
 <div class="hd-boxes">
 ${field("Tür", "{{kind}}")}
 ${field("Güncel bakiye", "{{balance}}", " hd-field--key")}
-${field("Risk limiti", '{{limit | default:"–"}}')}
+{{#if limit}}${field("Risk limiti", "{{limit}}")}{{/if}}
 </div>
 {{#if persons}}
 <div class="hd-section">04 · YETKİLİLER</div>
@@ -165,23 +164,30 @@ ${field("Mektup tarihi", "{{today | day}}")}
 ${field("Geciken toplam", "{{total | money:currency}}", " hd-field--key hd-field--2")}
 </div>
 <p>Bu tutarı en kısa sürede ödemenizi rica ederiz. Ödemenizi yaptıysanız bu mektubu dikkate almayınız.</p>
+{{> payment}}
 <div class="hd-boxes">
 ${field("Kaşe ve imza", "&nbsp;", " hd-field--2")}
 </div>
 {{> footer}}`,
 };
 
-/** What a sector's own printouts say as the engine's do. */
-type OutputFaces = {
-  /** "Önceki borcunuz + Bu belge − Ödenen" of an issued document; null when it owes nothing. */
-  readonly accountLineOf: (document: string) => AccountLine | null;
-};
+/**
+ * What was paid for the paper's own work and what is left of it, as it stands when it is printed.
+ * The cari's other debts are on the account statement only.
+ */
+const OWN_MONEY = `{{#if money}}
+<table class="hd-totals">
+{{#if money.paid}}<tr><td>Ödenen</td><td class="num">{{money.paid | money:money.currency}}</td></tr>{{/if}}
+{{#if money.left}}<tr><td>Kalan</td><td class="num">{{money.left | money:money.currency}}</td></tr>{{/if}}
+</table>
+{{/if}}`;
 
 /** The printed outputs of the modules: the statement, the letter and the cari's card. */
 const registerOutputs = (
   world: BookkeepingWorld,
-  statementOf: StatementReader
-): OutputFaces => {
+  statementOf: StatementReader,
+  { openDebtsOf, returnedOf }: Pick<BillingFaces, "openDebtsOf" | "returnedOf">
+): void => {
   const {
     clock,
     documents,
@@ -252,6 +258,11 @@ const registerOutputs = (
 
   outputs.register({
     code: OUTPUT.statement,
+    fileName: (record, params) => ({
+      of: accountOf(record).card.name,
+      document: program.outputNames[OUTPUT.statement] as string,
+      detail: daysOf(params, clock.today()),
+    }),
     layouts: {
       A4: accountStatementTemplate({
         key: "bookkeeping.account-statement",
@@ -274,12 +285,12 @@ const registerOutputs = (
       };
     },
     excel: (record, params) => {
-      const { fileName, tables } = accountStatementFile({
+      const { tables } = accountStatementFile({
         statement: statementOf(record, rangeOf(params)),
         today: clock.today(),
         texts: statementTexts,
       });
-      return { fileName, tables };
+      return { tables };
     },
   });
 
@@ -297,6 +308,11 @@ const registerOutputs = (
     ) ?? refuse("NOT_FOUND", "Mektup bulunamadı.");
   outputs.register({
     code: OUTPUT.letter,
+    fileName: (record, _params, printed) => ({
+      of: (printed["party"] as { name: string }).name,
+      document: program.outputNames[OUTPUT.letter] as string,
+      detail: letterOf(record).as_of,
+    }),
     layouts: { A4: said(LETTER_TEMPLATE) },
     title: (_record, _params, printed) =>
       titled(OUTPUT.letter, (printed["party"] as { name: string }).name),
@@ -326,6 +342,11 @@ const registerOutputs = (
 
   outputs.register({
     code: OUTPUT.lateness,
+    fileName: (record) => ({
+      of: accountOf(record).card.name,
+      document: program.outputNames[OUTPUT.lateness] as string,
+      detail: clock.today(),
+    }),
     layouts: { A4: said(LATENESS_TEMPLATE) },
     title: (record) => titled(OUTPUT.lateness, accountOf(record).card.name),
     data: (record, company) => {
@@ -355,6 +376,10 @@ const registerOutputs = (
 
   outputs.register({
     code: OUTPUT.accountCard,
+    fileName: (record) => ({
+      of: accountOf(record).card.name,
+      document: program.outputNames[OUTPUT.accountCard] as string,
+    }),
     layouts: { A4: said(CARD_TEMPLATE) },
     title: (record) =>
       program.say(titled(OUTPUT.accountCard, "")) + accountOf(record).card.name,
@@ -388,34 +413,20 @@ const registerOutputs = (
 
   const documentOf = (id: string): CommercialDocument =>
     documents.get(id) ?? refuse("NOT_FOUND", "Belge bulunamadı.");
-  /** Önceki borcunuz + Bu belge − Ödenen: on what a customer owes for, once it is issued. */
-  const accountOfDocument = ({
-    accountId,
-    id,
-    movementId,
-    totals,
-    type,
-  }: CommercialDocument): AccountLine | null => {
-    if (accountId === null || !COLLECTED_TYPES.includes(type)) return null;
-    // Its own debt, or the lines of the plan that wrote it.
-    const own =
-      movementId !== null
-        ? [id]
-        : read
-            .all<{ id: string }>(
-              `SELECT pa.id FROM ${PLAN_LINES} AND pa.source_id = ?`,
-              id
-            )
-            .map((line) => line.id);
-    return own.length === 0
-      ? null
-      : accountLine(statementOf(accountId, {}), {
-          document: totals.payable,
-          own,
-        });
+  /** What was paid of a document the customer owes for, and what is left of it. */
+  const moneyOfDocument = (document: CommercialDocument) => {
+    const { currency, id, status, storedStatus, totals, type } = document;
+    if (
+      storedStatus !== "final" ||
+      status === "cancelled" ||
+      !COLLECTED_TYPES.includes(type)
+    )
+      return null;
+    const left = openDebtsOf(id).reduce((sum, { open }) => sum + open, 0);
+    return { currency, left, paid: totals.payable - left - returnedOf(id) };
   };
   const templates = commercialDocumentTemplates(undefined, {
-    beforeFooter: ACCOUNT_LINE_PARTIAL,
+    beforeFooter: OWN_MONEY,
   });
   const onSmallPaper = (template: TemplateDefinition): TemplateDefinition => ({
     ...template,
@@ -430,6 +441,16 @@ const registerOutputs = (
       code,
       layouts,
       choices: DOCUMENT_RULES[code] ?? {},
+      fileName: (record) => {
+        const document = documentOf(record);
+        return {
+          of: document.party?.name ?? null,
+          document:
+            PRINTED_NAMES[document.type] ??
+            (TYPE_LABELS.get(document.type) as string),
+          detail: numberOf(document),
+        };
+      },
       title: (record) => {
         const document = documentOf(record);
         return [
@@ -441,22 +462,22 @@ const registerOutputs = (
       },
       data: (record, company) => {
         const document = documentOf(record);
-        return {
-          // A document the other side numbered is printed by that number.
-          ...commercialDocumentPrintData(
-            { ...document, number: document.number && numberOf(document) },
-            { company }
-          ),
-          account: accountOfDocument(document),
-        };
+        // A document the other side numbered is printed by that number.
+        return commercialDocumentPrintData(
+          { ...document, number: document.number && numberOf(document) },
+          { company }
+        );
       },
       frozen: (record) => documentOf(record).storedStatus === "final",
       live: (record) => {
         const document = documentOf(record);
-        return commercialDocumentLiveData({
-          ...document,
-          number: document.number && numberOf(document),
-        });
+        return {
+          ...commercialDocumentLiveData({
+            ...document,
+            number: document.number && numberOf(document),
+          }),
+          money: moneyOfDocument(document),
+        };
       },
     });
   };
@@ -483,6 +504,10 @@ const registerOutputs = (
   const receiptOf = (id: string) => treasury.receiptData(id as MovementId);
   outputs.register({
     code: OUTPUT.receipt,
+    fileName: (record) => {
+      const { number, partyName } = receiptOf(record);
+      return { of: partyName, document: "Makbuz", detail: number };
+    },
     layouts: { A5: receipt, "receipt-80": receiptRoll },
     title: (record) => {
       const { number, partyName } = receiptOf(record);
@@ -498,16 +523,33 @@ const registerOutputs = (
   const sessionOf = (id: string) => treasury.sessionSummary(id as SessionId);
   outputs.register({
     code: OUTPUT.cashClose,
+    fileName: (record) => {
+      const { account, session } = sessionOf(record);
+      return {
+        of: account.name,
+        document: program.outputNames[OUTPUT.cashClose] as string,
+        detail: session.openingDate,
+      };
+    },
     layouts: { A4: closing, "receipt-80": closingRoll },
     title: (record) => titled(OUTPUT.cashClose, sessionOf(record).account.name),
     data: (record, company) =>
       sessionPrintData(sessionOf(record), { company, texts: MONEY_TEXTS }),
-    frozen: (record) => sessionOf(record).session.status === "closed",
+    frozen: (record) => {
+      const { closedAt } = sessionOf(record).session;
+      if (closedAt === null) return false;
+      // Closed again after it was opened again: the count of then has a paper of its own.
+      const isLater =
+        read.one(
+          `SELECT 1 AS found FROM doctemplate_print
+             WHERE output = ? AND record_id = ? AND document = '' AND created_at < ?`,
+          OUTPUT.cashClose,
+          record,
+          closedAt
+        ) !== undefined;
+      return isLater ? closedAt : true;
+    },
   });
-  return {
-    accountLineOf: (document) => accountOfDocument(documentOf(document)),
-  };
 };
 
-export type { OutputFaces };
 export { registerOutputs };

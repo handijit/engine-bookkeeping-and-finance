@@ -31,6 +31,7 @@ import {
   fieldOf,
   operation,
   operationTable,
+  withColumns,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
@@ -38,6 +39,7 @@ import { z } from "zod";
 import { hit, IN, refuse } from "../kit";
 import { COUNT_STOCK, HAND_STOCK, OPENING_STOCK } from "../world";
 import type { BookkeepingWorld } from "../world";
+import { productColumns } from "../list-columns";
 
 /** Goods entering or leaving a warehouse inside the caller's transaction. */
 type StockMoveInput = {
@@ -212,7 +214,10 @@ const catalogModule = (
     },
   }) as unknown as RecordService;
 
-  const productOps = record(PRODUCT as never, products);
+  const productOps = record(
+    PRODUCT as never,
+    withColumns(products, productColumns(world))
+  );
   /** What a mapped cell of a row that comes in says of a field; null when it says nothing. */
   const importCell = (
     { mapping, rows }: RecordImportRequest,
@@ -328,6 +333,13 @@ const catalogModule = (
       kind: row.kind,
       value: row.value,
     }));
+  /** Nobody needs a depot's code, so an unwritten one is the first free number. */
+  const freeWarehouseCode = (): string => {
+    const taken = new Set(stock.warehouses.list().map(({ code }) => code));
+    let next = 1;
+    while (taken.has(String(next))) next += 1;
+    return String(next);
+  };
   const warehouses: RecordService = {
     list: (query) => listed(warehouseRows(), query),
     get: (id) => warehouseRows().find((row) => row.id === id) ?? null,
@@ -336,7 +348,7 @@ const catalogModule = (
       return stock.warehouses.save({
         id: id as WarehouseId | null,
         ...(version === null ? {} : { version }),
-        code: value("code") as string,
+        code: (value("code") as string | null) || freeWarehouseCode(),
         name: value("name") as string,
         kind: value("kind") as "store" | "warehouse",
       });

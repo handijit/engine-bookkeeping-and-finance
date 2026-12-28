@@ -104,6 +104,7 @@ describe("what falls due", () => {
     call("billing.collect", {
       account: books.account("Demir").id,
       amount: 1_000,
+      accept: ["over_debt"],
     });
     expect(
       dues().map(
@@ -322,18 +323,15 @@ describe("the records that repeat", () => {
     repeat({ name: "Bakım", ...care });
     repeat({ name: "Danışmanlık", ...care, vat_rate: 1_000 });
     repeat({ name: "Su", kind: "expense", place: till.id, vat_rate: 100 });
-    const big = repeat({
-      name: "Vergi",
-      kind: "expense",
-      place: till.id,
-      amount: 9_000_000,
-    });
+    const shut = books.save("treasury.account", { name: "Eski", kind: "cash" });
+    const big = repeat({ name: "Vergi", kind: "expense", place: shut.id });
+    books.save("treasury.account", { is_active: false }, shut);
     const { refused, written } = run();
     expect(written).toBe(3);
     expect(refused).toEqual([
       expect.objectContaining({ id: big.id, name: "Vergi" }),
     ]);
-    expect(run(big.id).refused[0]?.message).toContain("yeterli para yok");
+    expect(run(big.id).refused).toHaveLength(1);
     expect(list("treasury.movement")[0]).toMatchObject({
       description: "Su",
       money_out: 50_000,
@@ -514,7 +512,7 @@ describe("the rule of late and early payment", () => {
     collect(90_000 + 54_000 + 2_000, null);
     expect([open(one), open(two), open(near)]).toEqual([0, 0, 10_000]);
     expect(
-      call("billing.document.cancel", { id: near, reason: "Yanlış kesildi" })
+      call("billing.document.cancel", { id: near, money: "kept" })
     ).toMatchObject({ state: "cancelled" });
   });
 
@@ -548,7 +546,7 @@ describe("the rule of late and early payment", () => {
       discount: true,
     });
     expect(books.state(ada)).toMatchObject({ balance: 0 });
-    call("billing.document.cancel", { id: sold, reason: "Yanlış kesildi" });
+    call("billing.document.cancel", { id: sold, money: "kept" });
     // Only the money taken stays: the discount went with what it was on.
     expect(books.state(ada)).toMatchObject({ balance: -108_000 });
   });
@@ -685,6 +683,7 @@ describe("the rule of late and early payment", () => {
       place: books.till.id,
       document: other,
       discount: true,
+      accept: ["over_debt"],
     });
     books.call("treasury.movement.takeBack", { id });
     books.call("billing.document.cancel", { id: other, reason: "Yanlış" });
@@ -715,6 +714,35 @@ describe("the lateness letter", () => {
     expect(text).toContain("1.200,00");
     expect(text).toContain("Gecikme mektubu");
     expect(JSON.stringify(letter(can.id))).toContain("Cari hareketi");
+  });
+
+  test("says where to pay: the company's bank accounts, offered from the till's", () => {
+    const books = openSchedules();
+    const iban = "TR330006100519786457841326";
+    const key = "company.bank_accounts";
+    books.save("treasury.account", {
+      name: "Banka",
+      kind: "bank",
+      bank_name: "Örnek Bank",
+      iban,
+    });
+    const ada = books.account("Ada");
+    books.entry(ada, 5_000);
+    books.later(31);
+    const letter = (): string =>
+      books.call<{ html: string }>("outputs.render", {
+        output: "lateness-letter",
+        record: ada.id,
+      }).html;
+    expect(letter()).not.toContain("Örnek Bank");
+    expect(books.call("core.settings.get", { keys: [key] })).toMatchObject({
+      [key]: { suggested: [{ bank: "Örnek Bank", iban }] },
+    });
+    books.call("core.settings.save", {
+      key,
+      value: [{ bank: "Örnek Bank", iban, holder: "", isShown: true }],
+    });
+    expect(letter()).toContain("Örnek Bank");
   });
 
   // S20 of the engine document.

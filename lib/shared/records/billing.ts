@@ -51,6 +51,7 @@ const DOCUMENT_STATES = Object.freeze([
   { value: "partial", label: "Kısmen ödendi" },
   { value: "overdue", label: "Gecikti" },
   { value: "paid", label: "Ödendi" },
+  { value: "returned", label: "İade edildi" },
   { value: "cancelled", label: "İptal" },
 ] as const);
 
@@ -110,6 +111,35 @@ const DOCUMENT = defineRecord({
       label: "Kalan",
       scale: "kurus",
       currency: OWN_CURRENCY,
+      readOnly: true,
+    },
+    paid: {
+      kind: "number",
+      label: "Ödenen",
+      scale: "kurus",
+      currency: OWN_CURRENCY,
+      readOnly: true,
+    },
+    discount: {
+      kind: "number",
+      label: "İskonto",
+      scale: "kurus",
+      currency: OWN_CURRENCY,
+      readOnly: true,
+    },
+    contents: { kind: "text", label: "Ne için", readOnly: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
+    /** The discount as it was said: an amount, or a share of the lines. */
+    discount_amount: {
+      kind: "number",
+      label: "İskonto tutarı",
+      scale: "kurus",
+      readOnly: true,
+    },
+    discount_rate: {
+      kind: "number",
+      label: "İskonto oranı",
+      scale: "pct2",
       readOnly: true,
     },
     state: {
@@ -173,10 +203,14 @@ const DOCUMENT = defineRecord({
       "date",
       "due_date",
       "party_name",
+      "phone",
+      "contents",
       "currency",
       "subtotal",
       "vat_total",
+      "discount",
       "payable",
+      "paid",
       "open_amount",
       "state",
       "e_document_number",

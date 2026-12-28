@@ -24,14 +24,7 @@ const CARD_FIELDS = {
     "city",
     "e_invoice",
   ],
-  terms: [
-    "credit_limit",
-    "due_rule",
-    "due_value",
-    "contact_group",
-    "tags",
-    "status",
-  ],
+  terms: ["credit_limit", "due_rule", "due_value", "contact_group", "status"],
   opening: ["opening_balance", "opening_payable", "opening_rate"],
 } as const;
 
@@ -100,6 +93,8 @@ const LikeIt: FC<{ readonly typed: Watched; readonly onOpen: () => void }> = ({
 
 type NewAccountDialogProps = {
   readonly kind: string;
+  /** What was looked for and not found: the card opens with it. */
+  readonly name?: string;
   readonly onClose: () => void;
   readonly onSaved: (id: string) => void;
 };
@@ -107,11 +102,12 @@ type NewAccountDialogProps = {
 /** Yeni cari: seven fields at most, and the cards that look like it while it is written. */
 const NewAccountDialog: FC<NewAccountDialogProps> = ({
   kind,
+  name = "",
   onClose,
   onSaved,
 }) => {
   const { lower, profile } = useBooks();
-  const [typed, setTyped] = useState(NOTHING);
+  const [typed, setTyped] = useState({ ...NOTHING, name });
   // An opening debt in a foreign currency is valued by the rate typed beside it.
   const [currency, setCurrency] = useState("TRY");
   const onInput = (event: { target: EventTarget }): void => {
@@ -130,7 +126,7 @@ const NewAccountDialog: FC<NewAccountDialogProps> = ({
           kind === "customer" ? "opening_balance" : "opening_payable",
           ...(currency === "TRY" ? [] : ["opening_rate"]),
         ]}
-        initial={{ kind, currency: "TRY" }}
+        initial={{ kind, name, currency: "TRY" }}
         renderField={{
           name: ({ control, value, onChange }) => (
             <>

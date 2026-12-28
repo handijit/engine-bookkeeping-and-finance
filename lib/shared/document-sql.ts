@@ -75,4 +75,19 @@ const DISPATCH_INVOICED = `NOT EXISTS (SELECT 1 FROM commercialdocument_line l
     AND l.quantity > COALESCE(p.invoiced_quantity, 0) + COALESCE((SELECT SUM(u.quantity)
       FROM commercialdocument_event u WHERE u.line_id = l.id), 0))`;
 
-export { DISPATCH_INVOICED, DOCUMENT_VOID, documentsAddedUp, documentsOfDays };
+/** Whether everything on an invoice (`doc`) was given back: what is closed by that is not paid. */
+const DOCUMENT_RETURNED = `(EXISTS (SELECT 1 FROM commercialdocument_line_progress p
+    JOIN commercialdocument_line l ON l.id = p.line_id AND l.deleted_at IS NULL
+    WHERE l.document_id = doc.id AND p.returned_quantity > 0)
+  AND NOT EXISTS (SELECT 1 FROM commercialdocument_line l
+    LEFT JOIN commercialdocument_line_progress p ON p.line_id = l.id
+    WHERE l.document_id = doc.id AND l.deleted_at IS NULL
+      AND l.quantity > COALESCE(p.returned_quantity, 0)))`;
+
+export {
+  DISPATCH_INVOICED,
+  DOCUMENT_RETURNED,
+  DOCUMENT_VOID,
+  documentsAddedUp,
+  documentsOfDays,
+};

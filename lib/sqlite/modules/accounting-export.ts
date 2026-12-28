@@ -56,6 +56,7 @@ type BookLine = {
   readonly date: string;
   readonly reference: string;
   readonly text: string;
+  /** Empty while nobody gave it one: the accountant writes it in the file. */
   readonly code: string;
   readonly leg: Leg;
 };
@@ -283,7 +284,7 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
       for (const leg of legs) {
         const code = codeOf(leg);
         if (code === null) missing.add(keyOf(leg.source));
-        else lines.push({ voucher, date, reference, text, code, leg });
+        lines.push({ voucher, date, reference, text, code: code ?? "", leg });
       }
     });
     return {
@@ -311,16 +312,11 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
         ])
       )
     );
-  /** A month's books ready to be given: it is over, every line has its code, and there are lines. */
+  /** A month's books ready to be given: it is over, and there are lines. */
   const readyBooks = (period: string) => {
     if (rangeOf(period).to > clock.today())
       refuse("INVALID", "Ay bitmeden dönem kapatılmaz.", { field: "period" });
     const books = booksOf(period);
-    if (books.missing.length > 0)
-      refuse(
-        "BLOCKED",
-        `Hesap kodu eksik: ${books.missing.map(({ label }) => label).join(", ")}.`
-      );
     if (books.lines.length === 0)
       refuse("INVALID", "Bu ayda aktarılacak kayıt yok.", { field: "period" });
     return books;
@@ -359,18 +355,26 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
   const sumsOf = ({ labels, lines }: ReturnType<typeof booksOf>) => {
     const sums = new Map<
       string,
-      { labels: Set<string>; debit: number; credit: number }
+      { code: string; labels: Set<string>; debit: number; credit: number }
     >();
     for (const { code, leg } of lines) {
-      const sum = sums.get(code) ?? { labels: new Set(), debit: 0, credit: 0 };
-      sum.labels.add(labels.get(keyOf(leg.source)) as string);
+      const label = labels.get(keyOf(leg.source)) as string;
+      // Those without a code stay apart, each under what it is for.
+      const key = code === "" ? `~${label}` : code;
+      const sum = sums.get(key) ?? {
+        code,
+        labels: new Set(),
+        debit: 0,
+        credit: 0,
+      };
+      sum.labels.add(label);
       if (leg.amount > 0) sum.debit += leg.amount;
       else sum.credit -= leg.amount;
-      sums.set(code, sum);
+      sums.set(key, sum);
     }
     return [...sums]
       .sort(([one], [two]) => one.localeCompare(two, "tr"))
-      .map(([code, { credit, debit, labels: of }]) => ({
+      .map(([, { code, credit, debit, labels: of }]) => ({
         code,
         label: [...of].join(", "),
         debit,
@@ -380,6 +384,10 @@ const accountingExportModule = (world: BookkeepingWorld): OperationTable => {
 
   outputs.register({
     code: OUTPUT.accounting,
+    fileName: (record) => ({
+      document: OUTPUT_NAMES[OUTPUT.accounting] as string,
+      detail: givenBooks(record).run.period,
+    }),
     layouts: { A4: SUMMARY_TEMPLATE },
     title: (record) =>
       `${OUTPUT_NAMES[OUTPUT.accounting] as string} ${monthText(givenBooks(record).run.period)}`,

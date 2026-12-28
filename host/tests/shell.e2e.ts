@@ -77,7 +77,7 @@ test("the program is read-only while its license is not valid", async () => {
     "Limit, vade ve grup",
     "Önceki borç",
     "Başka cari ile birleştir",
-    "Sil",
+    "Pasif yap",
   ])
     await expect(
       page.getByRole("menuitem").filter({ hasText: name }).first(),
@@ -99,14 +99,13 @@ test("the program is read-only while its license is not valid", async () => {
   await tab("Dosyalar");
   await greyed("Dosya ekle");
   await menu(page, "Faturalar");
-  await greyed("Fatura kes");
+  for (const name of ["Fatura kes", "Alış faturası gir"]) await greyed(name);
   await page
     .getByRole("main")
     .getByRole("button", { name: /işlemler/ })
     .first()
     .click();
   for (const name of [
-    "Alış faturası gir",
     "İrsaliye kes",
     "Alış irsaliyesi gir",
     "Serbest meslek makbuzu kes",
@@ -178,7 +177,6 @@ test("the program is read-only while its license is not valid", async () => {
   await greyed("Yeni belge serisi");
   for (const [of, list, name] of [
     ["Cariler", "Gruplar", "Yeni cari grubu"],
-    ["Cariler", "Etiketler", "Yeni etiket"],
     ["Ürünler", "Gruplar", "Yeni ürün grubu"],
     ["Ürünler", "Depolar", "Yeni depo"],
     ["Kasa ve banka", "Gelir ve gider türleri", "Yeni gelir gider türü"],
@@ -190,10 +188,11 @@ test("the program is read-only while its license is not valid", async () => {
     await greyed(name);
   }
   await menu(page, "Vadeler");
-  await greyed("Yeni tekrarlayan kayıt");
+  await greyed("Tahsil et");
   await tab("Geciken");
   for (const name of ["Tahsil et", "Ertele"]) await greyed(name);
   await tab("Tekrarlayanlar");
+  await greyed("Yeni tekrarlayan kayıt");
   for (const name of ["Durdur", "Sil"]) await greyed(name);
   await menu(page, "Çek ve senet");
   for (const name of ["Çek ya da senet al", "Tahsile ver"]) await greyed(name);

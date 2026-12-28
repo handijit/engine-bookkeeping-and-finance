@@ -7,9 +7,9 @@ type AccountsTab =
   | "suppliers"
   | "employees"
   | "debtors"
+  | "creditors"
   | "all"
   | "groups"
-  | "tags"
   | "rules";
 
 /** The tabs of Faturalar. */
@@ -17,7 +17,7 @@ type DocumentsTab =
   "draft" | "unpaid" | "paid" | "dispatches" | "cancelled" | "all";
 
 /** The tabs of Vadeler. */
-type DuesTab = "week" | "overdue" | "upcoming" | "recurring" | "all";
+type DuesTab = "week" | "today" | "overdue" | "upcoming" | "recurring" | "all";
 
 /** The tabs of Çek ve senet. */
 type ChequesTab = "portfolio" | "collection" | "issued" | "dishonoured" | "all";
@@ -63,7 +63,12 @@ type Route =
   | { readonly view: "products"; readonly tab?: ProductsTab }
   | { readonly view: "product"; readonly id: string; readonly tab?: string }
   | { readonly view: "count" }
-  | { readonly view: "treasury"; readonly tab?: TreasuryTab }
+  | {
+      readonly view: "treasury";
+      readonly tab?: TreasuryTab;
+      /** Only the accounts of one kind: the tills, or the banks. */
+      readonly kind?: "cash" | "bank";
+    }
   | {
       readonly view: "money-account";
       readonly id: string;

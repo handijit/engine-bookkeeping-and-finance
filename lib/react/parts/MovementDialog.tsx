@@ -12,6 +12,7 @@ import {
 import type { QuickText } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   Alert,
+  Button,
   ChipGroup,
   DateField,
   Field,
@@ -22,6 +23,8 @@ import {
   RateInput,
   SegmentedControl,
   toast,
+  UISize,
+  UIVariant,
 } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
@@ -30,6 +33,7 @@ import { useAct, useBooks } from "../kit";
 import type { Page } from "../kit";
 import { AccountField } from "./AccountField";
 import type { AccountRow } from "./AccountField";
+import { PaymentDialog } from "./PaymentDialog";
 
 type Side = (typeof MOVEMENT_SIDES)[number]["value"];
 type ReadyText = QuickText & { readonly id: string };
@@ -66,6 +70,7 @@ const MovementDialog: FC<MovementDialogProps> = ({
   const [failure, setFailure] = useState<unknown>(null);
   const [isTouched, setTouched] = useState(false);
   const [isSaving, setSaving] = useState(false);
+  const [isCollecting, setCollecting] = useState(false);
   const texts = useLoad(
     () =>
       call<Page<ReadyText>>("party.quick-text:list", {
@@ -169,6 +174,15 @@ const MovementDialog: FC<MovementDialogProps> = ({
     "due_date",
     "date",
   ].some((field) => fieldError(failure, field) !== undefined);
+  if (isCollecting && account !== null)
+    return (
+      <PaymentDialog
+        way="in"
+        account={account}
+        onClose={onClose}
+        onSaved={onSaved}
+      />
+    );
   return (
     <WriteFormDialog
       isOpen
@@ -286,6 +300,23 @@ const MovementDialog: FC<MovementDialogProps> = ({
             </Field>
           </FormGridItem>
         )}
+        {side === "credit" ? (
+          <FormGridItem span={12}>
+            <Alert tone="info">
+              {`Bu kayıt ${account !== null && account.balance < 0 ? "alacağı yazar" : "borcu düşer"}, kasaya para yazmaz. `}
+              Para aldıysanız{" "}
+              <Button
+                type="button"
+                variant={UIVariant.GHOST}
+                size={UISize.SMALL}
+                disabled={account === null}
+                onClick={() => setCollecting(true)}
+              >
+                Tahsil et
+              </Button>
+            </Alert>
+          </FormGridItem>
+        ) : null}
         {isForeign ? (
           <FormGridItem span={6}>
             <Field

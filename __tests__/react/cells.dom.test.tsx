@@ -55,7 +55,7 @@ test("every table says of each value whether it is edited in place", async () =>
     .find(({ state }) => String(state) !== "draft")?.id as string;
   books.save("party.letter", { account, as_of: "2026-12-20" });
   const routes: readonly Route[] = [
-    ...(["customers", "suppliers", "groups", "tags"] as const).map(
+    ...(["customers", "suppliers", "groups"] as const).map(
       (tab) => ({ view: "accounts", tab }) as const
     ),
     ...["card", "statement", "documents", "cheques", "notes", "letters"].map(
@@ -250,6 +250,7 @@ test("the VAT of a document is under its lines, and a card says whose rate it ta
     "Birim fiyat",
     "İskonto %",
     "Tutar",
+    "İşlem",
     "Oran",
     "KDV tutarı",
   ]);
@@ -327,16 +328,21 @@ test("the import tells of a critical level it leaves out before anything is writ
   expect(books.list("catalog.product", { search: "Poşet" })).toEqual([]);
 });
 
-test("a cari's statement opens with what the year before left, once", async () => {
+test("a cari's statement opens with every movement; a period begins with what was left before", async () => {
   const { books, go } = await openProgram();
   const { id } = books.account("Devreden carisi");
   books.entry(id, 45_000, { date: "2025-12-30", description: "Eski" });
   books.entry(id, 5_000, { description: "Yeni" });
   await go({ view: "account", id, tab: "statement" });
-  const row = cellOf("Önceki dönemden devreden", "Kalan").closest("tr");
-  expect(row?.textContent).toContain("450,00");
-  expect(screen.getAllByText("Önceki dönemden devreden")).toHaveLength(1);
+  expect(screen.queryByText("Önceki dönemden devreden")).toBeNull();
+  expect(cellOf("Eski", "Kalan").textContent).toContain("450,00");
   expect(cellOf("Yeni", "Kalan").textContent).toContain("500,00");
+  expect(
+    books.call<{ opening: number }>("party.account.statement", {
+      account: id,
+      from: "2026-01-01",
+    }).opening
+  ).toBe(45_000);
 });
 
 test("a product without VAT says why on its card, by the code alone", async () => {

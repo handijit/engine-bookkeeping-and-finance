@@ -57,26 +57,22 @@ const sellInput = z.object({
 const openShop = () => {
   const inside: {
     world?: BookkeepingWorld;
-    lineOf?: (document: string) => unknown;
   } = {};
   const moves: [string, string][] = [];
   const standing = new Set<string>();
   const operations = (
     world: BookkeepingWorld,
     {
-      accountLineOf,
       call,
       cancelSaleWithin,
       issueWithin,
       moneyWithin,
       reissueWithin,
     }: BillingFaces & {
-      readonly accountLineOf: (document: string) => unknown;
       readonly call: <T>(channel: string, input?: unknown) => T;
     }
   ): OperationTable => {
     inside.world = world;
-    inside.lineOf = accountLineOf;
     world.registry.contactMoves.push((from, to) => moves.push([from, to]));
     world.registry.standingSales.push((invoice) => standing.has(invoice));
     world.registry.waiting.push(() => [
@@ -219,7 +215,6 @@ const openShop = () => {
     dues,
     journal,
     moves,
-    lineOf: (document: string) => inside.lineOf?.(document),
   };
 };
 
@@ -588,16 +583,16 @@ describe("an invoice paid by a plan", () => {
     expect(dues()).toHaveLength(9);
   });
 
-  test("it is printed with what the customer owed before it", () => {
-    const { ada, call, entry, lineOf, sell } = openShop();
+  test("it is printed with its own debt, not what the customer owed before it", () => {
+    const { ada, call, entry, sell } = openShop();
     entry(ada, 100_000);
     const { document } = sell({ downPayment: 0 });
     const { html } = call<{ html: string }>("outputs.render", {
       output: "invoice",
       record: document,
     });
-    expect(html).toContain("1.000,00 TL borçlu");
-    expect(lineOf(document)).not.toBeNull();
+    expect(html).toContain("Kalan");
+    expect(html).not.toMatch(/borcunuz|borçlu/u);
   });
 
   test("it is cancelled with its plan while nothing is paid", () => {

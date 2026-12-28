@@ -44,7 +44,6 @@ import { transferModule } from "./modules/transfer";
 import { createTreasuryFaces, treasuryModule } from "./modules/treasury";
 import type { TreasuryFaces } from "./modules/treasury";
 import { registerOutputs } from "./outputs";
-import type { OutputFaces } from "./outputs";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { BookkeepingWorld } from "./world";
@@ -73,8 +72,7 @@ type BookkeepingDataHostOptions = {
       within: PartyFaces &
         CatalogFaces &
         TreasuryFaces &
-        BillingFaces &
-        OutputFaces & {
+        BillingFaces & {
           /**
            * An operation of the engine inside the sector's own transaction: its value, its
            * refusal thrown, so that the whole of the sector's operation is refused with it.
@@ -183,7 +181,7 @@ const createBookkeepingDataHost = ({
         ...createBillingFaces(world, money),
       };
       const statementOf = createStatementReader(world);
-      const printed = registerOutputs(world, statementOf);
+      registerOutputs(world, statementOf, faces);
       const operations: Record<string, OperationTable[string]> = {
         ...coreModule(world),
         ...settingsModule(world),
@@ -210,10 +208,7 @@ const createBookkeepingDataHost = ({
         ...sampleModule(world, sector),
       };
       const call = callerOf(world, () => operations);
-      Object.assign(
-        operations,
-        sector.operations?.(world, { ...faces, ...printed, call })
-      );
+      Object.assign(operations, sector.operations?.(world, { ...faces, call }));
       world.outputs.install();
       if (program.isModuleOn("catalog")) world.warehouse();
       if (program.isModuleOn("billing")) ensureSeries(world);

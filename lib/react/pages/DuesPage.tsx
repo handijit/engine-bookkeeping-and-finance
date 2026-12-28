@@ -26,6 +26,7 @@ import {
   ConfirmDialog,
   DataTable,
   formatDate,
+  formatPhone,
   RecordLink,
   StatusBadge,
   TableCheckbox,
@@ -53,10 +54,10 @@ import { PlannedPaymentDialog, PostponeDialog } from "../parts/DueDialogs";
 import type { DueRow } from "../parts/DueDialogs";
 import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
-import { PaymentDialog } from "../parts/PaymentDialog";
+import { CollectDialog, PaymentDialog } from "../parts/PaymentDialog";
 import { UnreadDialog } from "../parts/UnreadDialog";
 import type { DuesTab, Route } from "../routes";
-import { closedColumns } from "../parts/cells";
+import { closedColumns, filledColumns } from "../parts/cells";
 
 type RecurringRow = Readonly<Record<string, unknown>> & {
   readonly id: string;
@@ -67,6 +68,10 @@ type RecurringRow = Readonly<Record<string, unknown>> & {
   readonly next_on: string | null;
   readonly amount: number;
   readonly currency: string;
+  /** Whom it bills; where it is paid from. */
+  readonly account_name: string | null;
+  readonly place_name: string | null;
+  readonly note: string | null;
   readonly state: "active" | "stuck" | "paused" | "ended";
 };
 
@@ -93,6 +98,12 @@ const TABS: readonly {
     label: "Bu hafta",
     filters: (today) => ({ date: weekOf(today) }),
     empty: "Bu hafta vadesi gelen yok.",
+  },
+  {
+    id: "today",
+    label: "Bugün",
+    filters: () => ({ state: ["today"] }),
+    empty: "Bugün vadesi gelen yok.",
   },
   {
     id: "overdue",
@@ -149,7 +160,7 @@ type Open =
   | { readonly kind: "pay" | "postpone" | "skip"; readonly due: DueRow }
   | { readonly kind: "record"; readonly row: RecurringRow | null }
   | { readonly kind: "remove"; readonly row: RecurringRow }
-  | { readonly kind: "filter" };
+  | { readonly kind: "filter" | "collect" };
 
 type DuesPageProps = {
   readonly tab?: DuesTab;
@@ -262,21 +273,52 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
   const columns: DataTableColumn<DueRow>[] = [
     ...(tab === "overdue" ? [tick] : []),
     {
-      key: "due_date",
-      label: "Vade",
-      isAlwaysVisible: true,
-      render: (row) => formatDate(row.due_date),
-    },
-    {
       key: "name",
       label: say("Cari ya da ödeme"),
       isAlwaysVisible: true,
       render: (row) => row.name,
     },
     {
-      key: "kind",
-      label: "Belge",
-      render: ({ kind, reference }) => reference || choice(DUE_KINDS, kind),
+      key: "contents",
+      label: "Ne için",
+      render: ({ contents, description, kind }) =>
+        contents || description || choice(DUE_KINDS, kind),
+    },
+    {
+      key: "receivable",
+      label: "Tahsil edilecek",
+      isMoney: true,
+      render: ({ currency, direction, open_amount: left }) =>
+        direction === "receivable" ? (
+          <strong>{moneyText(left, currency)}</strong>
+        ) : (
+          ""
+        ),
+    },
+    {
+      key: "payable",
+      label: "Ödenecek",
+      isMoney: true,
+      render: ({ currency, direction, open_amount: left }) =>
+        direction === "payable" ? (
+          <strong>{moneyText(left, currency)}</strong>
+        ) : (
+          ""
+        ),
+    },
+    // Of one paid in part: what it was, and what came of it.
+    {
+      key: "amount",
+      label: "Tutar",
+      isMoney: true,
+      render: ({ amount, currency }) => moneyText(amount, currency),
+    },
+    {
+      key: "paid",
+      label: "Ödenen",
+      isMoney: true,
+      render: ({ amount, currency, open_amount: left }) =>
+        amount > left ? moneyText(amount - left, currency) : "",
     },
     {
       key: "state",
@@ -290,18 +332,20 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
       ),
     },
     {
-      key: "receivable",
-      label: "Tahsil edilecek",
-      isMoney: true,
-      render: ({ currency, direction, open_amount: left }) =>
-        moneyText(direction === "receivable" ? left : null, currency),
+      key: "due_date",
+      label: "Vade",
+      isAlwaysVisible: true,
+      render: (row) => formatDate(row.due_date),
     },
     {
-      key: "payable",
-      label: "Ödenecek",
-      isMoney: true,
-      render: ({ currency, direction, open_amount: left }) =>
-        moneyText(direction === "payable" ? left : null, currency),
+      key: "kind",
+      label: "Belge",
+      render: ({ kind, reference }) => reference || choice(DUE_KINDS, kind),
+    },
+    {
+      key: "phone",
+      label: "Telefon",
+      render: (row) => (row.phone === null ? "" : formatPhone(row.phone)),
     },
     {
       key: "actions",
@@ -350,6 +394,19 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
         ),
     },
   ];
+  const dueRows = dues.data?.rows ?? [];
+  // A side with nothing on it is not drawn, nor what was paid where nothing was.
+  const isDrawn: Readonly<Record<string, (row: DueRow) => boolean>> = {
+    receivable: ({ direction }) => direction === "receivable",
+    payable: ({ direction }) => direction === "payable",
+    amount: ({ amount, open_amount: left }) => amount > left,
+    paid: ({ amount, open_amount: left }) => amount > left,
+    phone: ({ phone }) => phone !== null,
+  };
+  const shownColumns = columns.filter(({ key }) => {
+    const drawn = isDrawn[key as string];
+    return drawn === undefined || dueRows.some(drawn);
+  });
   const cells = useProgramRecordCells<RecurringRow>("recurring", {
     onChanged: reload,
   });
@@ -370,6 +427,18 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
       label: "Günü gelince",
       readOnly: "page",
       render: (row) => choice(RECURRING_KINDS, row.kind),
+    },
+    {
+      key: "account_name",
+      label: term("account"),
+      readOnly: "page",
+      render: (row) => row.account_name ?? "",
+    },
+    {
+      key: "place_name",
+      label: "Nereden ödeniyor",
+      readOnly: "page",
+      render: (row) => row.place_name ?? "",
     },
     {
       key: "frequency",
@@ -498,8 +567,26 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
                   : "Tahsil edilecek ve ödenecek"
               }`,
             })}
-        primaryAction={add}
+        primaryAction={
+          isRecurring
+            ? add
+            : {
+                label: "Tahsil et",
+                isWrite: true,
+                onClick: () => setOpen({ kind: "collect" }),
+              }
+        }
         moreActions={[
+          ...(isRecurring
+            ? []
+            : [
+                {
+                  id: "recurring",
+                  label: add.label,
+                  onSelect: add.onClick,
+                  isWrite: true,
+                },
+              ]),
           {
             id: "calendar",
             label: "Takvim görünümü",
@@ -560,7 +647,11 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
             rows={recurring.data?.rows ?? []}
             getRowKey={(row) => row.id}
             onRowActivate={(row) => setOpen({ kind: "record", row })}
-            columns={recurringColumns}
+            columns={filledColumns(
+              recurring.data?.rows ?? [],
+              ["account_name", "place_name", "next_on"],
+              recurringColumns
+            )}
           />
         ) : (
           <DataTable<DueRow>
@@ -568,7 +659,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
             rows={dues.data?.rows ?? []}
             getRowKey={(row) => row.id}
             onRowActivate={openSource}
-            columns={closedColumns("final", columns)}
+            columns={closedColumns("final", shownColumns)}
             {...(letters.length === 0
               ? {}
               : {
@@ -596,6 +687,9 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
           />
         )}
       </ListPage>
+      {open?.kind === "collect" ? (
+        <CollectDialog onClose={close} onSaved={reload} />
+      ) : null}
       {paidFor !== null && paidFor.account === null ? (
         <PlannedPaymentDialog due={paidFor} onClose={close} onSaved={reload} />
       ) : null}

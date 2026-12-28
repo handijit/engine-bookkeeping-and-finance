@@ -195,6 +195,9 @@ const FilterDialog: FC<FilterDialogProps> = ({
                   label: said(option.label),
                 }))
               : [];
+        // A filter with nothing to choose from filters nothing.
+        if (kind === "ref" && listed.data !== null && options.length === 0)
+          return null;
         return (
           <Field key={id} label={title}>
             {(control) =>

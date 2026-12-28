@@ -8,6 +8,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
+  ConfirmDialog,
   DataTable,
   DateField,
   Field,
@@ -123,6 +124,7 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
   const act = useAct();
   const [revision, reload] = useRevision();
   const [isLocking, setLocking] = useState(false);
+  const [isUnlocking, setUnlocking] = useState(false);
   const [search, setSearch] = useState("");
   const load = useLoad(async () => {
     const [locks, runs, codes] = await Promise.all([
@@ -194,12 +196,7 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
                   id: "unlock",
                   label: "Kilidi aç",
                   isWrite: true,
-                  onSelect: () =>
-                    act(
-                      "settings.period.unlock",
-                      { version: lock.version },
-                      "Dönem kilidi açıldı."
-                    ).then(reload),
+                  onSelect: () => setUnlocking(true),
                 },
               ]),
         ]}
@@ -288,6 +285,24 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
           ])}
         />
       </ListPage>
+      {lock === null ? null : (
+        <ConfirmDialog
+          isOpen={isUnlocking}
+          onClose={() => setUnlocking(false)}
+          title="Kilit açılsın mı?"
+          description={`${formatDate(lock.lockedThrough)} gününe kadarki kayıtlar yeniden eklenip silinebilir. Bu ayların dosyasını muhasebecinize verdiyseniz sonradan yazılanlar o dosyada olmaz.`}
+          confirmLabel="Kilidi aç"
+          onConfirm={async () => {
+            setUnlocking(false);
+            await act(
+              "settings.period.unlock",
+              { version: lock.version },
+              "Dönem kilidi açıldı."
+            );
+            reload();
+          }}
+        />
+      )}
       {isLocking ? (
         <LockDialog
           lock={lock}

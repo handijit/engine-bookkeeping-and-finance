@@ -1,0 +1,72 @@
+import { expect, it } from "vitest";
+
+import { openBooks } from "../support/books";
+
+const open = (limit?: number) => {
+  const books = openBooks();
+  const ali = books.account(
+    "Ali Demir",
+    limit === undefined ? {} : { credit_limit: limit }
+  );
+  const lines = () =>
+    books.call<{ rows: { label: string; balance: number }[] }>(
+      "party.account.statement",
+      { account: ali.id }
+    ).rows;
+  const charge = (amount: number, more: object = {}) =>
+    books.call<{ id: string }>("party.charge", {
+      account: ali.id,
+      amount,
+      ...more,
+    }).id;
+  return { ali, books, charge, lines };
+};
+
+it("writes, corrects and takes back a debt written by hand", () => {
+  const { ali, books, charge, lines } = open();
+  const debt = charge(25_000, { description: "Eski defterden" });
+  expect(lines()).toMatchObject([{ label: "Eski defterden", balance: 25_000 }]);
+  books.call("party.charge.change", { debt, amount: 20_000 });
+  expect(books.state(ali)).toMatchObject({ balance: 20_000 });
+  expect(books.call("party.charge.reverse", { debt })).toMatchObject({
+    amount: 20_000,
+  });
+  expect(books.state(ali)).toMatchObject({ balance: 0 });
+  books.call("party.charge.change", { debt, amount: 20_000 });
+  expect(books.state(ali)).toMatchObject({ balance: 20_000 });
+});
+
+it("corrects a line the quick movement wrote before", () => {
+  const { ali, books } = open();
+  books.entry(ali, 5_000, { description: "Nakliye" });
+  const { rows } = books.call<{ rows: { documentId: string }[] }>(
+    "party.account.statement",
+    { account: ali.id }
+  );
+  const debt = rows[0]!.documentId;
+  expect(books.call("party.charge.get", { debt })).toMatchObject({
+    amount: 5_000,
+    description: "Nakliye",
+  });
+  books.call("party.charge.change", { debt, amount: 4_000 });
+  expect(books.state(ali)).toMatchObject({ balance: 4_000 });
+});
+
+it("asks in one word past the limit, and before what was collected goes elsewhere", () => {
+  const { ali, books, charge } = open(10_000);
+  const input = { account: ali.id, amount: 15_000 };
+  expect(books.refused("party.charge", input)).toMatchObject({
+    details: { accept: "over_limit" },
+  });
+  const debt = charge(15_000, { accept: ["over_limit"] });
+  books.call("billing.collect", {
+    account: ali.id,
+    amount: 12_000,
+    method: "cash",
+  });
+  expect(books.refused("party.charge.reverse", { debt })).toMatchObject({
+    details: { accept: "collected" },
+  });
+  books.call("party.charge.reverse", { debt, accept: ["collected"] });
+  expect(books.state(ali)).toMatchObject({ balance: -12_000 });
+});

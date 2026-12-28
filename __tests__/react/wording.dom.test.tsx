@@ -97,7 +97,6 @@ test("no screen shows it", async () => {
       "debtors",
       "all",
       "groups",
-      "tags",
       "rules",
     ]),
     ...tabs(

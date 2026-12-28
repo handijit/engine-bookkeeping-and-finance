@@ -195,11 +195,6 @@ describe("a month handed to the accountant", () => {
       "%20 KDV (hesaplanan)",
       "%20 KDV (indirilecek)",
     ]);
-    expect(
-      refused("accountingExport.build", { ...PERIOD, hash: check().hash })
-    ).toMatchObject({
-      code: "BLOCKED",
-    });
     giveCodes(found.missing, ({ label, suggestion }) => suggestion ?? label);
     expect(check().missing).toEqual([]);
     const run = build();
@@ -242,6 +237,23 @@ describe("a month handed to the accountant", () => {
     expect(call("settings.period.list")).toMatchObject([
       { lockedThrough: "2026-12-31" },
     ]);
+  });
+
+  test("a line without a code stops no month: it is in the file, its code left empty", () => {
+    const books = openMonth();
+    const { build, check, giveCodes, rowsOf } = books;
+    const ada = books.account("Ada");
+    books.entry(ada, 700, { date: "2026-12-20" });
+    books.later(20);
+    const { missing } = check();
+    const [first, ...others] = missing;
+    giveCodes(others, ({ label }) => label);
+    expect(check().missing).toMatchObject([{ label: first?.label }]);
+    const run = build();
+    const rows = rowsOf(run);
+    expect(rows).toHaveLength(2);
+    expect(rows.filter(({ code }) => (code ?? "") === "")).toHaveLength(1);
+    expect(check().isLocked).toBe(true);
   });
 
   test("every draft of the month is counted and every month given stays listed", () => {
@@ -292,7 +304,6 @@ describe("a month handed to the accountant", () => {
       refused("outputs.excel", { output: "accounting-export", record });
     expect(file(PERIOD.period)).toMatchObject({ code: "INVALID" });
     books.later(20);
-    expect(file(PERIOD.period)).toMatchObject({ code: "BLOCKED" });
     giveCodes(check().missing);
 
     // The file is made of the open month; making it writes nothing.
@@ -383,6 +394,7 @@ describe("a month handed to the accountant", () => {
         place: place.id,
         method: "cash",
         date: "2026-12-21",
+        accept: ["over_debt"],
         ...more,
       });
     pay("billing.collect", ada, till);

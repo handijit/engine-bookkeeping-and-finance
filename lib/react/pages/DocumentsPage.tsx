@@ -68,9 +68,9 @@ const TABS: readonly {
   },
   {
     id: "cancelled",
-    label: "İptal",
-    filters: { state: ["cancelled"] },
-    empty: "İptal edilmiş belge yok.",
+    label: "İptal ve iade",
+    filters: { state: ["cancelled", "returned"] },
+    empty: "İptal edilmiş ya da iade edilmiş belge yok.",
   },
   { id: "all", label: "Tümü", filters: {}, empty: "Henüz belge yok." },
 ];
@@ -154,6 +154,19 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
           isNew: true,
           onClick: () => write("sales_invoice"),
         }}
+        {...(profile.accounts === "customers"
+          ? {}
+          : {
+              actions: (
+                <WriteButton
+                  type="button"
+                  variant={UIVariant.SECONDARY}
+                  onClick={() => write("purchase_invoice")}
+                >
+                  {TYPE_ACTIONS.purchase_invoice.create}
+                </WriteButton>
+              ),
+            })}
         moreActions={(profile.accounts === "customers"
           ? CUSTOMER_NEW
           : OTHER_NEW
@@ -218,8 +231,8 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
           }
           columns={
             isDispatches
-              ? [tick, ...documentColumns(term("account"))]
-              : documentColumns(term("account"))
+              ? [tick, ...documentColumns(term("account"), rows)]
+              : documentColumns(term("account"), rows)
           }
           {...(isDispatches && ticked.length > 0
             ? {

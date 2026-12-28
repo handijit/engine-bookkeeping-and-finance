@@ -63,6 +63,21 @@ const lock = (books: Books) =>
     through: "2026-10-31",
   });
 
+const draft = ({ call }: Books, accountId: string) =>
+  call<{ id: string }>("billing.document.write", {
+    type: "sales_invoice",
+    date: "2026-12-22",
+    accountId,
+    lines: [
+      {
+        description: "Nakliye",
+        quantity: 10_000,
+        unitCode: "C62",
+        unitPrice: 1_000_000,
+        vatRate: 2_000,
+      },
+    ],
+  });
 const rule = (books: Books, latePct: number): unknown =>
   books.call("schedules.rule.save", {
     version: books.call<{ version: number | null }>("schedules.rule.get")
@@ -146,21 +161,14 @@ const CASES: Readonly<Record<string, Case>> = {
     const { id, version } = task(books);
     return books.call("reminders.task.complete", { id, version });
   }),
-  "billing.document.write": taken(cari, ({ call }, accountId) =>
-    call("billing.document.write", {
-      type: "sales_invoice",
-      date: "2026-12-22",
-      accountId,
-      lines: [
-        {
-          description: "Nakliye",
-          quantity: 10_000,
-          unitCode: "C62",
-          unitPrice: 1_000_000,
-          vatRate: 2_000,
-        },
-      ],
-    })
+  "billing.document.write": taken(cari, draft),
+  "billing.document.discount": taken(
+    (books) => draft(books, cari(books)).id,
+    ({ call }, id) =>
+      call("billing.document.discount", { id, discount: { rate: 1_000 } })
+  ),
+  "billing.document.copy": taken(issued, ({ call }, id) =>
+    call("billing.document.copy", { id })
   ),
   "billing.document.convert": taken(
     (books) =>

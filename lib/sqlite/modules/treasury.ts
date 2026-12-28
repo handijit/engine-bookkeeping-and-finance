@@ -66,6 +66,8 @@ type CashEntry = {
   readonly description: string | null;
   /** What it was written for (a planned payment); none by hand. */
   readonly source?: { readonly type: string; readonly id: string };
+  /** The questions the user said yes to. */
+  readonly accept?: readonly string[];
 };
 
 /** What the other modules call inside their own transaction. */
@@ -89,7 +91,7 @@ type TreasuryFaces = {
 };
 
 const createTreasuryFaces = (world: BookkeepingWorld): TreasuryFaces => {
-  const { billingSchedule, clock, settle, treasury } = world;
+  const { billingSchedule, clock, registry, settle, treasury } = world;
   const discountReturns = createDiscountReturns(world);
   const openAccount = (id: string): Account => {
     const account =
@@ -125,6 +127,7 @@ const createTreasuryFaces = (world: BookkeepingWorld): TreasuryFaces => {
         { field: "category" }
       );
     return treasury.recordMovement({
+      accept: entry.accept ?? [],
       accountId: account.id,
       kind: entry.kind,
       amount: entry.amount as Kurus,
@@ -160,6 +163,7 @@ const createTreasuryFaces = (world: BookkeepingWorld): TreasuryFaces => {
       reason,
       accountId: account as TreasuryAccountId | null,
     });
+    for (const undo of registry.takenBack) undo(id);
     // What it had closed is owed again; the cari's other money may close it.
     if (partyAccountId !== null) settle(partyAccountId);
     return written;
@@ -521,6 +525,7 @@ const treasuryModule = (
           party_name: optionalText,
           document_ref: optionalText,
           description: optionalText,
+          accept: IN.accept,
         }),
         // Taken back by its counter-line (`treasury.movement.takeBack`), not by undo.
         write: true,
@@ -550,9 +555,11 @@ const treasuryModule = (
           to_rate: rate,
           date: IN.day.optional(),
           description: optionalText,
+          accept: IN.accept,
         }),
         write: true,
         run: ({
+          accept,
           amount,
           date = clock.today(),
           description,
@@ -571,6 +578,7 @@ const treasuryModule = (
               }
             );
           const [out] = treasury.transfer({
+            accept,
             fromAccountId: openAccount(from).id,
             toAccountId: openAccount(to).id,
             amount: amount as Kurus,
@@ -680,11 +688,13 @@ const treasuryModule = (
               })
             )
             .min(1),
+          accept: IN.accept,
         }),
         write: true,
-        run: ({ counts }) => {
+        run: ({ accept, counts }) => {
           const closed = treasury.closeSessions(
             counts.map(({ breakdown, counted, handover, note, session }) => ({
+              accept,
               sessionId: session as SessionId,
               date: clock.today(),
               counted: counted as Kurus,
@@ -700,6 +710,14 @@ const treasuryModule = (
             outputs.render({ output: OUTPUT.cashClose, record: id });
           return closed.map(({ difference, id }) => ({ id, difference }));
         },
+      }),
+      // The till was counted wrong, or closed too early: its day goes on from where it was.
+      "treasury.session.reopen": operation({
+        input: z.object({ session: IN.id }),
+        write: true,
+        run: ({ session }) => ({
+          id: treasury.reopenSession(session as SessionId).id,
+        }),
       }),
       "treasury.session.list": operation({
         input: z.object({
@@ -722,8 +740,18 @@ const treasuryModule = (
                 .toLocaleLowerCase("tr-TR")
                 .includes(wanted)
             );
+          // The last closing of each till is the one that can be taken back.
+          const last = new Set<string>();
+          const tillsSeen = new Set<string>();
+          for (const { accountId, id } of closedSessions())
+            if (!tillsSeen.has(accountId)) {
+              tillsSeen.add(accountId);
+              last.add(id);
+            }
           return {
-            rows: found.slice(offset, offset + limit),
+            rows: found
+              .slice(offset, offset + limit)
+              .map((row) => ({ ...row, isLast: last.has(row.id) })),
             total: found.length,
           };
         },

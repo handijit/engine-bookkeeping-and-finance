@@ -6,6 +6,55 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+What somebody who knows no accounting gets wrong: it is asked about, said, or put right in its place.
+
+### Added
+
+- `dashboard.bar` and the program's `bar`: the bottom bar's figures (owed to us, owed by us, till, bank, due today, late),
+  each the total of the list it opens.
+- The tab "Borçlu olduklarımız" on Cariler (`party.account.creditors`) and "Bugün" on Vadeler.
+- "İptal et ve düzelt" on an issued document, and "Aynısını yeniden yaz" on a cancelled one: a new draft with the same
+  lines, to be put right and issued (`billing.document.copy`).
+- Cancelling a document that was paid asks what became of the money, "Geri verdim" or "Hesabında kalsın"; none is chosen
+  beforehand, and given back it leaves the till it came into (`billing.document.cancel`: `money`, `place`).
+- The state "İade edildi": an invoice given back is not told as paid. The tab "İptal ve iade" holds both.
+- "Ödenecek KDV" at the end of the VAT summary, by its side and added up. The other columns stay as they were.
+- "Tahsil et" is the main button of Vadeler; what repeats is added from its own tab or from ⋯.
+- `registry.takenBack`: what a sector undoes with a collection or a payment that is taken back.
+- What is unusual is a question, answered by pressing again (`details.accept`, sent back as `accept`): more collected than
+  is owed, a till that would go below nothing, a count 1.000 or more off, an invoice of a day that has not come, more
+  sold than the stock has (of a card whose stock is kept), a cheque whose day is behind.
+- "Gün sonunu geri al" beside the last closing of each till (`treasury.session.reopen`); closed again, it has a paper of
+  its own.
+- The company's bank accounts (Ayarlar › Firma, engine-kit 2.30) are printed on what asks for money, as the lateness letter does; the IBAN of a bank account is offered there.
+- A new card with the name and number of one already there is a question (`same_person`), not a second card.
+- Every output names its file: whose it is, what it is, and which one or which days (doc-template 1.9).
+
+### Changed
+
+- Account statements open with every movement, the newest state at the end; a period is chosen by whoever wants one.
+- A depot no longer asks for a code; an unwritten one is numbered.
+- An invoice tells its own total, what was paid for it and what is left on the day it is printed; the cari's older debts
+  are on the statement only. A paper given before prints again as it was. `accountLineOf` is no longer handed to a sector.
+- A reason is asked for a cancellation, never demanded.
+- "Hızlı hareket" with "Alacak" says that no money goes into the till, and leads to "Tahsil et".
+- "Gider yaz" opens on the till and offers no card machine; "Gelir yaz" offers no credit card or loan.
+- A cari with a history is made passive from its menu, "Pasif yap"; "Sil" is there while it has none.
+- "Alış faturası gir" stands beside "Fatura kes".
+- The name looked for is written in the new cari's card.
+- The accounting codes of a month are in a closed part, filled from the uniform chart; it opens when one is to be asked.
+- "Kilidi aç" asks first.
+- "Birim fiyat" of an issued document says whether VAT is in it.
+- Money is not written for a day that has not come; an older entry of one can be taken back.
+- An invoice has no VAT column: VAT is in the totals only.
+- The question window is app-kit 8.31's: "Düzelt" is the main button and goes back to the field, "Evet, yine de" writes.
+- app-kit 8.31, electron 2.9, engine-kit 2.30, doc-template 1.9, ui 4.29.
+
+### Fixed
+
+- A letter and the card of a cari leave out what is not known (tax number and office, phone, e-mail, address, limit); a
+  promissory note leaves the line of the number to be written by hand.
+
 ## [1.2.7] - 2026-12-28
 
 ### Added

@@ -5,6 +5,7 @@ import {
   useLeaveGuard,
   useLanding,
   useNavigation,
+  useAcceptQuestion,
 } from "@handijitcom/app-kit/react";
 import {
   BUILT_IN_DOCUMENT_TYPES,
@@ -181,6 +182,7 @@ type WritingProps = {
 /** A document being written: who and when, its lines, and issuing it. */
 const Writing: FC<WritingProps> = ({ first, onKept, route }) => {
   const { call, say, term } = useBooks();
+  const ask = useAcceptQuestion();
   const act = useAct();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
@@ -193,6 +195,7 @@ const Writing: FC<WritingProps> = ({ first, onKept, route }) => {
   // The question whose answer the due day still waits for; an older one's answer is not taken.
   const asking = useRef<Promise<Start> | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
+  const [newName, setNewName] = useState("");
   const [dialog, setDialog] = useState<"account" | "reason" | "remove" | null>(
     null
   );
@@ -326,10 +329,15 @@ const Writing: FC<WritingProps> = ({ first, onKept, route }) => {
   const issue = (reason = ""): Promise<void> =>
     once(async () => {
       const kept = await keep();
-      const { id, number } = await call<{ id: string; number: string }>(
-        "billing.invoice.issue",
-        { ...kept, reason }
+      const issued = await ask((yes) =>
+        call<{ id: string; number: string }>("billing.invoice.issue", {
+          ...kept,
+          reason,
+          ...yes,
+        })
       );
+      if (issued === null) return;
+      const { id, number } = issued;
       toast.success(`${typeLabel(type)} ${number} kaydedildi.`);
       guard.release();
       land({ view: "document", id }, "replace");
@@ -381,7 +389,10 @@ const Writing: FC<WritingProps> = ({ first, onKept, route }) => {
             label={term("account")}
             value={account}
             onChange={choose}
-            onNew={() => setDialog("account")}
+            onNew={(name) => {
+              setNewName(name);
+              setDialog("account");
+            }}
             {...errorOf("accountId")}
           />
         </FormGridItem>
@@ -646,6 +657,7 @@ const Writing: FC<WritingProps> = ({ first, onKept, route }) => {
       {dialog === "account" ? (
         <NewAccountDialog
           kind={isPurchase ? "supplier" : "customer"}
+          name={newName}
           onClose={() => setDialog(null)}
           onSaved={(id) => {
             setDialog(null);

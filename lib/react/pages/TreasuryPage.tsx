@@ -39,7 +39,7 @@ import { CashCategoryList, MatchRuleList, QuickTextList } from "../parts/lists";
 import { EntryDialog, MoveDialog } from "../parts/MoneyDialogs";
 import type { MoneyAccount } from "../parts/MoneyDialogs";
 import type { Route, TreasuryTab } from "../routes";
-import { closedColumns } from "../parts/cells";
+import { closedColumns, filledColumns } from "../parts/cells";
 
 type MovementRow = {
   readonly id: string;
@@ -49,6 +49,7 @@ type MovementRow = {
   readonly account_name: string;
   readonly description: string | null;
   readonly party_name: string | null;
+  readonly document_ref: string | null;
   readonly currency: string;
   readonly money_in: number | null;
   readonly money_out: number | null;
@@ -116,7 +117,7 @@ const accountColumns = (
     render: (row) => moneyText(owes(row) ? -row.balance : null, row.currency),
   },
   {
-    key: "limit",
+    key: "credit_limit",
     label: "Limit",
     isMoney: true,
     ...cells("credit_limit"),
@@ -129,6 +130,18 @@ const accountColumns = (
     readOnly: "computed",
     render: (row) => moneyText(row.available, row.currency),
   },
+  {
+    key: "bank_name",
+    label: "Banka",
+    ...cells("bank_name"),
+    render: (row) => row.bank_name ?? "",
+  },
+  {
+    key: "iban",
+    label: "IBAN",
+    ...cells("iban"),
+    render: (row) => row.iban ?? "",
+  },
 ];
 
 const MOVEMENT_COLUMNS = closedColumns<MovementRow>("log", [
@@ -140,10 +153,19 @@ const MOVEMENT_COLUMNS = closedColumns<MovementRow>("log", [
     render: (row) => row.category_name ?? row.kind_name,
   },
   {
+    key: "party_name",
+    label: "Kime ya da kimden",
+    render: (row) => row.party_name ?? "",
+  },
+  {
     key: "description",
     label: "Açıklama",
-    render: (row) =>
-      [row.party_name, row.description].filter(Boolean).join(" · ") || "–",
+    render: (row) => row.description ?? "",
+  },
+  {
+    key: "document_ref",
+    label: "Belge no",
+    render: (row) => row.document_ref ?? "",
   },
   {
     key: "account",
@@ -190,15 +212,19 @@ const PANELS: readonly {
 type Dialog = "account" | "expense" | "income" | "transfer" | "filter";
 
 /** Kasa ve banka (ListPage): what stands where, and what came in and went out for what. */
-const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
-  tab = "accounts",
-}) => {
+const TreasuryPage: FC<{
+  readonly tab?: TreasuryTab;
+  /** The one kind of account the bottom bar opened the list for. */
+  readonly kind?: "cash" | "bank";
+}> = ({ tab = "accounts", kind }) => {
   const { call, has, recordOf, term } = useBooks();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
   const [search, setSearch] = useState("");
   const settled = useSettled(search).trim();
-  const [filters, setFilters] = useState<Filters>({});
+  const [filters, setFilters] = useState<Filters>(
+    kind === undefined ? {} : { kind: [kind] }
+  );
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [revision, reload] = useRevision();
   const panel = PANELS.find(({ id }) => id === tab);
@@ -348,7 +374,11 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
             rows={accounts.data?.rows ?? []}
             getRowKey={(row) => row.id}
             onRowActivate={openAccount}
-            columns={accountColumns(cells, openAccount)}
+            columns={filledColumns(
+              accounts.data?.rows ?? [],
+              ["credit_limit", "available", "bank_name", "iban"],
+              accountColumns(cells, openAccount)
+            )}
           />
         ) : (
           <DataTable<MovementRow>
@@ -358,7 +388,11 @@ const TreasuryPage: FC<{ readonly tab?: TreasuryTab }> = ({
             onRowActivate={({ id }) =>
               navigation.navigate({ view: "cash-movement", id })
             }
-            columns={MOVEMENT_COLUMNS}
+            columns={filledColumns(
+              movements.data?.rows ?? [],
+              ["party_name", "description", "document_ref"],
+              MOVEMENT_COLUMNS
+            )}
           />
         )}
       </ListPage>

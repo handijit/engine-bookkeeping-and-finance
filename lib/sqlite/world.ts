@@ -76,7 +76,10 @@ import {
   unpaidPapers,
   TREASURY_WORDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
-import { serviceRecordOps } from "@handijitcom/engine-kit";
+import {
+  BANK_ACCOUNTS_SETTING,
+  serviceRecordOps,
+} from "@handijitcom/engine-kit";
 import type { RecordDefinition, RecordService } from "@handijitcom/engine-kit";
 import {
   companyLetterhead,
@@ -166,6 +169,11 @@ type Registry = {
    * invoiced again (`reissueWithin`) or taken back itself (`cancelSaleWithin`).
    */
   readonly standingSales: ((invoice: string) => boolean)[];
+  /**
+   * What a sector undoes with a collection or a payment that is taken back, asked before the cari's
+   * open debts are closed anew: the plan an early payment had shortened. `movement` is the till's.
+   */
+  readonly takenBack: ((movement: string) => void)[];
 };
 
 /** One open file's services (`createWorld`). */
@@ -270,6 +278,9 @@ const TASK_KINDS = [PROMISE_TASK, UNBILLED_TASK].map((id) => ({
   singleOpen: true,
 }));
 
+/** A till this far off its count is asked about: 1.000 of its own currency. */
+const LARGE_DIFFERENCE = 100_000 as Kurus;
+
 /**
  * One open file's services, made once and handed to every module: engine-kit's world, the
  * company's clock, the settings, the outputs and the domain services the modules share.
@@ -310,10 +321,11 @@ const createWorld = (
     scans: [],
     waiting: [],
     standingSales: [],
+    takenBack: [],
   };
   const settings = createSettingStore(data, {
     table: SETTING_TABLE,
-    defaults: program.settingDefaults,
+    defaults: { [BANK_ACCOUNTS_SETTING]: [], ...program.settingDefaults },
   });
   const vatRate = (): Pct2 => companyVatRate(settings) as Pct2;
   const store = <R extends StoredRow = StoredRow>(
@@ -347,6 +359,11 @@ const createWorld = (
   const treasury = createTreasuryService(data, {
     ledger: () => party.ledger,
     texts: TREASURY_WORDS,
+    ask: {
+      overDebt: true,
+      largeDifference: LARGE_DIFFERENCE,
+      futureDate: true,
+    },
   });
   const party = createPartyStore(data, {
     // An early payment discount is a line of the schedules in the cari's ledger.
@@ -591,7 +608,7 @@ const createWorld = (
     outputs: createOutputs({
       data,
       store: createDocTemplateStore(data),
-      company: () => companyLetterhead(data),
+      company: () => companyLetterhead(data, settings),
       stylesheet,
       whole: (item) => registry.drawings.get(item.output)?.(item) ?? null,
     }),

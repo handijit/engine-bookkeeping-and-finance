@@ -31,11 +31,12 @@ import {
   useSettled,
 } from "../kit";
 import type { Page } from "../kit";
+import { filledColumns } from "../parts/cells";
 import type { AccountRow } from "../parts/AccountField";
 import { NewAccountDialog } from "../parts/AccountDialog";
 import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
-import { AccountGroupList, TagList } from "../parts/lists";
+import { AccountGroupList } from "../parts/lists";
 import { MovementDialog } from "../parts/MovementDialog";
 import { useAgingRule, usePaymentRule } from "../parts/rules";
 import type { AccountsTab, Route } from "../routes";
@@ -78,6 +79,12 @@ const TABS: readonly {
     kind: "employee",
   },
   { id: "debtors", label: "Borçlular", kinds: [], kind: "customer" },
+  {
+    id: "creditors",
+    label: "Borçlu olduklarımız",
+    kinds: [],
+    kind: "supplier",
+  },
   { id: "all", label: "Tümü", kinds: [], kind: "customer" },
 ];
 
@@ -93,9 +100,14 @@ const PANELS: readonly {
   readonly content: ReactNode;
 }[] = [
   { id: "groups", label: "Gruplar", content: <AccountGroupList /> },
-  { id: "tags", label: "Etiketler", content: <TagList /> },
   { id: "rules", label: "Kurallar", content: <AccountRules /> },
 ];
+
+/** The lists of balances, each its own operation. */
+const OWING: Readonly<Partial<Record<AccountsTab, string>>> = {
+  debtors: "party.account.debtors",
+  creditors: "party.account.creditors",
+};
 
 const FILTERS = [
   "group",
@@ -161,13 +173,15 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
   const { kind, kinds } = current as (typeof TABS)[number];
   const isDebtors = tab === "debtors";
   const panel = PANELS.find(({ id }) => id === tab);
-  const isListed = !isDebtors && panel === undefined;
+  /** The tabs of who owes and whom we owe: no filter of the card narrows them. */
+  const owing = OWING[tab];
+  const isListed = owing === undefined && panel === undefined;
 
   const counts = useLoad(async () => {
     const totals = await Promise.all(
       tabs.map(({ id, kinds: of }) =>
-        id === "debtors"
-          ? call<Page<unknown>>("party.account.debtors", { limit: 1 })
+        OWING[id] !== undefined
+          ? call<Page<unknown>>(OWING[id], { limit: 1 })
           : call<Page<unknown>>("party.account:list", {
               ...(of.length === 0 ? {} : { filters: { kind: of } }),
               limit: 1,
@@ -180,12 +194,17 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
   }, [revision]);
   const text = settled.trim() === "" ? {} : { search: settled.trim() };
   const accounts = useList<AccountRow>(
-    isListed ? "party.account:list" : null,
-    {
-      ...text,
-      filters: { ...filters, ...(kinds.length === 0 ? {} : { kind: kinds }) },
-      sort,
-    },
+    isListed ? "party.account:list" : isDebtors ? null : (owing ?? null),
+    isListed
+      ? {
+          ...text,
+          filters: {
+            ...filters,
+            ...(kinds.length === 0 ? {} : { kind: kinds }),
+          },
+          sort,
+        }
+      : text,
     revision
   );
   const debtors = useList<Debtor>(
@@ -196,20 +215,24 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
   const list = isDebtors ? debtors : accounts;
   const shown = list.data?.rows.length ?? 0;
   const isFiltered =
-    settled.trim() !== "" || (!isDebtors && isFiltering(filters));
+    settled.trim() !== "" || (isListed && isFiltering(filters));
   const many = lower("account");
 
-  const sorted = (field: string) => ({
-    isSortable: true,
-    ...(sort.field === field
+  const sorted = (field: string) =>
+    // The largest debt first: that list is not sorted by hand.
+    isListed
       ? {
-          ariaSort:
-            sort.direction === "asc"
-              ? ("ascending" as const)
-              : ("descending" as const),
+          isSortable: true,
+          ...(sort.field === field
+            ? {
+                ariaSort:
+                  sort.direction === "asc"
+                    ? ("ascending" as const)
+                    : ("descending" as const),
+              }
+            : {}),
         }
-      : {}),
-  });
+      : {};
   const cells = useProgramRecordCells<AccountRow>("account", {
     onChanged: reload,
   });
@@ -225,10 +248,10 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
       ),
     },
     {
-      key: "phone",
-      label: "Telefon",
-      ...cells("phone"),
-      render: (row) => (row.phone === null ? "–" : formatPhone(row.phone)),
+      key: "last_work",
+      label: "Son işlem",
+      readOnly: "computed",
+      render: (row) => row.last_work,
     },
     {
       key: "balance",
@@ -251,7 +274,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
             {moneyText(row.overdue, row.currency)}
           </StatusBadge>
         ) : (
-          "–"
+          ""
         ),
     },
     {
@@ -260,7 +283,26 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
       ...sorted("last_movement"),
       readOnly: "computed",
       render: (row) =>
-        row.last_movement === null ? "–" : formatDate(row.last_movement),
+        row.last_movement === null ? "" : formatDate(row.last_movement),
+    },
+    {
+      key: "phone",
+      label: "Telefon",
+      ...cells("phone"),
+      render: (row) => (row.phone === null ? "" : formatPhone(row.phone)),
+    },
+    {
+      key: "group_name",
+      label: "Grup",
+      readOnly: "page",
+      render: (row) => row.group_name ?? "",
+    },
+    {
+      key: "credit_limit",
+      label: "Risk limiti",
+      isMoney: true,
+      ...cells("credit_limit"),
+      render: (row) => moneyText(row.credit_limit, row.currency),
     },
   ];
   const open = (id: string, at?: string): void =>
@@ -315,7 +357,7 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
           onChange: setSearch,
           placeholder: "Ad, telefon ya da vergi no",
         }}
-        {...(isDebtors ? {} : { onOpenFilter: () => setDialog("filter") })}
+        {...(isListed ? { onOpenFilter: () => setDialog("filter") } : {})}
         isLoading={list.isLoading && list.data === null}
         error={list.error}
         onRetry={list.reload}
@@ -332,16 +374,22 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
                 description:
                   "Vadesi gelen ve geciken borçlar burada en eskisinden başlayarak listelenir.",
               }
-            : {
-                title: `Burada henüz ${many} yok.`,
-                description: say(
-                  "İlk cariyi ekleyin ya da Excel dosyanızdan alın."
-                ),
-                action: {
-                  label: `Yeni ${many}`,
-                  onClick: () => setDialog("new"),
-                },
-              }
+            : tab === "creditors"
+              ? {
+                  title: "Kimseye borcunuz yok.",
+                  description:
+                    "Sizden alacağı olanlar burada en yüksek tutardan başlayarak listelenir.",
+                }
+              : {
+                  title: `Burada henüz ${many} yok.`,
+                  description: say(
+                    "İlk cariyi ekleyin ya da Excel dosyanızdan alın."
+                  ),
+                  action: {
+                    label: `Yeni ${many}`,
+                    onClick: () => setDialog("new"),
+                  },
+                }
         }
         footer={{
           count: countText(list.data, many),
@@ -369,13 +417,18 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
                 direction: direction === "ascending" ? "asc" : "desc",
               })
             }
-            columns={columns}
+            columns={filledColumns(
+              accounts.data?.rows ?? [],
+              ["last_work", "last_movement", "group_name"],
+              columns
+            )}
           />
         )}
       </ListPage>
       {dialog === "new" ? (
         <NewAccountDialog
           kind={kind}
+          name={/\p{L}/u.test(settled) ? settled.trim() : ""}
           onClose={() => setDialog(null)}
           onSaved={(id) => {
             setDialog(null);

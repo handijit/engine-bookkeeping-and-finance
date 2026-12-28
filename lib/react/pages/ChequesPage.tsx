@@ -291,7 +291,7 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
               })}
           columns={[
             ...(tab === "dishonoured" ? [] : [tick]),
-            ...chequeColumns(term("account"), hides),
+            ...chequeColumns(term("account"), rows, hides),
             {
               key: "actions",
               srLabel: "İşlemler",

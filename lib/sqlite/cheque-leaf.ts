@@ -104,6 +104,7 @@ const drawLeaf = (
   );
   return {
     title: `Çek yaprağı · ${serialNo}`,
+    fileName: { of: partyName, document: "Çek yaprağı", detail: serialNo },
     html: page.html,
     widthMm: page.widthMm,
     heightMm: page.heightMm,

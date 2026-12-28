@@ -26,6 +26,7 @@ import {
 import type { Page } from "../kit";
 import { FilterDialog, isFiltering } from "../parts/FilterDialog";
 import type { Filters } from "../parts/FilterDialog";
+import { filledColumns } from "../parts/cells";
 import { ProductGroupList, WarehouseList } from "../parts/lists";
 import type { ProductsTab, Route } from "../routes";
 
@@ -41,6 +42,9 @@ type ProductRow = {
   readonly critical: number | null;
   readonly is_critical: boolean;
   readonly track_stock: boolean;
+  readonly barcode: string | null;
+  readonly purchase_price: number | null;
+  readonly group_name: string | null;
 };
 
 /** The tabs of Ürünler with the filters each lists by. */
@@ -133,7 +137,9 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
       : {}),
   });
   const quantity = (value: number | null, unit: string): string =>
-    value === null ? "–" : formatQuantity(value as never, 3, unit);
+    value === null ? "" : formatQuantity(value as never, 3, unit);
+  const price = (value: number | null): string =>
+    value === null ? "" : `${formatPrice(value as never)} TL`;
   const cells = useProgramRecordCells<ProductRow>("product", {
     onChanged: reload,
   });
@@ -151,13 +157,6 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
         <RecordLink onOpen={() => open(row)}>{row.name}</RecordLink>
       ),
     },
-    {
-      key: "code",
-      label: "Kod",
-      ...sorted("code"),
-      ...cells("code"),
-      render: (row) => row.code,
-    },
     ...(isService
       ? []
       : ([
@@ -169,7 +168,7 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
             readOnly: "computed",
             render: (row) =>
               !row.track_stock ? (
-                "–"
+                ""
               ) : row.is_critical ? (
                 <StatusBadge tone="danger">
                   {quantity(row.on_hand, row.unit)}
@@ -192,10 +191,39 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
       isMoney: true,
       ...sorted("sale_price"),
       ...cells("sale_price"),
-      render: (row) =>
-        row.sale_price === null
-          ? "–"
-          : `${formatPrice(row.sale_price as never)} TL`,
+      render: (row) => price(row.sale_price),
+    },
+    {
+      key: "purchase_price",
+      label: term("purchasePrice"),
+      isMoney: true,
+      ...cells("purchase_price"),
+      render: (row) => price(row.purchase_price),
+    },
+    {
+      key: "group_name",
+      label: "Grup",
+      readOnly: "page",
+      render: (row) => row.group_name ?? "",
+    },
+    {
+      key: "brand",
+      label: "Marka",
+      ...cells("brand"),
+      render: (row) => row.brand ?? "",
+    },
+    {
+      key: "barcode",
+      label: "Barkod",
+      ...cells("barcode"),
+      render: (row) => row.barcode ?? "",
+    },
+    {
+      key: "code",
+      label: "Kod",
+      ...sorted("code"),
+      ...cells("code"),
+      render: (row) => row.code,
     },
   ];
   const definition = recordOf("product");
@@ -281,7 +309,11 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
               direction: direction === "ascending" ? "asc" : "desc",
             })
           }
-          columns={columns}
+          columns={filledColumns(
+            list.data?.rows ?? [],
+            ["group_name"],
+            columns
+          )}
         />
       </ListPage>
       {dialog === "new" ? (

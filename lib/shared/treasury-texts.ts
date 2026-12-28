@@ -14,7 +14,7 @@ const TREASURY_WORDS: TreasuryTextOverrides = {
     ACCOUNT_INACTIVE:
       "“{name}” kullanımda değil. Yeniden kullanıma alın ya da başka bir kasa veya banka seçin.",
     INSUFFICIENT_BALANCE:
-      "“{name}” içinde yeterli para yok (içindeki {balance}). Tutarı düşürün ya da eksiye düşmesine izin verin.",
+      "“{name}” içinde {balance} var, {needed} çıkıyor; eksiye düşer. Yine de kaydedilsin mi?",
     CURRENCY_MISMATCH:
       "Para birimleri uyuşmuyor: işlem {expected}, seçilen yer {actual}. Aynı para birimindeki bir kasa ya da banka seçin.",
     SAME_ACCOUNT: "Paranın çıktığı ve gittiği yer aynı olamaz.",

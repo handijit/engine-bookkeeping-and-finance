@@ -21,6 +21,24 @@ const closedColumns = <Row>(
       : { ...column, readOnly: reason }
   );
 
+/**
+ * The columns with something in them: one of `optional` that no row says anything in is not drawn
+ * (a phone nobody gave, a discount nobody was given).
+ */
+const filledColumns = <Row>(
+  rows: readonly Row[],
+  optional: readonly (keyof Row & string)[],
+  columns: readonly DataTableColumn<Row>[]
+): DataTableColumn<Row>[] =>
+  columns.filter(
+    ({ key }) =>
+      !(optional as readonly string[]).includes(key as string) ||
+      rows.some((row) => {
+        const value = row[key as keyof Row];
+        return value !== null && value !== undefined && value !== "";
+      })
+  );
+
 /** Saves a row typed in the table as the record's form does; a sentence says why it was not. */
 const useNewRow = (
   record: string
@@ -45,4 +63,4 @@ const useNewRow = (
   };
 };
 
-export { closedColumns, useNewRow };
+export { closedColumns, filledColumns, useNewRow };

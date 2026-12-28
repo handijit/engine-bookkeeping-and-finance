@@ -267,7 +267,13 @@ const EVERY_ROUTE = [
   {
     name: "Cariler",
     open: { menu: "Cariler" },
-    tabs: ["Tedarikçiler", "Personel", "Borçlular", "Tümü"],
+    tabs: [
+      "Tedarikçiler",
+      "Personel",
+      "Borçlular",
+      "Borçlu olduklarımız",
+      "Tümü",
+    ],
     dialogs: [
       { name: "Yeni cari", open: button("Yeni cari") },
       { name: "Süz", open: button("Süz") },
@@ -293,7 +299,6 @@ const EVERY_ROUTE = [
         "Limit, vade ve grup",
         "Önceki borç",
         "Başka cari ile birleştir",
-        "Sil",
       ].map(menuDialog),
     ],
   },
@@ -346,7 +351,7 @@ const EVERY_ROUTE = [
     tabs: ["Tahsilatlar"],
     dialogs: [
       { name: "Tahsil et", open: button("Tahsil et") },
-      ...["Matbu form no", "İptal et"].map(menuDialog),
+      ...["Matbu form no", "İptal et", "İptal et ve düzelt"].map(menuDialog),
     ],
   },
   { name: "Alış faturası", open: document(/Ova Un Sanayi/) },
@@ -361,18 +366,22 @@ const EVERY_ROUTE = [
     name: "Taslak fatura",
     open: document(/Aydın Market.*Taslak/, "Bilgiler"),
   },
-  ...[
-    "Alış faturası gir",
-    "İrsaliye kes",
-    "Serbest meslek makbuzu kes",
-    "Gider pusulası yaz",
-  ].map((name) => ({
-    name: `Yeni belge: ${name}`,
-    open: async (page: QaPage) => {
+  {
+    name: "Yeni belge: Alış faturası gir",
+    open: async (page) => {
       await menu(asPage(page), "Faturalar");
-      await more(name)(page);
+      await button("Alış faturası gir")(page);
     },
-  })),
+  },
+  ...["İrsaliye kes", "Serbest meslek makbuzu kes", "Gider pusulası yaz"].map(
+    (name) => ({
+      name: `Yeni belge: ${name}`,
+      open: async (page: QaPage) => {
+        await menu(asPage(page), "Faturalar");
+        await more(name)(page);
+      },
+    })
+  ),
   {
     name: "Ürünler",
     open: { menu: "Ürünler" },
@@ -467,12 +476,10 @@ const EVERY_ROUTE = [
   {
     name: "Vadeler",
     open: { menu: "Vadeler" },
-    tabs: ["Geciken", "Yaklaşan", "Tekrarlayanlar", "Tümü"],
+    tabs: ["Bugün", "Geciken", "Yaklaşan", "Tekrarlayanlar", "Tümü"],
     dialogs: [
-      {
-        name: "Yeni tekrarlayan kayıt",
-        open: button("Yeni tekrarlayan kayıt"),
-      },
+      { name: "Tahsil et", open: button("Tahsil et") },
+      menuDialog("Yeni tekrarlayan kayıt"),
       { name: "Süz", open: button("Süz") },
     ],
   },
@@ -545,7 +552,6 @@ const EVERY_ROUTE = [
     },
   },
   listTab("Cariler", "Gruplar", ["Yeni cari grubu"]),
-  listTab("Cariler", "Etiketler", ["Yeni etiket"]),
   listTab("Cariler", "Kurallar"),
   listTab("Ürünler", "Gruplar", ["Yeni ürün grubu"]),
   listTab("Ürünler", "Depolar", ["Yeni depo"]),

@@ -1,5 +1,6 @@
 import { addDays } from "@handijitcom/date";
 import { MONEY_KINDS } from "@handijitcom/engine-bookkeeping-and-finance";
+import type { BarFigureId } from "@handijitcom/engine-bookkeeping-and-finance";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { reportOutput } from "@handijitcom/report/print";
@@ -11,6 +12,7 @@ import {
 import { IN } from "../kit";
 import { duePromises } from "../world";
 import type { BookkeepingWorld } from "../world";
+import { owedToOthers } from "./party";
 import { dueTotals } from "./schedules";
 
 /** `dashboard`: Raporlar, each report as a page, a printout and an Excel file. */
@@ -38,8 +40,33 @@ const dashboardModule = ({
     now: clock.now,
   });
   outputs.register(reportOutput(reports));
+  /** What the lira accounts of the kinds hold, those out of use left out as in their list. */
+  const held = (kinds: readonly string[]): number =>
+    treasury
+      .listAccounts()
+      .filter(
+        ({ currency, isActive, kind }) =>
+          isActive && currency === "TRY" && kinds.includes(kind)
+      )
+      .reduce((sum, { balance }) => sum + balance, 0);
+  /** Each figure of the bottom bar, read as the list it opens is. */
+  const figures: Readonly<Record<BarFigureId, () => number>> = {
+    receivable: () =>
+      party.ledger.receivables({ today: clock.today(), dueBy: "terms" }).amount,
+    payable: () => owedToOthers(read),
+    cash: () => held(["cash"]),
+    bank: () => held(["bank"]),
+    "due-today": () => dueTotals(read, clock.today()).receivable.today,
+    overdue: () => dueTotals(read, clock.today()).receivable.overdue,
+  };
   return operationTable(operations, "dashboard", {
     ...reports.operations,
+    // The bottom bar: the program's figures by their ids, in lira.
+    "dashboard.bar": operation({
+      input: IN.noInput,
+      run: () =>
+        Object.fromEntries(program.bar.map(({ id }) => [id, figures[id]()])),
+    }),
     // Bugün: what waits today, counted; the page opens each list by its own operation.
     "dashboard.today": operation({
       input: IN.noInput,

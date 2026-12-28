@@ -98,6 +98,7 @@ const coreModule = ({
   operations,
   outputs,
   program,
+  read,
   settings,
   undo,
 }: BookkeepingWorld): OperationTable => {
@@ -114,6 +115,12 @@ const coreModule = ({
       settings,
       schemaOf,
       terms: program.terms,
+      // The IBAN written on a bank account is offered to the papers, not asked for again.
+      bankAccounts: () =>
+        read.all<{ bank: string; iban: string }>(
+          `SELECT COALESCE(NULLIF(bank_name, ''), name) AS bank, iban FROM treasury_account
+            WHERE kind = 'bank' AND is_active = 1 AND deleted_at IS NULL AND iban <> '' ORDER BY name`
+        ),
     }),
     ...operationTable(operations, "core", {
       "core.undo.peek": operation({

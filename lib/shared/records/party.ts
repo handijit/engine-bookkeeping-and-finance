@@ -76,11 +76,17 @@ const CARD_FIELDS = Object.fromEntries(
 
 const ACCOUNT_FIELDS: FieldMap = {
   ...CARD_FIELDS,
+  tax_profile: {
+    ...CARD_FIELDS["tax_profile"],
+    help: "Nihai tüketici seçilirse senet emre yazılı basılmaz.",
+  } as FieldMap[string],
   credit_limit: {
     ...CARD_FIELDS["credit_limit"],
     label: "Risk limiti",
   } as never,
   balance: { ...CARD_FIELDS["balance"], label: "Güncel borç" } as never,
+  last_work: { kind: "text", label: "Son işlem", readOnly: true },
+  group_name: { kind: "text", label: "Grup", readOnly: true },
   opening_rate: {
     kind: "number",
     label: "Devir kuru",
@@ -155,6 +161,7 @@ const ACCOUNT = defineRecord({
       "balance",
       "overdue",
       "last_movement",
+      "last_work",
     ],
   },
 });

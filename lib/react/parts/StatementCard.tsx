@@ -28,7 +28,6 @@ type Statement = {
 
 type StatementCardProps = {
   readonly account: { readonly id: string; readonly currency: string };
-  readonly today: string;
   readonly revision: number;
   /** What a line opens, or null. */
   readonly onOpen: (line: StatementLine) => (() => void) | null;
@@ -37,15 +36,12 @@ type StatementCardProps = {
 /** Hesap dökümü: every line of the account between two days, in the account's own currency. */
 const StatementCard: FC<StatementCardProps> = ({
   account: { id, currency },
-  today,
   revision,
   onOpen,
 }) => {
   const { call, excel, print } = useBooks();
-  const [range, setRange] = useState<StatementRange>({
-    from: `${today.slice(0, 4)}-01-01`,
-    to: today,
-  });
+  // It opens on every movement; a period is chosen by whoever wants one.
+  const [range, setRange] = useState<StatementRange>({ from: "", to: "" });
   const params = {
     ...(range.from === "" ? {} : { from: range.from }),
     ...(range.to === "" ? {} : { to: range.to }),
@@ -83,7 +79,11 @@ const StatementCard: FC<StatementCardProps> = ({
       isLoading={load.isLoading && statement === null}
       error={load.error}
       onRetry={load.reload}
-      emptyText="Bu tarihler arasında hareket yok."
+      emptyText={
+        range.from === "" && range.to === ""
+          ? "Henüz hareket yok."
+          : "Bu tarihler arasında hareket yok."
+      }
       {...(statement === null
         ? {}
         : {

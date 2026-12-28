@@ -1,3 +1,4 @@
+import { formatDay } from "@handijitcom/app-kit";
 import { addDays } from "@handijitcom/date";
 import type { Kurus, Rate6 } from "@handijitcom/decimal";
 import type { AccountId } from "@handijitcom/domain-party";
@@ -29,15 +30,17 @@ import {
   rangeClause,
   readPage,
   searchOver,
+  withColumns,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { isInForce, STATUTORY_LIMITS } from "@handijitcom/tr-codes";
 import { z } from "zod";
 
 import { NOTHING_TO_OPEN } from "../cancelled-names";
-import { hit, IN, refuse } from "../kit";
+import { ask, hit, IN, refuse } from "../kit";
 import type { BookkeepingWorld } from "../world";
 import type { TreasuryFaces } from "./treasury";
+import { phoneColumns } from "../list-columns";
 
 const BASE_CURRENCY = "TRY";
 
@@ -245,10 +248,12 @@ const chequesModule = (
       )
       .min(1, "En az bir çek ya da senet yazın.")
       .max(200),
+    accept: IN.accept,
   });
   const enter = (
     direction: ChequeDirection,
     {
+      accept,
       account,
       date = clock.today(),
       items,
@@ -264,6 +269,14 @@ const chequesModule = (
         `${currency} carisinde kur gerekir: 1 ${currency} kaç lira?`,
         { field: "rate" }
       );
+    const late = items.find(({ due_date: due }) => due < date);
+    ask(
+      accept,
+      "past_due",
+      late === undefined
+        ? null
+        : `${late.number} numaralı evrakın vadesi ${formatDay(late.due_date)}, geçmiş bir gün. Doğru mu?`
+    );
     const { batch, cheques: entered } = treasury.enterCheques({
       direction,
       date,
@@ -304,7 +317,7 @@ const chequesModule = (
         )?.name ?? null);
 
   return {
-    ...record(CHEQUE as never, cheques),
+    ...record(CHEQUE as never, withColumns(cheques, phoneColumns(world))),
     ...operationTable(operations, "cheques", {
       // Written into the cari's ledger, so taken back by `cheques.takeBack`, not by undo.
       "cheques.receive": operation({

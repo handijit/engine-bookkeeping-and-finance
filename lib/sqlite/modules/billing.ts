@@ -1,9 +1,12 @@
+import { formatDay } from "@handijitcom/app-kit";
 import { addDays } from "@handijitcom/date";
 import type { Kurus, Rate6 } from "@handijitcom/decimal";
 import type {
   CommercialDocument,
+  DocumentLine,
   DraftInput,
   DraftPatch,
+  LineInput,
 } from "@handijitcom/domain-commercial-document";
 import {
   COMMERCIAL_DOCUMENT_RECORD_TYPES,
@@ -34,6 +37,7 @@ import {
   DISPATCH_TYPES,
   DOCUMENT,
   DOCUMENT_OPEN,
+  DOCUMENT_RETURNED,
   DOCUMENT_STATES,
   DOCUMENT_TYPES,
   DOCUMENT_VOID,
@@ -66,6 +70,7 @@ import {
   operation,
   operationTable,
   rangeClause,
+  withColumns,
 } from "@handijitcom/engine-kit/sqlite";
 import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
@@ -73,12 +78,13 @@ import { z } from "zod";
 import { createDiscountReturns, DISCOUNT_RETURN } from "../discount-returns";
 import { DOCUMENT_ITEM, goodsOf, goodsOfProduct, LINE } from "../goods";
 import type { GoodsSource } from "../goods";
-import { hit, IN, quoted, readFound, refuse } from "../kit";
+import { ask, HAPPENED, hit, IN, quoted, readFound, refuse } from "../kit";
 import type { Found } from "../kit";
 import { SALE_STANDS } from "../journal";
 import { UNBILLED_TASK } from "../world";
 import type { BookkeepingWorld } from "../world";
 import type { TreasuryFaces } from "./treasury";
+import { documentColumns, phoneColumns } from "../list-columns";
 
 /** What a document posts under in the cari's ledger, and what a task of it points at. */
 const DOCUMENT_SOURCE = COMMERCIAL_DOCUMENT_RECORD_TYPES.document;
@@ -152,6 +158,8 @@ type CashInput = {
   readonly document?: string | null;
   /** Whether the early payment discount of the debts it closes is given. */
   readonly discount?: boolean;
+  /** The questions the user said yes to. */
+  readonly accept?: readonly string[];
 };
 
 /** What the other modules and a sector call inside their own transaction. */
@@ -170,6 +178,8 @@ type BillingFaces = {
   ) => void;
   /** What is open of a document, the first day first. */
   readonly openDebtsOf: (document: string) => readonly OpenDebt[];
+  /** What the returns of a document closed of its debt: no money was paid for that. */
+  readonly returnedOf: (document: string) => number;
   /**
    * Makes a draft final. With a `plan` its debt is written as the plan's lines, each with its own
    * day, so that Vadeler, the aging and the lateness letters go by the days agreed.
@@ -263,6 +273,24 @@ const targetsOf = ({
   return targets;
 };
 
+/** A line of another document as a new draft takes it: what was written, linked to nothing. */
+const copiedLine = (line: DocumentLine): LineInput => ({
+  item: line.item,
+  itemCode: line.itemCode,
+  description: line.description,
+  quantity: line.quantity,
+  unitCode: line.unitCode,
+  unitPrice: line.unitPrice,
+  discountRates: line.discountRates,
+  discountAmount: line.discountAmount,
+  vatRate: line.vatRate,
+  exemptionCode: line.exemptionCode,
+  withholding: line.withholding,
+  stopajRate: line.stopajRate,
+  tracksStock: line.tracksStock,
+  note: line.note,
+});
+
 const createBillingFaces = (
   world: BookkeepingWorld,
   { openAccount }: TreasuryFaces
@@ -292,6 +320,18 @@ const createBillingFaces = (
       document,
       document
     );
+  const returnedOf = (document: string): number =>
+    (
+      read.one<{ amount: number | null }>(
+        `SELECT SUM(a.amount) AS amount FROM party_allocation a
+          JOIN party_movement back ON back.id = a.credit_id AND back.source_type = ?
+          WHERE a.debit_id IN (${DOCUMENT_MOVEMENTS})
+            AND a.reversal_of IS NULL AND a.reversed_by IS NULL`,
+        DOCUMENT_SOURCE,
+        document,
+        document
+      ) as { amount: number | null }
+    ).amount ?? 0;
   const draftOf = (id: string): CommercialDocument => {
     const document =
       documents.get(id) ??
@@ -375,6 +415,7 @@ const createBillingFaces = (
     draftOf,
     checkSupplierNumber,
     openDebtsOf,
+    returnedOf,
     reissueWithin: (id) => {
       const { document: old, plan } = waitingSale(id);
       const draft = documents.createDraft({
@@ -388,21 +429,7 @@ const createBillingFaces = (
         pricesIncludeVat: old.pricesIncludeVat,
         documentDiscount: old.documentDiscountInput,
         note: old.note,
-        lines: old.lines.map((line) => ({
-          item: line.item,
-          itemCode: line.itemCode,
-          description: line.description,
-          quantity: line.quantity,
-          unitCode: line.unitCode,
-          unitPrice: line.unitPrice,
-          discountRates: line.discountRates,
-          discountAmount: line.discountAmount,
-          vatRate: line.vatRate,
-          exemptionCode: line.exemptionCode,
-          withholding: line.withholding,
-          tracksStock: line.tracksStock,
-          note: line.note,
-        })),
+        lines: old.lines.map(copiedLine),
       });
       // The goods stand under the invoice's lines: they leave the old ones for the new.
       takeGoodsBack(old);
@@ -482,6 +509,7 @@ const createBillingFaces = (
       return { document: issued, plan: planned };
     },
     moneyWithin: ({
+      accept = [],
       account,
       amount,
       date,
@@ -521,6 +549,7 @@ const createBillingFaces = (
           : [],
       });
       const { cash: source } = party.ledger[way === "in" ? "collect" : "pay"]({
+        accept,
         accountId: owner.id,
         date,
         amount: amount as Kurus,
@@ -565,7 +594,7 @@ const stateSql = (today: string): string => `CASE
   WHEN doc.type IN (${quoted(DISPATCH_TYPES)}) THEN
     CASE WHEN ${DISPATCH_INVOICED} THEN 'invoiced' ELSE 'issued' END
   WHEN doc.type NOT IN (${quoted(DEBT_TYPES)}) THEN 'issued'
-  WHEN ${DOCUMENT_OPEN} IS NULL THEN 'paid'
+  WHEN ${DOCUMENT_OPEN} IS NULL THEN CASE WHEN ${DOCUMENT_RETURNED} THEN 'returned' ELSE 'paid' END
   WHEN COALESCE(${PLAN_DAY}, ${DUE_DAY}) < '${today}' THEN 'overdue'
   WHEN ${DOCUMENT_OPEN} < COALESCE(m.amount, doc.payable_amount) THEN 'partial'
   ELSE 'open' END`;
@@ -584,11 +613,19 @@ const LACKS_E_DOCUMENT = `(doc.type IN (${quoted(SALES_INVOICE_TYPES)})
   AND doc.finalized_at IS NOT NULL AND doc.edocument_number IS NULL AND NOT ${DOCUMENT_VOID})`;
 const NUMBER = `CASE WHEN doc.type IN (${quoted(SUPPLIER_TYPES)})
   THEN COALESCE(doc.external_ref, doc.number) ELSE doc.number END`;
+/** What came of a document by its own return, which is no payment of it. */
+const RETURNED_SHARE = `COALESCE((SELECT SUM(al.amount) FROM party_allocation al
+    JOIN party_movement back ON back.id IN (al.debit_id, al.credit_id)
+      AND back.source_type = '${DOCUMENT_SOURCE}' AND back.source_id <> doc.id
+    WHERE al.reversal_of IS NULL AND al.reversed_by IS NULL
+      AND (al.debit_id = doc.movement_id OR al.credit_id = doc.movement_id)), 0)`;
 const documentSelect = (today: string): string => `doc.id, doc.version,
   doc.created_at, doc.updated_at, doc.deleted_at, ${NUMBER} AS number,
   doc.type AS document_type, doc.date, COALESCE(${PLAN_DAY}, ${DUE_DAY}, doc.due_date) AS due_date,
   doc.account_id AS account, doc.party_name, doc.note, doc.currency, doc.subtotal,
   doc.vat_total, doc.payable_amount AS payable, COALESCE(${DOCUMENT_OPEN}, 0) AS open_amount,
+  CASE WHEN ${IS_DEBT} AND doc.finalized_at IS NOT NULL AND NOT ${DOCUMENT_VOID}
+    THEN doc.payable_amount - COALESCE(${DOCUMENT_OPEN}, 0) - ${RETURNED_SHARE} END AS paid,
   ${stateSql(today)} AS state, doc.edocument_number AS e_document_number,
   ${LACKS_E_DOCUMENT} AS lacks_e_document, doc.form_number,
   doc.external_ref`;
@@ -624,6 +661,11 @@ const notLate = (today: string): string =>
     WHERE due_date IS NULL OR due_date >= '${today}'
     UNION ALL SELECT movement_id FROM ${MOVED_DEBT_SQL}`
   )})`;
+/** What the tab "İptal ve iade" asks: the documents nothing is left of. */
+const isVoidOrReturned = (states: readonly string[]): boolean =>
+  states.length === 2 &&
+  states.includes("cancelled") &&
+  states.includes("returned");
 /**
  * The documents in one of the states. The states a list opens with are read from the open debts
  * and the events; the others are worked out for each document.
@@ -634,9 +676,19 @@ const inStates = (states: readonly string[], today: string): string => {
   if (isOnly(states, "cancelled"))
     return `doc.finalized_at IS NOT NULL AND doc.id IN (SELECT e2.document_id
       FROM commercialdocument_event e2 WHERE e2.kind IN ('cancelled', 'rejected'))`;
-  if (isOnly(states, "paid"))
-    // `+`: read from the newest, not by type, so that the first page is found at once.
+  if (isVoidOrReturned(states))
+    return `(${inStates(["cancelled"], today)} OR ${inStates(["returned"], today)})`;
+  if (isOnly(states, "paid") || isOnly(states, "returned"))
+    // `+`: read from the newest, not by type, so that the first page is found at once. The few
+    // given back are found by their returns.
     return `doc.finalized_at IS NOT NULL AND +${IS_DEBT} AND NOT ${DOCUMENT_VOID}
+      AND ${
+        isOnly(states, "paid")
+          ? "NOT "
+          : `doc.id IN (SELECT k.source_id
+        FROM commercialdocument_document back JOIN commercialdocument_link k ON k.target_id = back.id
+        WHERE back.type IN ('sales_return', 'purchase_return')) AND `
+      }${DOCUMENT_RETURNED}
       AND NOT EXISTS (SELECT 1 FROM party_open_item left_open
         WHERE left_open.movement_id = doc.movement_id)
       AND NOT (${IS_PLANNED} AND EXISTS (SELECT 1 FROM party_open_item left_open
@@ -660,10 +712,11 @@ const inStates = (states: readonly string[], today: string): string => {
 /** Whether `inStates` works each document's state out, which reads its debt beside it. */
 const isWorkedOut = (states: readonly string[]): boolean =>
   states.length > 0 &&
-  !["draft", "cancelled", "paid", "overdue"].some((state) =>
+  !["draft", "cancelled", "paid", "returned", "overdue"].some((state) =>
     isOnly(states, state)
   ) &&
-  !isEveryUnpaid(states);
+  !isEveryUnpaid(states) &&
+  !isVoidOrReturned(states);
 /** Past so many open debts the unpaid documents are looked for from the newest day on. */
 const MANY_OPEN = 20_000;
 const OPEN_DEBT_FROM = `party_open_item o
@@ -753,6 +806,9 @@ const lineInput = z.object({
   note: z.string().max(300).nullable().optional(),
 });
 
+const discountInput = z
+  .union([z.object({ rate: pct }), z.object({ amount: IN.amount })])
+  .nullable();
 const draftInput = z.object({
   id: IN.id.nullable().default(null),
   version: IN.version.nullable().default(null),
@@ -763,10 +819,7 @@ const draftInput = z.object({
   currency: z.string().length(3).default(BASE_CURRENCY),
   rate,
   pricesIncludeVat: z.boolean().default(false),
-  documentDiscount: z
-    .union([z.object({ rate: pct }), z.object({ amount: IN.amount })])
-    .nullable()
-    .default(null),
+  documentDiscount: discountInput.default(null),
   externalRef: nullable(60),
   // The supplier's VAT where it is not the one worked out, a rate each.
   vatCorrections: z
@@ -802,7 +855,12 @@ const cashInput = z.object({
   description: IN.note,
   document: IN.id.nullable().default(null),
   discount: z.boolean().default(false),
+  accept: IN.accept,
 });
+
+/** A quantity (`Qty4`) as a sentence says it. */
+const quantityText = (quantity: number): string =>
+  (quantity / 10_000).toLocaleString("tr-TR", { maximumFractionDigits: 4 });
 
 /** `billing`: the invoices, dispatches and returns, and the money taken and paid for them. */
 const billingModule = (
@@ -833,6 +891,33 @@ const billingModule = (
     documents.get(id) ??
     refuse("NOT_FOUND", "Belge bulunamadı.", { field: "id" });
   const discountReturns = createDiscountReturns(world);
+  /**
+   * The goods an issued document took below nothing, as a question; null when there was enough.
+   * A card whose stock was never entered is not counted by the company: none is asked.
+   */
+  const shortageOf = (document: string): string | null => {
+    const short = read.all<{ name: string; out: number; left: number }>(
+      `SELECT p.name, SUM(m.quantity) AS out,
+          (SELECT COALESCE(SUM(t.quantity), 0) FROM stock_item_total t WHERE t.variant_id = m.variant_id) AS left
+        FROM commercialdocument_line line
+        JOIN stock_movement m ON m.source_type = ? AND m.source_id = line.id AND m.direction = -1
+        JOIN product_variant v ON v.id = m.variant_id JOIN product_product p ON p.id = v.product_id
+        WHERE line.document_id = ? AND m.reverses_id IS NULL
+          AND EXISTS (SELECT 1 FROM stock_movement e WHERE e.variant_id = m.variant_id AND e.direction = 1
+            AND e.kind <> 'sales_return')
+        GROUP BY m.variant_id HAVING left < 0 ORDER BY p.name`,
+      LINE,
+      document
+    );
+    return short.length === 0
+      ? null
+      : `${short
+          .map(
+            ({ left, name, out }) =>
+              `${name}: stokta ${quantityText(left + out)} var, ${quantityText(out)} çıkıyor.`
+          )
+          .join(" ")} Yine de kesilsin mi?`;
+  };
   const accountOf = (id: string): Account =>
     party.accounts.get(id as AccountId) ??
     refuse("NOT_FOUND", "Cari bulunamadı.", { field: "accountId" });
@@ -1084,6 +1169,20 @@ const billingModule = (
     },
   });
 
+  /** Nothing is given away beyond what the lines come to. */
+  const checkDiscount = ({
+    documentDiscountInput: discount,
+    lines,
+  }: CommercialDocument): void => {
+    const most = lines.reduce(
+      (sum, { grossAmount, lineDiscount }) => sum + grossAmount - lineDiscount,
+      0
+    );
+    if (discount !== null && "amount" in discount && discount.amount > most)
+      refuse("INVALID", "İskonto belgenin tutarını aşamaz.", {
+        field: "discount",
+      });
+  };
   /** The day a document of the account falls due by the account's own rule. */
   const dueOf = (account: Account, date: string): string =>
     computeDueDate(date, account.dueRule);
@@ -1112,6 +1211,27 @@ const billingModule = (
       id
     );
   };
+  /** The money that closed a document, each part with where it went in or out; a cheque is none. */
+  const moneyOf = (
+    document: CommercialDocument
+  ): readonly (Pick<CashInput, "amount" | "method"> & {
+    readonly place: string;
+    readonly rate: number | null;
+  })[] =>
+    paymentsOf(document)
+      .filter(({ type }) => type === TREASURY_RECORD_TYPES.movement)
+      .map(({ amount, id }) => {
+        const moved = treasury.getMovement(id as never);
+        return {
+          amount,
+          place: moved.accountId,
+          rate: moved.rate,
+          method:
+            moved.method === "card" || moved.method === "wire_transfer"
+              ? moved.method
+              : "cash",
+        };
+      });
   const goodsSource: GoodsSource = {
     read,
     vatOf: (card, use) => product.vat.resolve(card, use),
@@ -1145,12 +1265,14 @@ const billingModule = (
     const target = RETURN_TYPE[document.type];
     const isLive =
       document.storedStatus === "final" && row["state"] !== "cancelled";
+    const paid = isLive ? moneyOf(document) : [];
     return {
       document,
       state: row["state"] as DocumentState,
       number: numberOf(document),
       typeLabel: TYPE_LABELS.get(document.type) as string,
       openAmount: row["open_amount"] as number,
+      paid: (row["paid"] ?? 0) as number,
       // What the lines of a draft take again when an exemption is taken back.
       vat:
         document.storedStatus === "draft"
@@ -1159,6 +1281,10 @@ const billingModule = (
       dueDate: row["due_date"] as string | null,
       // Its sale is a record of its own: cancelling the invoice takes back nothing else.
       keepsSale: isLive && saleStands(id),
+      // A return is written from its invoice, and a standing sale invoices itself again.
+      isCopyable:
+        !saleStands(id) &&
+        !Object.values(RETURN_TYPE).includes(document.type as DocumentType),
       nextType:
         isLive && row["state"] !== "invoiced"
           ? (NEXT_TYPE[document.type] ?? null)
@@ -1170,6 +1296,9 @@ const billingModule = (
           .remaining(id, target)
           .some(({ remaining }) => remaining !== 0),
       payments: isLive ? paymentsOf(document) : [],
+      // What cancelling it asks about: the money that closed it, and where that is.
+      paidMoney: paid.reduce((sum, { amount }) => sum + amount, 0),
+      paidPlace: paid[0]?.place ?? null,
       links: documents.links(id).map(({ sourceId, targetId }) => {
         const other = documentOf(sourceId === id ? targetId : sourceId);
         return {
@@ -1245,7 +1374,13 @@ const billingModule = (
 
   const one = z.object({ id: IN.id });
   return {
-    ...record(DOCUMENT as never, service),
+    ...record(
+      DOCUMENT as never,
+      withColumns(
+        withColumns(service, documentColumns(world)),
+        phoneColumns(world)
+      )
+    ),
     ...record(
       SERIES as never,
       seriesRecordService(documents, { types: TYPE_VALUES })
@@ -1298,7 +1433,20 @@ const billingModule = (
                     type: undefined,
                   } as DraftPatch
                 );
+          checkDiscount(draft);
           return { id: draft.id, version: draft.version };
+        },
+      }),
+      // Off the whole of a draft, from its own page and from the list: an amount or a share.
+      "billing.document.discount": operation({
+        input: z.object({ id: IN.id, discount: discountInput }),
+        undo: "Belge iskontosu",
+        run: ({ discount, id }) => {
+          const saved = documents.updateDraft(id, draftOf(id).version, {
+            documentDiscount: discount as DraftInput["documentDiscount"],
+          });
+          checkDiscount(saved);
+          return { id: saved.id, version: saved.version };
         },
       }),
       "billing.document.view": operation({
@@ -1326,12 +1474,16 @@ const billingModule = (
       "billing.document.cancel": operation({
         input: z.object({
           id: IN.id,
-          reason: z.string().trim().min(3, "İptal nedenini yazın.").max(300),
+          reason: IN.optionalReason,
           date: IN.day.optional(),
+          /** The money paid for it was handed back; "kept": it stays on the cari's account. */
+          money: z.enum(["returned", "kept"]).optional(),
+          /** The till or the bank it was handed back from; none: the one it went in or out of. */
+          place: IN.id.nullable().default(null),
         }),
         // A document is taken back by its cancellation, which the books keep.
         write: true,
-        run: ({ date = clock.today(), id, reason }) => {
+        run: ({ date = clock.today(), id, money, place, reason }) => {
           if (saleStands(id)) {
             for (const { id: plan } of billingSchedule.listPlans({
               sourceType: DOCUMENT_SOURCE,
@@ -1342,6 +1494,15 @@ const billingModule = (
             documents.cancel(id, { reason, date });
             return view(id);
           }
+          const paid = moneyOf(documentOf(id));
+          if (paid.length > 0 && money === undefined)
+            refuse(
+              "INVALID",
+              program.say(
+                "Bu belge için alınmış ya da ödenmiş para var: geri verildi mi, cari hesabında mı kalsın?"
+              ),
+              { field: "money" }
+            );
           // What was charged by it may be charged again; the discount on it is no discount now.
           billingSchedule.reverseCharges({
             document: { type: DOCUMENT_SOURCE, id },
@@ -1370,9 +1531,69 @@ const billingModule = (
             billingSchedule.cancelPlan(plan.id, plan.version, reason, date);
           }
           discountReturns.undo(id, date, reason);
-          const { accountId } = documents.cancel(id, { reason, date });
+          const { accountId, direction, number } = documents.cancel(id, {
+            reason,
+            date,
+          });
           if (accountId !== null) settle(accountId);
+          if (money === "returned" && accountId !== null) {
+            const [first] = paid;
+            const parts =
+              place === null || first === undefined
+                ? paid
+                : [
+                    {
+                      ...first,
+                      place,
+                      amount: paid.reduce((sum, { amount }) => sum + amount, 0),
+                    },
+                  ];
+            for (const { amount, method, place: from, rate } of parts)
+              moneyWithin({
+                // Said to be given back already.
+                accept: HAPPENED,
+                way: direction === "sales" ? "out" : "in",
+                account: accountId,
+                amount,
+                date,
+                method,
+                place: from,
+                rate,
+                description: `${number ?? ""} iptali, geri verilen para`.trim(),
+              });
+          }
           return view(id);
+        },
+      }),
+      // İptal et ve düzelt, Aynısını yeniden yaz: a new draft with the lines of another document.
+      "billing.document.copy": operation({
+        input: one,
+        undo: "Belge taslağı",
+        run: ({ id }) => {
+          if (!view(id).isCopyable)
+            refuse("WRONG_STATUS", "Bu belgenin aynısı buradan yazılmaz.");
+          const { accountId, type, ...old } = documentOf(id);
+          const date = clock.today();
+          const draft = documents.createDraft({
+            type,
+            date,
+            dueDate:
+              accountId === null || !isOneOf(DEBT_TYPES, type)
+                ? null
+                : dueOf(accountOf(accountId), date),
+            accountId,
+            currency: old.currency,
+            rate: old.rate,
+            pricesIncludeVat: old.pricesIncludeVat,
+            documentDiscount: old.documentDiscountInput,
+            vatCorrections: old.vatCorrections,
+            // The same paper of the supplier, once the wrong one is cancelled.
+            externalRef: old.externalRef,
+            note: old.note,
+            shipment: old.shipment,
+            lines: old.lines.map(copiedLine),
+          });
+          return { id: draft.id };
         },
       }),
       "billing.goods.find": operation({
@@ -1408,10 +1629,21 @@ const billingModule = (
           id: IN.id,
           version: IN.version,
           reason: IN.note,
+          accept: IN.accept,
         }),
         write: true,
-        run: (input) => {
+        run: ({ accept, ...input }) => {
+          const { date } = draftOf(input.id);
+          ask(
+            accept,
+            "future_date",
+            date > clock.today()
+              ? `Belgenin tarihi ${formatDay(date)}; henüz gelmedi. Yine de kesilsin mi?`
+              : null
+          );
           const { document } = issueWithin(input);
+          // Asked of what the issue did: refused, nothing of it stays.
+          ask(accept, "over_stock", shortageOf(document.id));
           return { id: document.id, number: numberOf(document) };
         },
       }),

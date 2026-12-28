@@ -1,6 +1,6 @@
 import { fieldError, formatMoney, todayIso } from "@handijitcom/app-kit";
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { WriteFormDialog, useAcceptQuestion } from "@handijitcom/app-kit/react";
 import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
   Checkbox,
@@ -20,6 +20,7 @@ import { useState } from "react";
 import type { FC } from "react";
 
 import { balanceText, moneyText, useBooks, useSettled } from "../kit";
+import { AccountField } from "./AccountField";
 import type { AccountRow } from "./AccountField";
 
 /** Money the cari pays, or money paid to it. */
@@ -87,6 +88,7 @@ const PaymentDialog: FC<PaymentDialogProps> = ({
   onSaved,
 }) => {
   const { call, has, print } = useBooks();
+  const ask = useAcceptQuestion();
   const { balance, currency, id, name } = account;
   // A cari owes with a positive balance and is owed with a negative one.
   const owed = Math.max(way === "in" ? balance : -balance, 0);
@@ -165,20 +167,24 @@ const PaymentDialog: FC<PaymentDialogProps> = ({
     setSaving(true);
     setFailure(null);
     try {
-      const money = await call<{ id: string }>(
-        way === "in" ? "billing.collect" : "billing.pay",
-        {
-          account: id,
-          amount,
-          date,
-          method: METHODS[place.kind],
-          place: place.id,
-          rate: isForeign ? rate : null,
-          description: description.trim(),
-          document: document?.id ?? null,
-          discount: isDiscounted && discount > 0,
-        }
+      const input = {
+        account: id,
+        amount,
+        date,
+        method: METHODS[place.kind],
+        place: place.id,
+        rate: isForeign ? rate : null,
+        description: description.trim(),
+        document: document?.id ?? null,
+        discount: isDiscounted && discount > 0,
+      };
+      const money = await ask((yes) =>
+        call<{ id: string }>(way === "in" ? "billing.collect" : "billing.pay", {
+          ...input,
+          ...yes,
+        })
       );
+      if (money === null) return;
       toast.success(
         `${name}: ${formatMoney(amount as never, currency)} ${way === "in" ? "tahsil edildi" : "ödendi"}.`,
         {
@@ -344,5 +350,38 @@ const PaymentDialog: FC<PaymentDialogProps> = ({
   );
 };
 
+type CollectDialogProps = Pick<PaymentDialogProps, "onClose" | "onSaved">;
+
+/** Tahsil et where no cari is open yet: whose money it is, then how much. */
+const CollectDialog: FC<CollectDialogProps> = ({ onClose, onSaved }) => {
+  const { say, term } = useBooks();
+  const [account, setAccount] = useState<AccountRow | null>(null);
+  const [isTouched, setTouched] = useState(false);
+  return account === null ? (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title="Tahsil et"
+      submitLabel="Devam"
+      onSubmit={() => setTouched(true)}
+      testId="collect-dialog"
+    >
+      <AccountField
+        label={term("account")}
+        value={account}
+        onChange={setAccount}
+        error={isTouched ? say("Cari seçin.") : undefined}
+      />
+    </WriteFormDialog>
+  ) : (
+    <PaymentDialog
+      way="in"
+      account={account}
+      onClose={onClose}
+      onSaved={onSaved}
+    />
+  );
+};
+
 export type { Way };
-export { PaymentDialog };
+export { CollectDialog, PaymentDialog };

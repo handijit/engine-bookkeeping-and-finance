@@ -4,7 +4,6 @@ import {
   DOCUMENT_TYPES,
   MOVEMENT_SIDES,
   QUICK_TEXT_SCOPES,
-  TAG_TONES,
   WAREHOUSE_KINDS,
 } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { FC } from "react";
@@ -31,26 +30,6 @@ const AccountGroupList: FC = () => {
       addLabel={say("Yeni cari grubu")}
       emptyMessage={say("Henüz cari grubu yok.")}
       columns={[nameColumn("Grup adı")]}
-    />
-  );
-};
-
-const TagList: FC = () => {
-  const { choice } = useBooks();
-  return (
-    <RecordListSettings<Row>
-      record="party.tag"
-      label="Etiketler"
-      addLabel="Yeni etiket"
-      emptyMessage="Henüz etiket yok."
-      columns={[
-        nameColumn("Etiket"),
-        {
-          key: "tone",
-          label: "Renk",
-          render: (row) => choice(TAG_TONES, row["tone"]),
-        },
-      ]}
     />
   );
 };
@@ -201,10 +180,9 @@ const WarehouseList: FC = () => {
       label="Depolar"
       addLabel="Yeni depo"
       emptyMessage="Henüz depo yok."
-      fields={["code", "name", "kind"]}
+      fields={["name", "kind"]}
       columns={[
         nameColumn("Depo"),
-        { key: "code", label: "Kod", render: (row) => row["code"] as string },
         {
           key: "kind",
           label: "Tür",
@@ -261,7 +239,6 @@ const SeriesList: FC = () => {
 
 export {
   AccountGroupList,
-  TagList,
   CashCategoryList,
   QuickTextList,
   MatchRuleList,

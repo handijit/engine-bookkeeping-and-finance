@@ -218,7 +218,13 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       case "product":
         return <ProductPage key={route.id} id={route.id} {...tabOf(route)} />;
       case "treasury":
-        return <TreasuryPage {...tabOf(route)} />;
+        return (
+          <TreasuryPage
+            key={route.kind ?? "all"}
+            {...tabOf(route)}
+            {...(route.kind === undefined ? {} : { kind: route.kind })}
+          />
+        );
       case "money-account":
         return (
           <MoneyAccountPage key={route.id} id={route.id} {...tabOf(route)} />

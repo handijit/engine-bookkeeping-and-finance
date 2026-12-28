@@ -41,7 +41,7 @@ import { StatementMatching } from "../parts/StatementMatching";
 import type { MoneyAccount } from "../parts/MoneyDialogs";
 import type { Route } from "../routes";
 import { kindOf, owes } from "./TreasuryPage";
-import { closedColumns } from "../parts/cells";
+import { closedColumns, filledColumns } from "../parts/cells";
 
 type Account = MoneyAccount & {
   readonly bank_name: string | null;
@@ -303,57 +303,71 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
                     onRowActivate={(row) =>
                       navigation.navigate({ view: "cash-movement", id: row.id })
                     }
-                    columns={closedColumns("log", [
-                      {
-                        key: "date",
-                        label: "Tarih",
-                        render: (row) => formatDate(row.date),
-                      },
-                      {
-                        key: "kind",
-                        label: "Hareket",
-                        isAlwaysVisible: true,
-                        render: (row) =>
-                          MONEY_TEXTS.movementKinds[row.kind] ?? row.kind,
-                      },
-                      {
-                        key: "description",
-                        label: "Açıklama",
-                        render: (row) =>
-                          [row.partyName, row.description, row.documentRef]
-                            .filter(Boolean)
-                            .join(" · ") || "–",
-                      },
-                      {
-                        key: "in",
-                        label: "Giren",
-                        isMoney: true,
-                        render: (row) =>
-                          row.amount > 0
-                            ? moneyText(row.amount, row.currency)
-                            : "–",
-                      },
-                      {
-                        key: "out",
-                        label: "Çıkan",
-                        isMoney: true,
-                        render: (row) =>
-                          row.amount < 0
-                            ? moneyText(-row.amount, row.currency)
-                            : "–",
-                      },
-                      {
-                        key: "balance",
-                        label: isCredit ? "Kalan borç" : "Kalan",
-                        isMoney: true,
-                        isAlwaysVisible: true,
-                        render: (row) =>
-                          moneyText(
-                            isCredit ? -row.balance : row.balance,
-                            currency
-                          ),
-                      },
-                    ])}
+                    columns={closedColumns(
+                      "log",
+                      filledColumns(
+                        rows,
+                        ["partyName", "description", "documentRef"],
+                        [
+                          {
+                            key: "date",
+                            label: "Tarih",
+                            render: (row) => formatDate(row.date),
+                          },
+                          {
+                            key: "kind",
+                            label: "Hareket",
+                            isAlwaysVisible: true,
+                            render: (row) =>
+                              MONEY_TEXTS.movementKinds[row.kind] ?? row.kind,
+                          },
+                          {
+                            key: "partyName",
+                            label: "Kime ya da kimden",
+                            render: (row) => row.partyName ?? "",
+                          },
+                          {
+                            key: "description",
+                            label: "Açıklama",
+                            render: (row) => row.description ?? "",
+                          },
+                          {
+                            key: "documentRef",
+                            label: "Belge no",
+                            render: (row) => row.documentRef ?? "",
+                          },
+                          {
+                            key: "in",
+                            label: "Giren",
+                            isMoney: true,
+                            render: (row) =>
+                              row.amount > 0
+                                ? moneyText(row.amount, row.currency)
+                                : "",
+                          },
+                          {
+                            key: "out",
+                            label: "Çıkan",
+                            isMoney: true,
+                            render: (row) =>
+                              row.amount < 0
+                                ? moneyText(-row.amount, row.currency)
+                                : "",
+                          },
+                          {
+                            key: "balance",
+                            label: isCredit ? "Kalan borç" : "Kalan",
+                            isMoney: true,
+                            isAlwaysVisible: true,
+                            render: (row) =>
+                              moneyText(
+                                isCredit ? -row.balance : row.balance,
+                                currency
+                              ),
+                          },
+                        ]
+                      )
+                    )}
                   />
                 )}
               </TableCard>

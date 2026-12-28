@@ -70,8 +70,23 @@ const optionalReason = z
     text === "" ? NO_REASON : text.length < 3 ? `Neden: ${text}` : text
   );
 const noInput = z.object({}).optional();
+/** The questions the engine asked (`details.accept`) that the user said yes to. */
+const accept = z.array(z.string().min(1).max(40)).max(20).default([]);
+/** Money that moved already (a bank's own line, a task's run) is written without a question. */
+const HAPPENED = ["insufficient_balance", "over_debt"] as const;
+
+/** Refuses with a question: the same input with `word` in `accept` is the yes. */
+const ask = (
+  accepted: readonly string[],
+  word: string,
+  question: string | null
+): void => {
+  if (question !== null && !accepted.includes(word))
+    refuse("BLOCKED", question, { details: { accept: word } });
+};
 
 const IN = {
+  accept,
   id,
   day,
   amount,
@@ -195,4 +210,14 @@ const quoted = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
 
 export type { BookkeepingRefusal, Found, Reader };
-export { conditionOf, createReader, hit, IN, quoted, readFound, refuse };
+export {
+  ask,
+  conditionOf,
+  HAPPENED,
+  createReader,
+  hit,
+  IN,
+  quoted,
+  readFound,
+  refuse,
+};

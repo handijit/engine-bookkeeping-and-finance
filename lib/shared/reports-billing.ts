@@ -161,12 +161,15 @@ const TRADE: ReportDefinition = {
 
 /** An expense's VAT is the company's; one taken back gives it back. */
 const SPENT_SIGN = "(CASE WHEN m.amount < 0 THEN 1 ELSE -1 END)";
+const OWED_SIGN = `(CASE WHEN doc.type IN (${quoted([...SOLD, "purchase_return"])}) THEN 1 ELSE -1 END)`;
 const SPENT_VAT = `CAST(ROUND(${SPENT_SIGN} * m.vat_amount * m.rate / 1000000.0) AS INTEGER)`;
 
 /**
  * R09: VAT by rate and withholding. A return and a cancellation of a later day stand on their own
  * rows and an expense written with its VAT counts, so the accountant reads the declaration's lines
  * from it.
+ * What is owed to the state is told by its side in the last column alone, which adds up: sales and
+ * the return of a purchase add to it, purchases, expenses and the return of a sale take from it.
  * `0 +`: a column is of one kind in all three halves, for the order `documentsOfDays` tells of.
  */
 const VAT: ReportDefinition = {
@@ -174,7 +177,7 @@ const VAT: ReportDefinition = {
   group: "billing",
   title: "KDV özeti",
   description:
-    "Ay ay KDV: oran ve tevkifata göre matrah, KDV ve tevkif edilen tutar.",
+    "Ay ay KDV: oran ve tevkifata göre matrah, KDV, tevkif edilen tutar ve ödenecek KDV.",
   keywords: "beyanname matrah tevkifat hesaplanan indirilecek vergi",
   source: `${documentsOfDays(
     ({
@@ -191,7 +194,8 @@ const VAT: ReportDefinition = {
             LIMIT 1), '') || '(' || l.withholding_code || ')' END AS withholding,
         0 ${turn || "+"} ${inLira("l.base_amount")} AS base, 0 ${turn || "+"} ${inLira("l.vat_amount")} AS vat,
         0 ${turn || "+"} ${inLira("l.withholding_amount")} AS withheld,
-        0 ${turn || "+"} (${inLira("l.vat_amount")} - ${inLira("l.withholding_amount")}) AS net_vat`,
+        0 ${turn || "+"} (${inLira("l.vat_amount")} - ${inLira("l.withholding_amount")}) AS net_vat,
+        0 ${turn || "+"} ${OWED_SIGN} * (${inLira("l.vat_amount")} - ${inLira("l.withholding_amount")}) AS owed_vat`,
     TRADED,
     LINES
   )}
@@ -199,7 +203,7 @@ const VAT: ReportDefinition = {
       SELECT m.id, m.date, ${MONTH("m.date")}, substr(m.date, 1, 7), 'Gider fişi', m.document_ref || '',
         m.party_name, m.search, m.vat_rate, '',
         0 + CAST(ROUND((-m.amount - ${SPENT_SIGN} * m.vat_amount) * m.rate / 1000000.0) AS INTEGER),
-        0 + ${SPENT_VAT}, 0, 0 + ${SPENT_VAT}
+        0 + ${SPENT_VAT}, 0, 0 + ${SPENT_VAT}, 0 - ${SPENT_VAT}
       FROM ${MONEY_FROM}
       WHERE ${MONEY_KIND} = 'expense' AND m.vat_amount > 0 AND ${MONEY_COUNTS}`,
   rowKey: "id",
@@ -227,6 +231,7 @@ const VAT: ReportDefinition = {
       sort: true,
       width: 16,
     })),
+    lira("owed_vat", "Ödenecek KDV"),
   ],
   fields: ["month_sort", "search"],
   // VAT is declared month by month.

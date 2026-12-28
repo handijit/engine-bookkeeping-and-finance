@@ -412,15 +412,19 @@ const STEPS: Readonly<
       }
     );
   },
-  cancelBill: (world, [which = 0, back = 0]) => {
+  cancelBill: (world, [which = 0, back = 0, money = 0]) => {
     const bills = all<{ id: string }>(
       world,
       "SELECT id FROM commercialdocument_document WHERE finalized_at IS NOT NULL ORDER BY id"
     );
     if (bills.length === 0) return "none";
     const { id } = pick(bills, which);
+    if (back < 0.1) return ask(world, "billing.document.copy", { id });
     if (back < 0.7)
-      return ask(world, "billing.document.cancel", { id, reason: "Yanlış" });
+      return ask(world, "billing.document.cancel", {
+        id,
+        money: money < 0.5 ? "returned" : "kept",
+      });
     const draft = world.host.answer<{ value?: { id: string } }>(
       "billing.invoice.return",
       { id }
@@ -772,7 +776,15 @@ const INVARIANTS: readonly Invariant<World>[] = [
           "SELECT COALESCE(SUM(amount), 0) AS total FROM treasury_movement WHERE account_id = ?",
           id
         );
-        return balance === moved?.total && (index === 2 || balance >= 0)
+        // A till goes below nothing only by a transfer the bank's own line tells of.
+        const [sent] = all<{ total: number }>(
+          world,
+          `SELECT COALESCE(SUM(-amount), 0) AS total FROM treasury_movement
+            WHERE account_id = ? AND kind LIKE 'transfer%' AND amount < 0`,
+          id
+        );
+        return balance === moved?.total &&
+          (index === 2 || balance + (sent?.total ?? 0) >= 0)
           ? []
           : [`${id}: ${String(balance)} against ${String(moved?.total)}`];
       }),
@@ -915,6 +927,7 @@ describe("S17: random worlds keep section 3.5's promises", () => {
       "accountingExport.build",
       "billing.collect",
       "billing.document.cancel",
+      "billing.document.copy",
       "billing.invoice.issue",
       "billing.invoice.return",
       "billing.pay",
