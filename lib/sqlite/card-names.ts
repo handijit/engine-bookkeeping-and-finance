@@ -16,108 +16,186 @@ const PROMISE_TASK = "party.promise";
 /** The words of that task, which name the cari. */
 const promiseTitle = (name: string): string => `Ödeme sözü: ${name}`;
 
-/** A name written on a record of its own, which may say something else than the cari's card. */
+/** What a record of its own says of the cari's card, which may be something else than the card. */
 type Written = {
   readonly table: TableDefinition;
-  readonly column: string;
+  /** Each column that says it, by the card's column it is of. */
+  readonly says: Readonly<Record<string, string>>;
   /** The column that says whose account the record is of. */
   readonly account: string;
-  /** Which of the records still change: what is over keeps the name of its day. */
+  /** Which of the records still change: what is over keeps the words of its day. */
   readonly living: string;
-  readonly words?: (name: string) => string;
+  readonly words?: (value: string) => string;
+};
+
+/** The buyer of a document, as `partyOf` takes it from the card. */
+const BUYER: Written["says"] = {
+  name: "party_name",
+  tax_number: "party_tax_number",
+  tax_office: "party_tax_office",
+  address: "party_address",
+  district: "party_district",
+  city: "party_city",
+  country: "party_country",
+  postal_code: "party_postal_code",
+  email: "party_email",
+  phone_e164: "party_phone",
 };
 
 const WRITTEN: readonly Written[] = [
   {
     table: COMMERCIAL_DOCUMENT_TABLES.document,
-    column: "party_name",
+    says: BUYER,
     account: "account_id",
     living: "finalized_at IS NULL",
   },
   {
     table: TREASURY_TABLES.cheque,
-    column: "drawer_name",
+    says: { name: "drawer_name" },
     account: "party_account_id",
     living: `NOT ${endedChequeSql("treasury_cheque")}`,
   },
   {
     table: REMINDER_TABLES.task,
-    column: "title",
+    says: { name: "title" },
     account: "target_id",
     living: `kind = '${PROMISE_TASK}' AND status = 'open'`,
     words: promiseTitle,
   },
 ];
 
-type Named = { readonly id: string; readonly version: number };
+/** The tables a merge of two cards writes here: `contacts.unmerge` gives their search back too. */
+const FOLLOWING_TABLES = WRITTEN.map(({ table }) => table);
 
-/** The living records of a card that say exactly `name`. */
-const saying = (
-  db: Pick<SqlConnection, "prepare">,
-  { account, column, living, table, words = String }: Written,
-  contact: string,
-  name: string
-): readonly Named[] =>
+type Reads = Pick<SqlConnection, "prepare">;
+type Row = Readonly<Record<string, unknown>>;
+type Named = Row & { readonly id: string; readonly version: number };
+
+/** A card's value as a record keeps it: blank is none. */
+const valueOf = (value: unknown): string | null => {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text === "" ? null : text;
+};
+
+/** A card as it is stored, a removed one too. */
+const cardOf = (db: Reads, contact: string): Row =>
   db
-    .prepare(
-      `SELECT * FROM ${table.name} WHERE ${account} IN (SELECT id FROM party_account WHERE contact_id = ?)
-        AND ${column} = ? AND deleted_at IS NULL AND ${living}`
-    )
-    .all(contact, words(name)) as unknown as readonly Named[];
+    .prepare("SELECT * FROM party_contact WHERE id = ?")
+    .get(contact) as unknown as Row;
 
 /**
- * A card renamed: its drafts, its promises' tasks and the drawer of its cheques that said its old
- * name to the letter say the new one. One that says another name was written so, and stays.
+ * What the living records of a card say that one of `former` said to the letter, and the card no
+ * longer says: each with its new values. What says anything else was written so, and stays.
  */
-const followCardName = (
-  data: DataContext,
+const followed = function* (
+  db: Reads,
   contact: string,
-  { from, to }: { readonly from: string; readonly to: string }
-): void => {
-  if (from === to) return;
-  for (const written of WRITTEN) {
-    const { column, table, words = String } = written;
-    const store = createStore(data, table);
-    for (const { id, version } of saying(data.db, written, contact, from))
-      store.update(id, version, { [column]: words(to) });
+  card: Row,
+  former: readonly Row[]
+) {
+  for (const { account, living, says, table, words = String } of WRITTEN) {
+    const said = (of: Row, column: string): string | null => {
+      const value = valueOf(of[column]);
+      return value === null ? null : words(value);
+    };
+    const rows = db
+      .prepare(
+        `SELECT * FROM ${table.name} WHERE ${account} IN (SELECT id FROM party_account WHERE contact_id = ?)
+          AND deleted_at IS NULL AND ${living}`
+      )
+      .all(contact) as unknown as readonly Named[];
+    for (const row of rows) {
+      const next: Record<string, string | null> = {};
+      for (const [of, column] of Object.entries(says)) {
+        const [own, now] = [valueOf(row[column]), said(card, of)];
+        if (
+          own !== now &&
+          // A column that is not there was never another: it proves nothing.
+          former.some((one) => Object.hasOwn(one, of) && said(one, of) === own)
+        )
+          next[column] = now;
+      }
+      if (Object.keys(next).length > 0) yield { next, row, table };
+    }
   }
 };
 
 /**
- * The same for the cards renamed before the records followed them: an old name is one the journal
- * says the card had. A record that says any other name is left as it is.
+ * A card changed, or made one with `to`: its drafts, its promises' tasks and the drawer of its
+ * cheques that said what it said say what the card says now.
  */
-const followFormerNames = (db: Pick<SqlConnection, "prepare">): void => {
-  const renamed = db
+const followCard = (
+  data: DataContext,
+  contact: string,
+  { from, to }: { readonly from: Row; readonly to: Row }
+): void => {
+  if (Object.keys(BUYER).every((column) => from[column] === to[column])) return;
+  for (const { next, row, table } of followed(data.db, contact, to, [from]))
+    createStore(data, table).update(row.id, row.version, next);
+};
+
+/** What each card said before, by what the journal proves, and what the cards made one with it did. */
+const formerCards = (db: Reads): ReadonlyMap<string, readonly Row[]> => {
+  const former = new Map<string, Row[]>();
+  const add = (contact: string, ...cards: readonly Row[]): void => {
+    former.set(contact, [...(former.get(contact) ?? []), ...cards]);
+  };
+  const changed = db
     .prepare(
-      `SELECT DISTINCT c.id AS contact, c.name AS name, json_extract(j.changes, '$.name[0]') AS former
-        FROM data_journal j JOIN party_contact c ON c.id = j.row_id
-        WHERE j.table_name = 'party_contact' AND j.op = 'update'
-          AND json_extract(j.changes, '$.name[0]') <> c.name`
+      `SELECT row_id AS contact, changes FROM data_journal
+        WHERE table_name = 'party_contact' AND op = 'update' ORDER BY seq`
     )
-    .all() as { contact: string; former: string; name: string }[];
-  for (const { contact, former, name } of renamed)
-    for (const written of WRITTEN) {
-      const { column, table, words = String } = written;
-      for (const row of saying(db, written, contact, former)) {
-        const next: Record<string, unknown> = {
-          ...row,
-          [column]: words(name),
-        };
-        db.prepare(
-          `UPDATE ${table.name} SET ${column} = ?, search = ? WHERE id = ?`
-        ).run(
-          words(name),
-          searchText(...table.search.map((each) => next[each] as string)),
-          row.id
-        );
-      }
+    .all() as { contact: string; changes: string }[];
+  for (const { changes, contact } of changed) {
+    const before = Object.entries(
+      JSON.parse(changes) as Record<string, unknown>
+    ).flatMap(([column, pair]) =>
+      Object.hasOwn(BUYER, column) && Array.isArray(pair)
+        ? [[column, pair[0] as unknown] as const]
+        : []
+    );
+    if (before.length > 0) add(contact, Object.fromEntries(before));
+  }
+  // In the order they were made one: a card brings what was made one with it before.
+  const merged = db
+    .prepare(
+      `SELECT old_id AS gone, new_id AS kept FROM data_merge_map
+        WHERE table_name = 'party_contact' AND deleted_at IS NULL ORDER BY created_at, id`
+    )
+    .all() as { gone: string; kept: string }[];
+  for (const { gone, kept } of merged)
+    add(kept, cardOf(db, gone), ...(former.get(gone) ?? []));
+  return former;
+};
+
+/**
+ * The same for the cards changed or made one before the records followed them. A record that says
+ * what no card of its cari ever said is left as it is.
+ */
+const followFormerCards = (db: Reads): void => {
+  for (const [contact, cards] of formerCards(db))
+    for (const { next, row, table } of followed(
+      db,
+      contact,
+      cardOf(db, contact),
+      cards
+    )) {
+      const after: Row = { ...row, ...next };
+      const columns = Object.keys(next);
+      db.prepare(
+        `UPDATE ${table.name} SET ${columns.map((column) => `${column} = ?`).join(", ")}, search = ?
+          WHERE id = ?`
+      ).run(
+        ...(Object.values(next) as (string | null)[]),
+        searchText(...table.search.map((each) => after[each] as string)),
+        row.id
+      );
     }
 };
 
-/** What a new name moves in a draft's row. */
-const MOVED_BY_NAME = new Set([
-  "party_name",
+/** What a card's new words move in a draft's row. */
+const MOVED_BY_CARD = new Set([
+  ...Object.values(BUYER),
   "search",
   "updated_at",
   "version",
@@ -133,12 +211,14 @@ const isDraftNaming = ({ op, previous, row, table }: WriteEvent): boolean =>
   table.name === COMMERCIAL_DOCUMENT_TABLES.document.name &&
   previous?.["finalized_at"] === null &&
   Object.entries(row).every(
-    ([column, value]) => MOVED_BY_NAME.has(column) || value === previous[column]
+    ([column, value]) => MOVED_BY_CARD.has(column) || value === previous[column]
   );
 
 export {
-  followCardName,
-  followFormerNames,
+  cardOf,
+  followCard,
+  followFormerCards,
+  FOLLOWING_TABLES,
   isDraftNaming,
   PROMISE_TASK,
   promiseTitle,

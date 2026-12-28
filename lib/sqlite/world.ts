@@ -97,7 +97,12 @@ import type { Drawn } from "./form";
 import { DOCUMENT_ITEM, documentItems, moveDocumentStock } from "./goods";
 import { createReader, refuse } from "./kit";
 import type { Reader } from "./kit";
-import { followCardName, PROMISE_TASK } from "./card-names";
+import {
+  cardOf,
+  followCard,
+  FOLLOWING_TABLES,
+  PROMISE_TASK,
+} from "./card-names";
 import { BOOKKEEPING_TABLE, SETTING_TABLE } from "./schema";
 import type { BookkeepingTableName } from "./schema";
 
@@ -348,7 +353,12 @@ const createWorld = (
     // An early payment discount is a line of the schedules in the cari's ledger.
     kinds: BILLING_SCHEDULE_MOVEMENT_KINDS,
     cash: treasury.cashBridge,
+    tables: FOLLOWING_TABLES,
     onContactMerge: (from, to) => {
+      followCard(data, from, {
+        from: cardOf(data.db, from),
+        to: cardOf(data.db, to),
+      });
       moveSubject("party.contact", from, to);
       for (const move of registry.contactMoves) move(from, to);
     },
@@ -427,12 +437,16 @@ const createWorld = (
     save: ({ values, ...save }, previous) => {
       const { opening_rate: rate = null, ...card } = values;
       opening.rate = rate as Rate6 | null;
-      const before = save.id === null ? null : contactOf(save.id);
+      const contact = save.id === null ? null : contactOf(save.id).id;
+      const before = contact === null ? null : cardOf(data.db, contact);
       const saved = cards.save({ ...save, values: card }, previous);
-      if (before !== null)
-        followCardName(data, before.id, {
-          from: before.name,
-          to: contactOf(saved).name,
+      if (contact !== null && before !== null)
+        // The program's own: a card made one with this one still comes back after it.
+        party.contacts.derived(() => {
+          followCard(data, contact, {
+            from: before,
+            to: cardOf(data.db, contact),
+          });
         });
       return saved;
     },

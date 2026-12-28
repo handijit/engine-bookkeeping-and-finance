@@ -74,6 +74,7 @@ const NEW_GOODS = [
   "sale_price",
   "purchase_price",
   "vat_rate",
+  "exemption",
   "opening_stock",
 ] as const;
 const NEW_SERVICE = [
@@ -81,6 +82,7 @@ const NEW_SERVICE = [
   "unit",
   "sale_price",
   "vat_rate",
+  "exemption",
   "withholding",
 ] as const;
 
@@ -287,7 +289,11 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
           record="product"
           title={`Yeni ${one}`}
           fields={isService ? NEW_SERVICE : NEW_GOODS}
-          more={isService ? ["vat_rate", "withholding"] : ["vat_rate"]}
+          more={
+            isService
+              ? ["vat_rate", "exemption", "withholding"]
+              : ["vat_rate", "exemption"]
+          }
           {...(vatHint === undefined ? {} : { hints: { vat_rate: vatHint } })}
           initial={{ kind: isService ? "service" : "stock" }}
           onClose={() => setDialog(null)}

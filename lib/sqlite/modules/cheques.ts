@@ -15,7 +15,6 @@ import {
   CHEQUE_STATES,
   CHEQUE_TARGET,
   chequePartySql,
-  chequeSearchSql,
   drawerSql,
   MONEY_TEXTS,
   OUTPUT,
@@ -23,12 +22,13 @@ import {
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   allOf,
+  hasWord,
   inClause,
   operation,
   operationTable,
   rangeClause,
   readPage,
-  searchClause,
+  searchOver,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { isInForce, STATUTORY_LIMITS } from "@handijitcom/tr-codes";
@@ -88,6 +88,17 @@ const SELECT = `q.id, q.version, q.created_at, q.updated_at, q.deleted_at,
   COALESCE(q.bank_name, '') AS bank, COALESCE(q.branch, '') AS branch, q.due_date, q.amount,
   q.currency, ${PLACE} AS place, q.status, COALESCE(q.note, '') AS note`;
 const FROM = `treasury_cheque q LEFT JOIN treasury_account bank ON bank.id = q.location_account_id`;
+/**
+ * A word in the cheque's own text or in its cari's card. The cards are found once and not for each
+ * cheque: CROSS JOIN reads them before their accounts, the order from the index that holds the text.
+ */
+const FOUND_BY = [
+  hasWord("q.search"),
+  `q.party_account_id IN (SELECT held.id FROM party_contact card
+    CROSS JOIN party_account held ON held.contact_id = card.id AND held.deleted_at IS NULL
+    WHERE card.deleted_at IS NULL AND ${hasWord("card.search")}
+    ORDER BY card.name_sort LIMIT -1)`,
+];
 const SORTS: Readonly<Record<string, string>> = {
   number: "q.serial_no",
   amount: "q.amount_base",
@@ -133,7 +144,7 @@ const chequesModule = (
         from: FROM,
         where: allOf([
           { sql: "q.deleted_at IS NULL", params: [] },
-          searchClause(chequeSearchSql("q"), search),
+          searchOver(FOUND_BY, search),
           inClause("q.status", filters["status"]),
           inClause("q.direction", filters["direction"]),
           inClause("q.kind", filters["kind"]),

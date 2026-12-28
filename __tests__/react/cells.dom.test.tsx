@@ -338,3 +338,13 @@ test("a cari's statement opens with what the year before left, once", async () =
   expect(screen.getAllByText("Önceki dönemden devreden")).toHaveLength(1);
   expect(cellOf("Yeni", "Kalan").textContent).toContain("500,00");
 });
+
+test("a product without VAT says why on its card, by the code alone", async () => {
+  const { books, go } = await openProgram();
+  const free = books.product("Kitap", { vat_rate: 0, exemption: "351" });
+  const taxed = books.product("Defter", { vat_rate: 1_000 });
+  await go({ view: "product", id: free.id });
+  expect(document.body.textContent).toContain("KDV istisna kodu351");
+  await go({ view: "product", id: taxed.id });
+  expect(document.body.textContent).not.toContain("KDV istisna kodu");
+});

@@ -10,8 +10,12 @@ All notable changes to this package are documented here. The format follows
 
 ### Added
 
-- The fourth migration step: the drafts, the drawers of living cheques and the open "Ödeme sözü" tasks that say a name
-  their cari's card had before, as the journal proves, say the card's name now. Nothing else in the file changes.
+- The fourth migration step: the drafts, the drawers of living cheques and the open "Ödeme sözü" tasks that say what
+  their cari's card said before, as the journal proves, or what a card made one with it said, say what the card says
+  now. Nothing else in the file changes.
+- "KDV istisna kodu" on the card of a product or a service sold without VAT: its lines take it, and the invoice is
+  issued without asking for it. The field is there only while the rate is 0; the card's Özet says the code beside the
+  rate.
 
 ### Fixed
 
@@ -20,6 +24,11 @@ All notable changes to this package are documented here. The format follows
   finds them too. What is issued, paid or over keeps the name of its day, and a buyer or a drawer written otherwise than
   the card stays as it was written. A draft in a closed period follows the card too; its day, its amounts and all that is
   issued stay closed.
+- A draft's tax number, tax office, address, e-mail and phone follow the card as its name does.
+- Two caris made one: the unissued drafts, the drawers of living cheques and the promises of the one that goes are called
+  as the one that stays, and get their own back when the merge is undone, also when the card was changed since.
+- Ctrl+K and the cheques' search read the cards once instead of once for each cheque: with 20,000 caris and 20,000 cheques
+  a phone is found in two thirds of the time.
 
 ## [1.2.6] - 2026-12-27
 

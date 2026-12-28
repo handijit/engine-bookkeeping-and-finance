@@ -139,6 +139,7 @@ const catalogModule = (
     { value }: ProductRecordChange
   ): ProductInput => ({
     ...draft,
+    exemptionCode: (value("exemption") ?? null) as string | null,
     withholdingCode: (value("withholding") ?? null) as string | null,
     ...(value("kind") === "service"
       ? {}
@@ -193,6 +194,7 @@ const catalogModule = (
         const { id } = card.variants[0] as ProductDetail["variants"][number];
         const critical = card.trackStock ? criticalOf(id) : null;
         return {
+          exemption: card.exemptionCode,
           withholding: card.withholdingCode,
           track_stock: card.trackStock,
           critical,

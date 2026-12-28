@@ -10,6 +10,8 @@ import { LIST_COUNT_LIMIT } from "@handijitcom/engine-kit";
 import { expect, it } from "vitest";
 
 import { openBooks } from "../support/books";
+import { followFormerCards } from "../../lib/sqlite/card-names";
+import { addCopies, COPY_ID } from "../support/copies";
 import { addPapers, documentReads, plainReads } from "../support/report-reads";
 
 const COMPANY = Number(process.env["VOLUME_COMPANY"] ?? 200);
@@ -116,6 +118,48 @@ const copyCompany = (db: Db): void => {
       AND m.warehouse_id = stock_summary.warehouse_id)`);
 };
 
+/** A draft for each cari by its card's old name, and in the journal the rename nothing followed. */
+const addRenamed = (books: ReturnType<typeof openBooks>, db: Db): void => {
+  const account = books.account("Eski Ad").id;
+  const { id } = books.call<{ id: string }>("billing.document.write", {
+    type: "sales_invoice",
+    date: "2026-12-20",
+    accountId: account,
+    lines: [
+      {
+        description: "Koli",
+        quantity: 10_000,
+        unitCode: "C62",
+        unitPrice: 1_000_000,
+        vatRate: 2_000,
+      },
+    ],
+  });
+  books.save(
+    "party.account",
+    { name: "Yeni Ad" },
+    books.get("party.account", account)
+  );
+  const own = `(SELECT a.id FROM party_account a WHERE a.rowid = n.value)`;
+  addCopies(
+    db,
+    { table: "commercialdocument_document", key: "id", id },
+    COMPANY * COPIES,
+    {
+      // The papers' copies have these ids but for the first digit.
+      id: `'f' || substr(${COPY_ID}, 2)`,
+      account_id: `COALESCE(${own}, t.account_id)`,
+      party_name: "'Eski Ad'",
+    }
+  );
+  db.exec(`INSERT INTO data_journal (at, actor_user_id, actor_node_id, table_name, row_id, op,
+      version, changes, reason, prev_hash, hash, salt)
+    SELECT j.at, j.actor_user_id, j.actor_node_id, j.table_name, c.id, j.op, j.version, j.changes,
+      j.reason, j.prev_hash, j.hash || c.id, j.salt
+    FROM party_contact c JOIN data_journal j ON j.seq = (SELECT MAX(seq) FROM data_journal
+      WHERE table_name = 'party_contact' AND op = 'update')`);
+};
+
 /** How many times its limit a read may take with the disk and everything else that runs. */
 const SLOWEST = 4;
 
@@ -213,6 +257,7 @@ it.runIf(process.env["VOLUME"] === "1")(
         });
     }
     const { db } = (engine as BookkeepingWorld).data;
+    const plain = books.list("party.account", { limit: 2 });
     copyCompany(db);
     addPapers(books, db, COMPANY * COPIES);
     // One cari is the busy one: a statement of a thousand lines, written into the full file.
@@ -295,7 +340,7 @@ it.runIf(process.env["VOLUME"] === "1")(
         ", waiting": { filters: { status: ["in_portfolio"] } },
         ", by amount": {
           sort: { field: "amount", direction: "desc" },
-          offset: 10_000,
+          cursor: "10000",
         },
       }).map(([words, query]): [string, number, string, object] => [
         `cheques${words}`,
@@ -439,12 +484,12 @@ it.runIf(process.env["VOLUME"] === "1")(
         year: YEAR,
       }),
     ];
+    addRenamed(books, db);
     // As a program just opened reads it: nothing of the file in SQLite's cache.
     books.restart();
     const asked = limits.filter(([name]) =>
       ONLY.some((part) => name.includes(part))
     );
-    expect(asked).not.toEqual([]);
     const slow = asked.filter(([name, limit, channel, input]) => {
       const times = [0, 1, 2].map(() => {
         const at = performance.now();
@@ -462,7 +507,53 @@ it.runIf(process.env["VOLUME"] === "1")(
       // Past four times the limit they are too slow whatever the reason.
       return times.some(({ all, own }) => own > limit || all > limit * SLOWEST);
     });
-    expect(slow.map(([name]) => name)).toEqual([]);
+    // What a card's change and a merge carry to the records that name it, each done once.
+    const evrak = books.list("party.account", { search: "evrak ticaret" })[0]
+      ?.id as string;
+    const rename = (id: string, name: string) => (): void => {
+      books.save("party.account", { name }, books.get("party.account", id));
+    };
+    const [first, second] = plain.map(({ id }) => id) as [string, string];
+    const merge = (keep: string, gone: string) => (): void => {
+      call("party.duplicates.merge", { keep, merge: gone });
+    };
+    const unmerge = (account: string) => (): void => {
+      const { id } = call<{ id: string }>("party.duplicates.merged", {
+        account,
+      });
+      call("party.duplicates.unmerge", { merge: id });
+    };
+    const writes: readonly [string, number, () => void][] = [
+      ["a card's change", 300, rename(first, "Yeni Çınar")],
+      ["a card's change, of 40,000 papers", 1_000, rename(evrak, "Yeni Evrak")],
+      ["a merge", 1_000, merge(first, second)],
+      ["a merge taken back", 1_000, unmerge(first)],
+      ["a merge of 40,000 papers", 30_000, merge(first, evrak)],
+      ["a merge of 40,000 papers taken back", 30_000, unmerge(first)],
+      [
+        "the fourth migration step",
+        30_000,
+        () => {
+          followFormerCards((engine as BookkeepingWorld).data.db);
+        },
+      ],
+    ];
+    const done = writes.filter(([name]) =>
+      ONLY.some((part) => name.includes(part))
+    );
+    expect(asked.length + done.length).toBeGreaterThan(0);
+    const late = done.filter(([name, limit, run]) => {
+      const at = performance.now();
+      const before = process.cpuUsage();
+      run();
+      const { system, user } = process.cpuUsage(before);
+      const [all, own] = [performance.now() - at, (system + user) / 1_000];
+      say(
+        `${name}: ${own.toFixed(1)} ms of work (${String(limit)}), ${all.toFixed(1)} ms in all`
+      );
+      return own > limit || all > limit * SLOWEST;
+    });
+    expect([...slow, ...late].map(([name]) => name)).toEqual([]);
   },
   3_600_000
 );

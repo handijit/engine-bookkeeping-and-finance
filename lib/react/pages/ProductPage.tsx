@@ -27,6 +27,7 @@ import {
   FormGridItem,
   Input,
   QuantityInput,
+  ReadOnlyValue,
   Select,
   toast,
 } from "@handijitcom/ui";
@@ -43,6 +44,7 @@ type Product = Readonly<Record<string, unknown>> & {
   readonly version: number;
   readonly name: string;
   readonly kind: string;
+  readonly exemption: string | null;
   readonly vat: { readonly sale: ProductVat };
 };
 
@@ -59,6 +61,7 @@ const PRICES = [
   "sale_price",
   "purchase_price",
   "vat_rate",
+  "exemption",
   "withholding",
   "track_stock",
 ] as const;
@@ -270,6 +273,17 @@ const ProductPage: FC<ProductPageProps> = ({ id, tab = "summary" }) => {
           navigation.replace({ view: "product", id, tab: next })
         }
         revision={revision}
+        // Beside "KDV %0": why, by its code alone.
+        summary={() =>
+          product.exemption === null ? null : (
+            <FormGridItem span={4}>
+              <ReadOnlyValue
+                label="KDV istisna kodu"
+                value={product.exemption}
+              />
+            </FormGridItem>
+          )
+        }
         onEdit={() => setDialog("card")}
         onShowLabel={(label: StockLabel) => show(label)}
         onOpenDocument={(source) => {
@@ -321,7 +335,7 @@ const ProductPage: FC<ProductPageProps> = ({ id, tab = "summary" }) => {
           {...(dialog === "card"
             ? {}
             : {
-                more: ["vat_rate", "withholding"],
+                more: ["vat_rate", "exemption", "withholding"],
                 ...(vatHint === undefined
                   ? {}
                   : { hints: { vat_rate: vatHint } }),

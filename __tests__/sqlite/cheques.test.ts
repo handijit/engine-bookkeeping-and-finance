@@ -239,6 +239,30 @@ describe("the portfolio", () => {
     );
   });
 
+  test("found by its own words, its cari's and the cari's phone, together or alone", () => {
+    const books = openPortfolio();
+    books.take(books.account("Ada Yapı", { phone: "0532 555 12 34" }));
+    books.take(books.account("Bora", { phone: "0533 555 99 88" }), {
+      number: "B-200",
+      drawer: "",
+    });
+    const found = (search: string): unknown[] =>
+      books.list("cheques.cheque", { search }).map(({ number }) => number);
+    for (const search of [
+      "ada yapı",
+      "a-100 yapı",
+      "05325551234",
+      "0532 555 12 34",
+      "1234 akbank",
+    ])
+      expect({ search, found: found(search) }).toEqual({
+        search,
+        found: ["A-100"],
+      });
+    expect(found("b-200 yapı")).toEqual([]);
+    expect(found("akbank")).toHaveLength(2);
+  });
+
   test("endorsed to a supplier, in the cheque's own currency", () => {
     const books = openPortfolio();
     const { balanceOf, move, refused, take, view } = books;

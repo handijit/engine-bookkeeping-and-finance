@@ -1,3 +1,4 @@
+import { EXEMPTION_FIELD } from "@handijitcom/domain-commercial-document";
 import { PRODUCT_FIELDS, SYSTEM_UNITS } from "@handijitcom/domain-product";
 import { defineRecord } from "@handijitcom/engine-kit";
 import { WITHHOLDINGS } from "@handijitcom/tr-codes";
@@ -54,6 +55,7 @@ const PRODUCT = defineRecord({
       label: { term: "purchasePrice" },
     },
     vat_rate: PRODUCT_FIELDS.vat_rate,
+    exemption: EXEMPTION_FIELD,
     withholding: {
       kind: "choice",
       label: "KDV tevkifatı",

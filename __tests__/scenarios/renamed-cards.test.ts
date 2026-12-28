@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
 import { BOOKKEEPING_OPERATIONS } from "../../lib/shared/channels";
-import { followFormerNames } from "../../lib/sqlite/card-names";
+import { followFormerCards } from "../../lib/sqlite/card-names";
 import { openBooks } from "../support/books";
 
 const TODAY = "2026-12-22";
@@ -409,8 +409,8 @@ describe("a renamed card", () => {
         AND target_id = '${debtor.id}'`);
     // The draft's day may be in a period closed since.
     call("settings.period.lock", { through: TODAY });
-    followFormerNames(db);
-    followFormerNames(db);
+    followFormerCards(db);
+    followFormerCards(db);
     expect(
       [draft, byHand, issued].map(
         (id) => get("billing.document", id)["party_name"]
@@ -432,5 +432,160 @@ describe("a renamed card", () => {
         .prepare("SELECT title FROM reminder_task WHERE target_id = ?")
         .get(debtor.id)
     ).toEqual({ title: "Ödeme sözü: Yeni Market" });
+  });
+});
+
+describe("a card made one with another", () => {
+  const OF_CARD = [
+    "party_name",
+    "party_tax_number",
+    "party_tax_office",
+    "party_address",
+    "party_district",
+    "party_city",
+    "party_email",
+    "party_phone",
+    "search",
+  ] as const;
+  const GONE = {
+    tax_number: "7312048653",
+    tax_office: "Kadıköy",
+    address: "Moda Cad. 5",
+    district: "Kadıköy",
+    city: "İstanbul",
+    email: "eski@ornek.com",
+    phone: "0532 111 22 33",
+  };
+  const KEPT = {
+    name: "Kalan Kafe",
+    tax_number: "4629183574",
+    tax_office: "Osmangazi",
+    address: "Ulu Cad. 9",
+    district: "Osmangazi",
+    city: "Bursa",
+    phone: "0532 444 55 66",
+  };
+  const openTwo = () => {
+    const books = openRenamed();
+    const { call, cheques, customer, get, save, world } = books;
+    // Its drafts were written before the card had any of these: they come to them too.
+    save("party.account", GONE, get("party.account", customer.id));
+    const { name, ...card } = KEPT;
+    const kept = books.account(name, card);
+    const { db } = world.data;
+    const row = (table: string, id: string) =>
+      db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id) as Record<
+        string,
+        unknown
+      >;
+    /** What every record that names the card says of it. */
+    const said = () => ({
+      papers: [books.draft, books.byHand, books.issued].map((id) => {
+        const paper = row("commercialdocument_document", id);
+        return Object.fromEntries(OF_CARD.map((of) => [of, paper[of]]));
+      }),
+      drawers: [
+        cheques.waiting,
+        cheques.ownDrawer,
+        cheques.otherDrawer,
+        cheques.collected,
+      ].map((id) => {
+        const { drawer_name: drawer, search } = row("treasury_cheque", id);
+        return [drawer, search];
+      }),
+      promises: db
+        .prepare(
+          "SELECT title, search FROM reminder_task WHERE kind = 'party.promise' AND status = 'open' ORDER BY title"
+        )
+        .all() as Record<string, unknown>[],
+    });
+    const merge = (gone = customer): void => {
+      call("party.duplicates.merge", { keep: kept.id, merge: gone.id });
+    };
+    const unmerge = (): void => {
+      call("party.duplicates.unmerge", {
+        merge: call<{ id: string }>("party.duplicates.merged", {
+          account: kept.id,
+        }).id,
+      });
+    };
+    return { ...books, db, kept, merge, said, unmerge };
+  };
+
+  it("brings its drafts, cheques and promises to the card that stays, and takes them back", () => {
+    const { call, draft, get, kept, merge, said, save, unmerge } = openTwo();
+    const before = said();
+    expect(before.papers[0]).toMatchObject({
+      party_name: "Eski Çınar Kafe",
+      party_tax_number: GONE.tax_number,
+      party_address: GONE.address,
+    });
+    // A closed period stops neither way.
+    call("settings.period.lock", { through: TODAY });
+    merge();
+    const now = said();
+    expect(now.papers[0]).toMatchObject({
+      party_name: KEPT.name,
+      party_tax_number: KEPT.tax_number,
+      party_tax_office: KEPT.tax_office,
+      party_address: KEPT.address,
+      party_district: KEPT.district,
+      party_city: KEPT.city,
+      party_email: null,
+      search: expect.stringContaining("kalan kafe") as string,
+    });
+    // By hand: its name stays, the rest was the card's. Issued: all of it stays.
+    expect(now.papers[1]?.["party_name"]).toBe("Kafe'nin şubesi");
+    expect(now.papers[2]).toEqual(before.papers[2]);
+    expect(now.drawers.map(([drawer]) => drawer)).toEqual([
+      // One without a drawer reads the card itself.
+      null,
+      KEPT.name,
+      "Ada Ltd.",
+      "Eski Çınar Kafe",
+    ]);
+    // Changed since, the card that stayed still lets the other go, and each has its own again.
+    save(
+      "party.account",
+      { name: "Kalan Kafe A.Ş.", address: "Yeni Cad. 1" },
+      get("party.account", kept.id)
+    );
+    expect(get("billing.document", draft)["party_name"]).toBe(
+      "Kalan Kafe A.Ş."
+    );
+    unmerge();
+    expect(said()).toEqual(before);
+  });
+
+  it("brings its open promise under the name of the card that stays, and takes it back", () => {
+    const { debtor, merge, said, unmerge } = openTwo();
+    const before = said().promises;
+    const old = "Ödeme sözü: Eski Söz Market";
+    expect(before).toContainEqual({
+      title: old,
+      search: expect.stringContaining("eski soz") as string,
+    });
+    merge(debtor);
+    const titles = said().promises.map(({ title }) => title);
+    expect(titles).toContain(`Ödeme sözü: ${KEPT.name}`);
+    expect(titles).not.toContain(old);
+    unmerge();
+    expect(said().promises).toEqual(before);
+  });
+
+  it("is followed in an older file too, by what the merge left", () => {
+    const { db, draft, merge, said } = openTwo();
+    const before = said();
+    merge();
+    const now = said();
+    const { papers } = before;
+    const [old] = papers as [Record<string, string | null>];
+    // As the version before left it: the draft says the card that went.
+    db.prepare(
+      `UPDATE commercialdocument_document SET ${OF_CARD.map((of) => `${of} = ?`).join(", ")} WHERE id = ?`
+    ).run(...OF_CARD.map((of) => old[of] as string | null), draft);
+    expect(said()).not.toEqual(now);
+    followFormerCards(db);
+    expect(said()).toEqual(now);
   });
 });

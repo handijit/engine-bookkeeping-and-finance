@@ -45,6 +45,20 @@ describe("a product", () => {
     ]);
   });
 
+  it("says why a card has no VAT, only while it has none", () => {
+    const books = openShop();
+    const reason = () =>
+      books.call<{ exemptionCode: string | null }[]>("billing.goods.find", {
+        search: "Kitap",
+      })[0]?.exemptionCode;
+    const book = books.product("Kitap", { vat_rate: 0, exemption: "351" });
+    expect(book).toMatchObject({ vat_rate: 0, exemption: "351" });
+    expect(reason()).toBe("351");
+    const taxed = books.save("catalog.product", { vat_rate: 1_000 }, book);
+    expect(taxed).toMatchObject({ exemption: null });
+    expect(reason()).toBeNull();
+  });
+
   it("keeps no stock when it does not follow it", () => {
     const books = openShop();
     const refused = (input: object) =>
