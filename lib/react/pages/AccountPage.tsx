@@ -57,6 +57,7 @@ import {
 } from "../kit";
 import type { Page } from "../kit";
 import { EditAccountDialog } from "../parts/AccountDialog";
+import { HandDebtDialog } from "../parts/HandDebtDialog";
 import type { AccountRow } from "../parts/AccountField";
 import { ChequeEntryDialog } from "../parts/ChequeDialogs";
 import { chequeColumns } from "../parts/cheques";
@@ -137,6 +138,7 @@ type Person = {
 };
 
 type Dialog =
+  | "charge"
   | "movement"
   | "collect"
   | "pay"
@@ -577,6 +579,7 @@ const AccountPage: FC<AccountPageProps> = ({
   const [revision, reload] = useRevision();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [line, setLine] = useState<string | null>(null);
+  const [debt, setDebt] = useState<string | null>(null);
   const load = useLoad(async () => {
     const [account, state, merged] = await Promise.all([
       call<Account>("party.account:get", id),
@@ -637,6 +640,7 @@ const AccountPage: FC<AccountPageProps> = ({
   const openLine = ({
     document: source,
     documentId,
+    debit,
     id: row,
   }: StatementLine): (() => void) | null => {
     const view = LINE_VIEWS.get(source);
@@ -646,7 +650,9 @@ const AccountPage: FC<AccountPageProps> = ({
       };
     if (source === ENTRY)
       return () => {
-        setLine(row);
+        // A debt in another currency has its rate: it is told by the line's own window.
+        if (debit > 0 && currency === "TRY") setDebt(documentId);
+        else setLine(row);
       };
     return source === OPENING
       ? () => {
@@ -741,6 +747,16 @@ const AccountPage: FC<AccountPageProps> = ({
                   id: "other-way",
                   label: isPaid ? "Tahsil et" : "Ödeme yap",
                   onSelect: () => setDialog(isPaid ? "collect" : "pay"),
+                  isWrite: true,
+                },
+              ]
+            : []),
+          ...(currency === "TRY"
+            ? [
+                {
+                  id: "charge",
+                  label: "Borç yaz",
+                  onSelect: () => setDialog("charge"),
                   isWrite: true,
                 },
               ]
@@ -1096,6 +1112,21 @@ const AccountPage: FC<AccountPageProps> = ({
           row={account}
           onClose={close}
           onSaved={saved}
+        />
+      ) : null}
+      {dialog === "charge" || debt !== null ? (
+        <HandDebtDialog
+          owner={{ account: id }}
+          name={account.name}
+          debt={debt ?? undefined}
+          onClose={() => {
+            setDebt(null);
+            close();
+          }}
+          onDone={() => {
+            setDebt(null);
+            saved();
+          }}
         />
       ) : null}
       {line === null ? null : (

@@ -71,6 +71,7 @@ import {
   operationTable,
   rangeClause,
   withColumns,
+  workText,
 } from "@handijitcom/engine-kit/sqlite";
 import type { Clause, OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
@@ -1095,20 +1096,27 @@ const billingModule = (
   };
 
   registry.statementSources.set(DOCUMENT_SOURCE, (documentId) => {
-    const { given, number, type } = read.one<{
+    const { given, names, number, type } = read.one<{
       type: string;
       number: string;
-      given: string;
+      given: string | null;
+      names: string;
     }>(
-      `SELECT doc.type, ${NUMBER} AS number, COALESCE(' (e-belge ' || doc.edocument_number || ')', '')
-          AS given FROM commercialdocument_document doc WHERE doc.id = ?`,
+      `SELECT doc.type, ${NUMBER} AS number, 'e-belge ' || doc.edocument_number AS given,
+          (SELECT json_group_array(n.description) FROM (SELECT description FROM commercialdocument_line
+            WHERE document_id = doc.id ORDER BY position) n) AS names
+        FROM commercialdocument_document doc WHERE doc.id = ?`,
       documentId
-    ) as { type: string; number: string; given: string };
+    ) as { type: string; number: string; given: string | null; names: string };
     return {
       document: DOCUMENT_SOURCE,
       documentId,
       number,
-      label: `${TYPE_LABELS.get(type) as string} ${number}${given}`,
+      label: `${TYPE_LABELS.get(type) as string} ${number}${given === null ? "" : ` (${given})`}`,
+      type: TYPE_LABELS.get(type) as string,
+      description: [workText(names), given ?? ""]
+        .filter((text) => text !== "")
+        .join(" · "),
     };
   });
   registry.statementSources.set(DISCOUNT_RETURN, (documentId) => {
@@ -1118,22 +1126,41 @@ const billingModule = (
       documentId,
       number,
       label: `${number} erken ödeme iskontosunun iadesi`,
+      type: "İskonto iadesi",
+      description: "Erken ödeme iskontosu geri alındı",
     };
   });
   registry.statementSources.set(
     TREASURY_RECORD_TYPES.movement,
     (documentId) => {
-      const { kind, number } = read.one<{ kind: string; number: string }>(
-        "SELECT kind, COALESCE(number, '') AS number FROM treasury_movement WHERE id = ?",
+      const { description, kind, method, number } = read.one<{
+        kind: string;
+        number: string;
+        method: string | null;
+        description: string | null;
+      }>(
+        "SELECT kind, COALESCE(number, '') AS number, method, description FROM treasury_movement WHERE id = ?",
         documentId
-      ) as { kind: string; number: string };
-      const label =
-        `${MONEY_TEXTS.movementKinds[kind] as string} ${number}`.trim();
+      ) as {
+        kind: string;
+        number: string;
+        method: string | null;
+        description: string | null;
+      };
+      const type = MONEY_TEXTS.movementKinds[kind] as string;
+      const how =
+        method === null
+          ? ""
+          : (MONEY_TEXTS.methods as Readonly<Record<string, string>>)[method];
       return {
         document: TREASURY_RECORD_TYPES.movement,
         documentId,
         number,
-        label,
+        label: `${type} ${number}`.trim(),
+        type,
+        description: [how ?? "", description ?? ""]
+          .filter((text) => text !== "")
+          .join(" · "),
       };
     }
   );

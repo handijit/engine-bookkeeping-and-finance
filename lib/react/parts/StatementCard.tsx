@@ -1,6 +1,8 @@
+import { EVERY_DAY } from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import { StatementTable } from "@handijitcom/app-kit/react";
-import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
+import type { StatementRow } from "@handijitcom/app-kit/react";
 import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
 import { useState } from "react";
 import type { FC } from "react";
@@ -13,7 +15,10 @@ type StatementLine = {
   readonly date: string;
   readonly document: string;
   readonly documentId: string;
-  readonly label: string;
+  /** Its number alone; "" for one without a number. */
+  readonly no: string;
+  readonly type: string;
+  readonly description: string;
   readonly debit: number;
   readonly credit: number;
   readonly balance: number;
@@ -40,11 +45,10 @@ const StatementCard: FC<StatementCardProps> = ({
   onOpen,
 }) => {
   const { call, excel, print } = useBooks();
-  // It opens on every movement; a period is chosen by whoever wants one.
-  const [range, setRange] = useState<StatementRange>({ from: "", to: "" });
+  const [range, setRange] = useState<Period>(EVERY_DAY);
   const params = {
-    ...(range.from === "" ? {} : { from: range.from }),
-    ...(range.to === "" ? {} : { to: range.to }),
+    ...(range.from === null ? {} : { from: range.from }),
+    ...(range.to === null ? {} : { to: range.to }),
   };
   const load = useLoad(
     () =>
@@ -58,8 +62,10 @@ const StatementCard: FC<StatementCardProps> = ({
     return {
       id: line.id,
       date: line.date,
+      type: line.type,
+      description: line.description,
       document: {
-        label: line.label,
+        label: line.no,
         ...(open === null ? {} : { onOpen: open }),
       },
       debit: line.debit,
@@ -80,7 +86,7 @@ const StatementCard: FC<StatementCardProps> = ({
       error={load.error}
       onRetry={load.reload}
       emptyText={
-        range.from === "" && range.to === ""
+        range.from === null && range.to === null
           ? "Henüz hareket yok."
           : "Bu tarihler arasında hareket yok."
       }

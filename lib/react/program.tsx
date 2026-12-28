@@ -143,8 +143,11 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
           // What a supplier billed is not "Ödenen": an account that goes both ways has neutral columns.
           ...(program.accounts === "everyone"
             ? {
-                credit: PARTY_TEXTS.columns.credit,
-                balance: RUNNING_LABEL,
+                typed: {
+                  debit: PARTY_TEXTS.columns.debit,
+                  credit: PARTY_TEXTS.columns.credit,
+                  balance: RUNNING_LABEL,
+                },
               }
             : {}),
         },

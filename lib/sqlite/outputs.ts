@@ -1,3 +1,4 @@
+import { workText } from "@handijitcom/engine-kit/sqlite";
 import { daysBetween } from "@handijitcom/date";
 import {
   accountStatementData,
@@ -209,8 +210,9 @@ const registerOutputs = (
           ...PARTY_TEXTS,
           accountStatement: {
             ...PARTY_TEXTS.accountStatement,
+            amount: PARTY_TEXTS.columns.debit,
             paid: PARTY_TEXTS.columns.credit,
-            owed: RUNNING_LABEL,
+            left: RUNNING_LABEL,
             paidTotal: `${PARTY_TEXTS.columns.credit} toplamı`,
           },
         };
@@ -502,6 +504,23 @@ const registerOutputs = (
   const { closing, closingRoll, receipt, receiptRoll } =
     treasuryTemplates(MONEY_TEXTS);
   const receiptOf = (id: string) => treasury.receiptData(id as MovementId);
+  /** How who paid is reached, and the documents and debts the money closed. */
+  const paidFor = (
+    movement: string
+  ): { partyPhone: string | null; purpose: string } => {
+    const { names, phone } = read.one<{ names: string; phone: string | null }>(
+      `SELECT c.phone_e164 AS phone, (SELECT json_group_array(w.name) FROM (
+            SELECT COALESCE(doc.external_ref, doc.number, d.description) AS name FROM party_allocation l
+              JOIN party_movement d ON d.id = CASE l.credit_id WHEN m.party_movement_id THEN l.debit_id ELSE l.credit_id END
+              LEFT JOIN commercialdocument_document doc ON doc.movement_id = d.id
+              WHERE m.party_movement_id IN (l.credit_id, l.debit_id) AND l.reversed_by IS NULL AND l.reversal_of IS NULL
+              ORDER BY d.date, d.id) w) AS names
+        FROM treasury_movement m LEFT JOIN party_account a ON a.id = m.party_account_id
+        LEFT JOIN party_contact c ON c.id = a.contact_id WHERE m.id = ?`,
+      movement
+    ) as { names: string; phone: string | null };
+    return { partyPhone: phone, purpose: workText(names) };
+  };
   outputs.register({
     code: OUTPUT.receipt,
     fileName: (record) => {
@@ -514,7 +533,11 @@ const registerOutputs = (
       return [`Makbuz ${number}`, partyName].filter(Boolean).join(" · ");
     },
     data: (record, company) =>
-      receiptPrintData(receiptOf(record), { company, texts: MONEY_TEXTS }),
+      receiptPrintData(receiptOf(record), {
+        company,
+        texts: MONEY_TEXTS,
+        ...paidFor(record),
+      }),
     frozen: () => true,
     live: (record) =>
       receiptLiveData(receiptOf(record), { texts: MONEY_TEXTS }),

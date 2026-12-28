@@ -194,8 +194,10 @@ const createStatementReader = ({
         // A line taken back has nothing left to open.
         document: written.stands === 1 ? document : NOTHING_TO_OPEN,
         documentId,
-        number: description,
+        number: "",
         label: description === "" ? movementKindLabel(kind) : description,
+        type: movementKindLabel(kind),
+        description,
       };
     };
   for (const type of [ENTRY_SOURCE, BILLING_SCHEDULE_RECORD_TYPES.accrual])

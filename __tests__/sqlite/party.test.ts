@@ -591,7 +591,7 @@ describe("the printouts of a cari", () => {
       record: books.account("Ali Demir").id,
     });
     expect(html).toContain(">Ödenen</th>");
-    expect(html).toContain(">Kalan borç</th>");
+    expect(html).toContain(">Bakiye</th>");
   });
 });
 

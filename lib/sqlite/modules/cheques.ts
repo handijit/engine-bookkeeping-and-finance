@@ -204,6 +204,7 @@ const chequesModule = (
       documentId: id,
       number,
       label: `${MONEY_TEXTS.chequeKinds[kind]} ${number}`,
+      type: MONEY_TEXTS.chequeKinds[kind],
     };
   });
 

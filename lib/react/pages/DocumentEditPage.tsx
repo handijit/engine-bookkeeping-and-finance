@@ -5,6 +5,7 @@ import {
   useLeaveGuard,
   useLanding,
   useNavigation,
+  DiscountField,
   useAcceptQuestion,
 } from "@handijitcom/app-kit/react";
 import {
@@ -547,22 +548,13 @@ const Writing: FC<WritingProps> = ({ first, onKept, route }) => {
                 </Field>
               </FormGridItem>
               <FormGridItem span={3}>
-                <Field label="Belge iskontosu">
+                <Field label="İskonto" hint="Tutar (250) ya da yüzde (%10)">
                   {(field) => (
-                    <PercentInput
+                    <DiscountField
                       {...field}
-                      value={
-                        discount != null && "rate" in discount
-                          ? (discount.rate as number)
-                          : null
-                      }
-                      onChange={(rate) =>
-                        change({
-                          documentDiscount:
-                            rate === null || rate === 0
-                              ? null
-                              : ({ rate } as never),
-                        })
+                      value={discount ?? null}
+                      onChange={(documentDiscount) =>
+                        change({ documentDiscount })
                       }
                     />
                   )}
