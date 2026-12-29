@@ -81,3 +81,26 @@ test("a deleted record leaves its list in its place", async () => {
   expect(screen.getByTestId("accounts")).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Silinen cari" })).toBeNull();
 }, 60_000);
+
+test("what a message offers opens its record, whichever tab is on view", async () => {
+  const { books, go } = await open();
+  books.save("treasury.category", { name: "Deneme gideri" });
+  await go({ view: "treasury" });
+  await press("Gider yaz");
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText(/^Tutar/u), {
+    target: { value: "50" },
+  });
+  fireEvent.click(dialog.getByRole("combobox", { name: /türü/u }));
+  await settle();
+  fireEvent.click(screen.getByRole("option", { name: /Deneme gideri/u }));
+  await settle();
+  fireEvent.submit(
+    screen.getByRole("dialog").querySelector("form") as HTMLFormElement
+  );
+  await settle(400);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await go({ view: "accounts" });
+  await press("Fişini ekle");
+  expect(screen.getByTestId("cash-movement")).toBeTruthy();
+}, 60_000);

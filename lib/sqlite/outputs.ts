@@ -15,6 +15,7 @@ import type {
 import {
   COMMERCIAL_DOCUMENT_TEXTS,
   commercialDocumentLiveData,
+  commercialDocumentPaper,
   commercialDocumentPrintData,
   commercialDocumentTemplates,
 } from "@handijitcom/domain-commercial-document";
@@ -470,7 +471,7 @@ const registerOutputs = (
           { company }
         );
       },
-      frozen: (record) => documentOf(record).storedStatus === "final",
+      frozen: (record) => commercialDocumentPaper(documentOf(record)),
       live: (record) => {
         const document = documentOf(record);
         return {

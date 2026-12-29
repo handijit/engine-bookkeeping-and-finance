@@ -1,7 +1,10 @@
 import { formatMoney, todayIso } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import type { Load } from "@handijitcom/app-kit/program-react";
-import { useAcceptQuestion, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  useAcceptQuestion,
+  useShellNavigate,
+} from "@handijitcom/app-kit/react";
 import { asPct2 } from "@handijitcom/decimal";
 import type { Pct2 } from "@handijitcom/decimal";
 import { VAT_TIERS, vatRateOn } from "@handijitcom/domain-tax";
@@ -83,7 +86,7 @@ const EntryDialog: FC<EntryDialogProps> = ({
   onSaved,
 }) => {
   const { call } = useBooks();
-  const navigation = useNavigation<Route>();
+  const openInShell = useShellNavigate<Route>();
   const { accounts, load } = useMoneyAccounts(account);
   const categories = useLoad(
     () =>
@@ -157,7 +160,7 @@ const EntryDialog: FC<EntryDialogProps> = ({
               action: {
                 label: "Fişini ekle",
                 onClick: () =>
-                  navigation.navigate({
+                  openInShell({
                     view: "cash-movement",
                     id,
                     tab: "papers",

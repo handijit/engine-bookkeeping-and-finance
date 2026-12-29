@@ -57,8 +57,8 @@ What somebody who knows no accounting gets wrong: it is asked about, said, or pu
 - Money is not written for a day that has not come; an older entry of one can be taken back.
 - An invoice has no VAT column: VAT is in the totals only.
 - The question window is app-kit 8.31's: "Düzelt" is the main button and goes back to the field, "Evet, yine de" writes.
-- app-kit 8.34 (react 19.2), report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
-  domain-treasury 3.21, domain-commercial-document 2.31.
+- app-kit 8.35 (react 19.2), report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
+  domain-treasury 3.21, domain-commercial-document 2.32.
 - Lists tell the job, the money and the phone without opening the record; a long note wraps in its cell.
 - Every page opens on the first of its tabs. Faturalar begins with "Ödenmemiş".
 - What is handed back in cash and the till does not hold is asked about on every path; a record written by mistake is taken
