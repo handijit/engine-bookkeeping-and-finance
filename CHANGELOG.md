@@ -29,6 +29,10 @@ What somebody who knows no accounting gets wrong: it is asked about, said, or pu
 - The company's bank accounts (Ayarlar › Firma, engine-kit 2.30) are printed on what asks for money, as the lateness letter does; the IBAN of a bank account is offered there.
 - A new card with the name and number of one already there is a question (`same_person`), not a second card.
 - Every output names its file: whose it is, what it is, and which one or which days (doc-template 1.9).
+- A debt is written on somebody by hand ("Borç yaz"), with a day and a due day if there is one; it is corrected and taken
+  back from the statement, and what was paid of it stays theirs.
+- One discount for the whole of a document, an amount or a percent ("İskonto uygula"), told apart on the paper. A draft's is
+  written in the list too.
 
 ### Changed
 
@@ -48,12 +52,22 @@ What somebody who knows no accounting gets wrong: it is asked about, said, or pu
 - Money is not written for a day that has not come; an older entry of one can be taken back.
 - An invoice has no VAT column: VAT is in the totals only.
 - The question window is app-kit 8.31's: "Düzelt" is the main button and goes back to the field, "Evet, yine de" writes.
-- app-kit 8.31, electron 2.9, engine-kit 2.30, doc-template 1.9, ui 4.29.
+- app-kit 8.33, report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
+  domain-treasury 3.21, domain-commercial-document 2.31.
+- Lists tell the job, the money and the phone without opening the record; a long note wraps in its cell.
+- Every page opens on the first of its tabs. Faturalar begins with "Ödenmemiş".
+- What is handed back in cash and the till does not hold is asked about on every path; a record written by mistake is taken
+  back without a question, for no money changed hands.
+- A statement has a row for each thing sold, paid and given back, in the words of what it was.
+- An invoice whose plan was paid says so before it asks about the money.
 
 ### Fixed
 
 - A letter and the card of a cari leave out what is not known (tax number and office, phone, e-mail, address, limit); a
   promissory note leaves the line of the number to be written by hand.
+- A line taken back reads so on the paper and in the Excel file, as on the screen.
+- The lateness letter left the day of a debt empty.
+- A till's closing paper is named after the day it closes.
 
 ## [1.2.7] - 2026-12-28
 
