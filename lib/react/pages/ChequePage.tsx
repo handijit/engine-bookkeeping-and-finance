@@ -6,6 +6,7 @@ import {
   TableCard,
   useLanding,
   useNavigation,
+  useTabTitle,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
@@ -56,6 +57,16 @@ const ChequePage: FC<{ readonly id: string; readonly tab?: string }> = ({
     [id, revision]
   );
   const view = load.data;
+  useTabTitle(
+    view === null
+      ? null
+      : [
+          `${kindOfCheque(view.cheque.kind)} ${view.cheque.serialNo}`,
+          view.cheque.partyName,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+  );
   const back = {
     label: term("cheque.plural"),
     onClick: () => navigation.navigate({ view: "cheques" }),

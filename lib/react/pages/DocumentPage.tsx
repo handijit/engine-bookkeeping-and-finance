@@ -16,6 +16,7 @@ import {
   TableCard,
   useLanding,
   useNavigation,
+  useTabTitle,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
@@ -131,6 +132,13 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
   const view = load.data?.view ?? null;
   const account = load.data?.account ?? null;
   const type = view?.document.type ?? "";
+  useTabTitle(
+    view === null
+      ? null
+      : [`${view.typeLabel} ${view.number}`.trim(), account?.name]
+          .filter(Boolean)
+          .join(" · ")
+  );
   const eDocument = useEDocument(
     view === null ||
       view.document.storedStatus !== "final" ||

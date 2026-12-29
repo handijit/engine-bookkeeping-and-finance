@@ -1,12 +1,13 @@
 import { fieldError, todayIso } from "@handijitcom/app-kit";
 import { sayError, useLoad } from "@handijitcom/app-kit/program-react";
 import {
-  RecordPage,
-  useLeaveGuard,
-  useLanding,
-  useNavigation,
   DiscountField,
+  RecordPage,
   useAcceptQuestion,
+  useLanding,
+  useLeaveGuard,
+  useNavigation,
+  useTabTitle,
 } from "@handijitcom/app-kit/react";
 import {
   BUILT_IN_DOCUMENT_TYPES,
@@ -379,6 +380,7 @@ const Writing: FC<WritingProps> = ({ first, onKept, route }) => {
       )}
     </Field>
   );
+  useTabTitle([typeLabel(type), account?.name].filter(Boolean).join(" · "));
   const isNamed = ["accountId", "externalRef", "date", "dueDate", "rate"].some(
     (field) => fieldError(failure, field) !== undefined
   );

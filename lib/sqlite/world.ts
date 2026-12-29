@@ -131,6 +131,8 @@ type WaitingItem = {
   readonly id: string;
   readonly title: string;
   readonly meta: string;
+  /** What it is about in money, in kuruş. */
+  readonly amount?: number;
   readonly tone: "danger" | "info" | "warning";
   readonly status: string;
   /** The sector's screen it opens. */

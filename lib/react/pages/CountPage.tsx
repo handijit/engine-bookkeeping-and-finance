@@ -6,6 +6,7 @@ import {
   LeaveQuestion,
   ListPage,
   useNavigation,
+  useTabState,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import { ConfirmDialog, Field, Select, toast } from "@handijitcom/ui";
@@ -36,7 +37,7 @@ const CountPage: FC = () => {
   const navigation = useNavigation<Route>();
   const [warehouse, setWarehouse] = useState<string | null>(null);
   const [group, setGroup] = useState(ALL);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [counted, setCounted] = useState<Readonly<Record<string, number>>>({});
   const [revision, reload] = useRevision();
   const [dialog, setDialog] = useState<"scope" | "apply" | null>(null);

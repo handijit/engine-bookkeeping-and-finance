@@ -63,7 +63,9 @@ test("a small company's books, from the first card to the count", async () => {
       .getByRole("textbox", { name: "Önceki borcu" })
       .fill("1.250,50");
     await save(page);
-    await expect(page.getByText("1.250,50 TL borçlu").first()).toBeVisible();
+    await expect(
+      page.getByText("1.250,50 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
   });
 
   await test.step("a card already there is opened from the notice, and nothing is written", async () => {
@@ -83,7 +85,9 @@ test("a small company's books, from the first card to the count", async () => {
     await expect(dialog(page)).toHaveCount(0);
     await menu(page, "Cariler");
     await tab(page, "Tümü");
-    await expect(page.getByText("1 cari", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("1 cari", { exact: true }).filter({ visible: true })
+    ).toBeVisible();
     await openRow(page.getByRole("row", { name: /Ali Demir/ }));
   });
 
@@ -94,12 +98,16 @@ test("a small company's books, from the first card to the count", async () => {
       .getByRole("textbox", { name: "Açıklama" })
       .fill("Toptan gıda");
     await save(page);
-    await expect(page.getByText("2.000,00 TL borçlu").first()).toBeVisible();
+    await expect(
+      page.getByText("2.000,00 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
     await more(page, "Hızlı hareket");
     await dialog(page).getByText("Alacak", { exact: true }).click();
     await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("500");
     await save(page);
-    await expect(page.getByText("1.500,00 TL borçlu").first()).toBeVisible();
+    await expect(
+      page.getByText("1.500,00 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
     // Its message is still there on the list, and what it takes back is gone from the list at once.
     await menu(page, "Cariler");
     await tab(page, "Tümü");
@@ -108,7 +116,9 @@ test("a small company's books, from the first card to the count", async () => {
     await page.getByRole("button", { name: "Geri al" }).last().click();
     await expect(line).toContainText("2.000,00");
     await line.click();
-    await expect(page.getByText("2.000,00 TL borçlu").first()).toBeVisible();
+    await expect(
+      page.getByText("2.000,00 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
   });
 
   await test.step("the statement lists what is live and is printed", async () => {
@@ -130,7 +140,9 @@ test("a small company's books, from the first card to the count", async () => {
     await answerDialogs(app, { open: PAPER, save: join(folder, "kopya.docx") });
     await tab(page, "Dosyalar");
     await page.getByRole("button", { name: "Dosya ekle" }).first().click();
-    await expect(page.getByText("sozlesme").first()).toBeVisible();
+    await expect(
+      page.getByText("sozlesme").filter({ visible: true }).first()
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Aç: sozlesme" })
     ).toBeVisible();
@@ -153,19 +165,28 @@ test("a small company's books, from the first card to the count", async () => {
         .getByRole("button", { name: "İçe aktar", exact: true })
         .click();
       await expect(
-        page.getByText(/İçe aktarıldı: 3 yeni/).last()
+        page
+          .getByText(/İçe aktarıldı: 3 yeni/)
+          .filter({ visible: true })
+          .last()
       ).toBeVisible();
     };
     await bringIn();
     await menu(page, "Cariler");
     await tab(page, "Tümü");
-    await expect(page.getByText("4 cari", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("4 cari", { exact: true }).filter({ visible: true })
+    ).toBeVisible();
     await page.getByRole("button", { name: "Geri al" }).last().click();
-    await expect(page.getByText("1 cari", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("1 cari", { exact: true }).filter({ visible: true })
+    ).toBeVisible();
     await bringIn();
     await menu(page, "Cariler");
     await tab(page, "Tümü");
-    await expect(page.getByText("4 cari", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("4 cari", { exact: true }).filter({ visible: true })
+    ).toBeVisible();
   });
 
   await test.step("two cards of one customer become one, with both debts", async () => {
@@ -184,10 +205,14 @@ test("a small company's books, from the first card to the count", async () => {
     await page.keyboard.type("Ticaret");
     await page.getByRole("option", { name: /Ali Demir Ticaret/ }).click();
     await save(page, "Birleştir");
-    await expect(page.getByText("3.500,00 TL borçlu").first()).toBeVisible();
+    await expect(
+      page.getByText("3.500,00 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
     await menu(page, "Cariler");
     await tab(page, "Tümü");
-    await expect(page.getByText("3 cari", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("3 cari", { exact: true }).filter({ visible: true })
+    ).toBeVisible();
   });
 
   await test.step("the stock is counted and brought to the shelf's", async () => {
@@ -198,7 +223,9 @@ test("a small company's books, from the first card to the count", async () => {
       .getByRole("textbox", { name: "Açılış stoğu" })
       .fill("10");
     await save(page);
-    await expect(page.getByText("Stokta 10 adet")).toBeVisible();
+    await expect(
+      page.getByText("Stokta 10 adet").filter({ visible: true })
+    ).toBeVisible();
     await menu(page, "Ürünler");
     await page
       .getByRole("button", { name: /Diğer|işlemler/i })
@@ -212,11 +239,15 @@ test("a small company's books, from the first card to the count", async () => {
       .click();
     await page.keyboard.type("7");
     await page.keyboard.press("Enter");
-    await expect(page.getByText("1 üründe fark var")).toBeVisible();
+    await expect(
+      page.getByText("1 üründe fark var").filter({ visible: true })
+    ).toBeVisible();
     await page.getByRole("button", { name: "Sayımı yaz" }).click();
     await save(page, "Sayımı yaz");
     await expect(
-      page.getByText("Sayım yazıldı: 0 fazla, 1 eksik, 0 aynı.")
+      page
+        .getByText("Sayım yazıldı: 0 fazla, 1 eksik, 0 aynı.")
+        .filter({ visible: true })
     ).toBeVisible();
     await menu(page, "Ürünler");
     await expect(
@@ -254,13 +285,17 @@ test("a small company's books, from the first card to the count", async () => {
       .click();
     await page.getByRole("option", { name: "Yakıt" }).click();
     await save(page, "Gideri kaydet");
-    await expect(page.getByText("750,00 TL").first()).toBeVisible();
+    await expect(
+      page.getByText("750,00 TL").filter({ visible: true }).first()
+    ).toBeVisible();
     await page.getByRole("button", { name: "Gün sonu", exact: true }).click();
     const main = page.getByRole("main");
     await main.getByRole("textbox", { name: /^Sayılan tutar/ }).fill("750");
     await expect(main.getByText("Fark yok")).toBeVisible();
     await main.getByRole("button", { name: "Kasayı kapat" }).click();
-    await expect(page.getByText("Kasa kapandı.").first()).toBeVisible();
+    await expect(
+      page.getByText("Kasa kapandı.").filter({ visible: true }).first()
+    ).toBeVisible();
   });
 
   await test.step("an invoice is drafted, issued, paid in part and reported", async () => {
@@ -280,9 +315,13 @@ test("a small company's books, from the first card to the count", async () => {
     await page.getByRole("button", { name: "Fatura kes" }).first().click();
     await quiet(page);
     // Nothing is missing on a paper just opened; issuing says what is.
-    await expect(page.getByText("Düzeltilecekler")).toHaveCount(0);
+    await expect(
+      page.getByText("Düzeltilecekler").filter({ visible: true })
+    ).toHaveCount(0);
     await page.getByRole("button", { name: /^Faturayı kes/ }).click();
-    await expect(page.getByText("Düzeltilecekler")).toBeVisible();
+    await expect(
+      page.getByText("Düzeltilecekler").filter({ visible: true })
+    ).toBeVisible();
     await page.getByRole("combobox", { name: /Cari/ }).click();
     // Typed and Entered at once, as a fast hand or a barcode reader does: the record that was
     // typed is taken, never one of the list before it.
@@ -305,16 +344,27 @@ test("a small company's books, from the first card to the count", async () => {
     await page.keyboard.press("Enter");
     // VAT is said once, under the lines, never in one.
     await expect(cells).not.toContainText("%20");
-    await expect(page.getByText("KDV %20", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("KDV %20", { exact: true }).filter({ visible: true })
+    ).toBeVisible();
     await page.getByRole("button", { name: /^Taslağı kaydet/ }).click();
-    await expect(page.getByText(/Taslak kaydedildi/).last()).toBeVisible();
+    await expect(
+      page
+        .getByText(/Taslak kaydedildi/)
+        .filter({ visible: true })
+        .last()
+    ).toBeVisible();
     await quiet(page);
     await page.getByRole("button", { name: /^Faturayı kes/ }).click();
-    await expect(page.getByText("Ödenmedi").first()).toBeVisible();
+    await expect(
+      page.getByText("Ödenmedi").filter({ visible: true }).first()
+    ).toBeVisible();
     await page.getByRole("button", { name: "Tahsil et" }).first().click();
     await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("400");
     await dialog(page).getByRole("button", { name: "Tahsil et" }).click();
-    await expect(page.getByText("Kısmen ödendi").first()).toBeVisible();
+    await expect(
+      page.getByText("Kısmen ödendi").filter({ visible: true }).first()
+    ).toBeVisible();
     await menu(page, "Faturalar");
     await tab(page, "Ödenmemiş");
     await expect(page.getByRole("row", { name: /Veli Gıda/ })).toBeVisible();

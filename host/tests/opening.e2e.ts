@@ -18,7 +18,8 @@ test("a file that opens slowly says so until the day is on screen", async () => 
   // Said within a second and a half of the first paint, whatever it still waits for.
   const said = page
     .getByText(/Yükleniyor|Hazırlanıyor|açılıyor/iu)
-    .or(page.locator('[aria-busy="true"]'))
+    .filter({ visible: true })
+    .or(page.locator('[aria-busy="true"]').filter({ visible: true }))
     .first();
   await expect(said).toBeVisible({ timeout: 2000 });
   await page.screenshot({ path: `${SHOTS}/waiting.png` });

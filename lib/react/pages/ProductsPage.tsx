@@ -9,6 +9,7 @@ import {
   ListPage,
   useLanding,
   useNavigation,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import { DataTable, RecordLink, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
@@ -97,9 +98,9 @@ const ProductsPage: FC<{ readonly tab?: ProductsTab }> = ({
   const { call, recordOf, term } = useBooks();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const settled = useSettled(search);
-  const [filters, setFilters] = useState<Filters>({});
+  const [filters, setFilters] = useTabState<Filters>("filters", {});
   const [sort, setSort] = useState({ field: "name", direction: "asc" });
   const [dialog, setDialog] = useState<"new" | "filter" | null>(null);
   const [revision, reload] = useRevision();

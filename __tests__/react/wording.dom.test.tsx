@@ -1,32 +1,16 @@
 // A program with its own word for a cari never shows the engine's: every screen, the help and the
 // tours, everything the data process answers, prints or writes to a file.
-import { useNavigation } from "@handijitcom/app-kit/react";
 import * as engine from "@handijitcom/engine-bookkeeping-and-finance";
 import type { Route } from "@handijitcom/engine-bookkeeping-and-finance/react";
 import { isValidElement } from "react";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
-import type * as Today from "../../lib/react/pages/TodayPage";
 import { HELP } from "../../lib/react/help";
 import { articleOf, bridgeOf, tourOf } from "../../lib/react/said";
 import { toursOf } from "../../lib/react/tours";
 import { SAMPLE } from "../../host/sample";
 import { openBooks } from "../support/books";
 import { openProgram } from "../support/program";
-
-const door = vi.hoisted(() => ({
-  open: (() => undefined) as (route: unknown) => void,
-}));
-// Bugün is drawn as it is, and hands the test its navigation.
-vi.mock("../../lib/react/pages/TodayPage", async (original) => {
-  const { TodayPage } = await original<typeof Today>();
-  return {
-    TodayPage: (props: Parameters<typeof TodayPage>[0]) => {
-      door.open = useNavigation<Route>().navigate as typeof door.open;
-      return <TodayPage {...props} />;
-    },
-  };
-});
 
 const { BOOKKEEPING_OPERATIONS, defineBookkeepingProgram, OUTPUT } = engine;
 const PROGRAM = defineBookkeepingProgram({
@@ -71,7 +55,7 @@ const drawn = (): string[] => {
 
 // Some eighty screens, each given its time to load.
 test("no screen shows it", async () => {
-  const { books, go } = await openProgram(PROGRAM, door);
+  const { books, go } = await openProgram(PROGRAM);
   const first = (record: string): string =>
     books.list(record, {})[0]?.id as string;
   const account = first("party.account");

@@ -1,24 +1,18 @@
 // A choice changes and its answer comes late, out of order or not at all: nothing of the choice
 // before it is written, and what could not be read is said.
 import { todayIso } from "@handijitcom/app-kit";
-import { useNavigation } from "@handijitcom/app-kit/react";
 import { addDays } from "@handijitcom/date";
 import { defineBookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance";
-import type { Route } from "@handijitcom/engine-bookkeeping-and-finance/react";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { openProgram as openWindow, settle } from "../support/program";
+import {
+  openProgram as openWindow,
+  settle,
+  shownText,
+} from "../support/program";
 
-const door = vi.hoisted(() => ({
-  open: (() => undefined) as (route: unknown) => void,
-}));
-vi.mock("../../lib/react/pages/TodayPage", () => ({
-  TodayPage: () => {
-    door.open = useNavigation<Route>().navigate as typeof door.open;
-    return null;
-  },
-}));
+vi.mock("../../lib/react/pages/TodayPage", () => ({ TodayPage: () => null }));
 
 const PROGRAM = defineBookkeepingProgram({
   id: "late",
@@ -30,7 +24,7 @@ const today = todayIso();
 type Held = { readonly input: never; readonly answer: () => Promise<void> };
 /** The program with its data process answering `slow` channels only when the test lets it. */
 const open = async () => {
-  const program = await openWindow(PROGRAM, door);
+  const program = await openWindow(PROGRAM);
   const { books } = program;
   const own = books.answer.bind(books);
   let slow: readonly string[] = [];
@@ -230,17 +224,17 @@ test("another warehouse is counted on its own sheet; another group's count waits
   books.product("Sayım kahvesi", { group: other?.id });
   books.save("catalog.warehouse", { code: "S", name: "Şube", kind: "store" });
   await go({ view: "count" } as never);
-  expect(document.body.textContent).toContain("Sayım çayı");
+  expect(shownText()).toContain("Sayım çayı");
   slow("catalog.count.sheet");
   await press(/^Süz/);
   fireEvent.click(screen.getByRole("combobox", { name: "Depo" }));
   await settle();
   fireEvent.click(screen.getByRole("option", { name: "Şube" }));
   await press("Uygula");
-  expect(document.body.textContent).not.toContain("Sayım çayı");
+  expect(shownText()).not.toContain("Sayım çayı");
   await held.at(-1)?.answer();
   await settle();
-  expect(document.body.textContent).toContain("Sayım çayı");
+  expect(shownText()).toContain("Sayım çayı");
 });
 
 test("a dialog whose lists cannot be read says so and tries again", async () => {
@@ -248,7 +242,7 @@ test("a dialog whose lists cannot be read says so and tries again", async () => 
   await go({ view: "treasury" });
   broken("treasury.category:list");
   await press("Gider yaz");
-  expect(document.body.textContent).toContain("Bilgiler okunamadı.");
+  expect(shownText()).toContain("Bilgiler okunamadı.");
   broken();
   await press("Yeniden dene");
   expect(screen.getByRole("dialog").textContent).toContain("Gider");

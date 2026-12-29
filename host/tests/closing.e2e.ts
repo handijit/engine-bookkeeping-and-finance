@@ -30,6 +30,7 @@ const period = async (page: Page): Promise<void> => {
 const worked = (page: Page) =>
   page
     .getByTestId("period-close")
+    .filter({ visible: true })
     .getByText(/gününe kadar kayıtlar kilitlenir|zaten kilitli/);
 const typeCodes = async (page: Page): Promise<void> => {
   for (const box of await page.getByRole("main").getByRole("textbox").all())
@@ -46,7 +47,9 @@ const given = (page: Page) => page.getByRole("row", { name: /Excel'i kaydet/ });
 /** Nothing of the month was kept: no run in the list and no lock over it. */
 const stayedOpen = async (page: Page): Promise<void> => {
   await period(page);
-  await expect(page.getByText("Kilitli dönem yok")).toBeVisible();
+  await expect(
+    page.getByText("Kilitli dönem yok").filter({ visible: true })
+  ).toBeVisible();
   await expect(given(page)).toHaveCount(0);
 };
 /** The next save dialog is closed without a file. */
@@ -90,7 +93,10 @@ test("a month closes whole or not at all", async () => {
     await cancelSave(app);
     await summary(page);
     await close();
-    await page.getByText(/Excel dosyası kaydedilmedi; ay kapanmadı/).waitFor();
+    await page
+      .getByText(/Excel dosyası kaydedilmedi; ay kapanmadı/)
+      .filter({ visible: true })
+      .waitFor();
     await stayedOpen(page);
   });
 
@@ -101,7 +107,10 @@ test("a month closes whole or not at all", async () => {
     });
     await summary(page);
     await close();
-    await page.getByText(/Dosya kaydedilemedi.*Ay kapanmadı/).waitFor();
+    await page
+      .getByText(/Dosya kaydedilemedi.*Ay kapanmadı/)
+      .filter({ visible: true })
+      .waitFor();
     await stayedOpen(page);
   });
 
@@ -112,7 +121,10 @@ test("a month closes whole or not at all", async () => {
     await answerDialogs(app, { open: "", save: kept });
     await summary(page);
     await close();
-    await page.getByText(/Dosya kaydedilemedi.*Ay kapanmadı/).waitFor();
+    await page
+      .getByText(/Dosya kaydedilemedi.*Ay kapanmadı/)
+      .filter({ visible: true })
+      .waitFor();
     expect(readFileSync(kept, "utf8")).toBe("eski");
     expect(readdirSync(folder)).toEqual(["eski.xlsx"]);
     await stayedOpen(page);
@@ -125,6 +137,7 @@ test("a month closes whole or not at all", async () => {
     await close();
     await page
       .getByText(/ay\.xlsx: bu dosya güncel değil, yeniden aktarın/)
+      .filter({ visible: true })
       .waitFor();
     await stayedOpen(page);
   });
@@ -133,17 +146,26 @@ test("a month closes whole or not at all", async () => {
     await summary(page);
     await spoilBuild(app, "fail");
     await close();
-    await page.getByText(/ay\.xlsx kaydedildi ama ay kapanmadı/).waitFor();
+    await page
+      .getByText(/ay\.xlsx kaydedildi ama ay kapanmadı/)
+      .filter({ visible: true })
+      .waitFor();
     expect(existsSync(saved)).toBe(true);
     await close();
-    await page.getByText(/gününe kadar kilitli/).waitFor();
+    await page
+      .getByText(/gününe kadar kilitli/)
+      .filter({ visible: true })
+      .waitFor();
     await expect(given(page)).toHaveCount(1);
   });
 
   await test.step("closed once more: still one", async () => {
     await summary(page);
     await close();
-    await page.getByText(/gününe kadar kilitli/).waitFor();
+    await page
+      .getByText(/gününe kadar kilitli/)
+      .filter({ visible: true })
+      .waitFor();
     await expect(given(page)).toHaveCount(1);
   });
   await app.close();
@@ -187,7 +209,7 @@ test("a month of many records says it is being worked out, and is closed by one 
   await slowDown(app, ["accountingExport.check", "accountingExport.build"]);
   await button(page, "Dönemi kapat ve aktar").click();
 
-  const close = page.getByTestId("period-close");
+  const close = page.getByTestId("period-close").filter({ visible: true });
   const status = close.getByRole("status");
   await expect(status).toContainText("Ayın kayıtları hesaplanıyor");
   // Nothing is locked before the month's own answer is on the screen.
@@ -231,7 +253,10 @@ test("a month of many records says it is being worked out, and is closed by one 
       })
   );
   expect(frames).toBeGreaterThan(5);
-  await page.getByText(/gününe kadar kilitli/).waitFor();
+  await page
+    .getByText(/gününe kadar kilitli/)
+    .filter({ visible: true })
+    .waitFor();
   await expect(given(page)).toHaveCount(1);
   expect(await calls(app)).toEqual({
     "accountingExport.check": 4,

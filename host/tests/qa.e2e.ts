@@ -807,6 +807,7 @@ const tasksOf = (app: ElectronApplication) =>
         await more("e-Fatura XML olarak kaydet")(page);
         await asPage(page)
           .getByText(/kaydedildi/)
+          .filter({ visible: true })
           .first()
           .waitFor();
       },
@@ -912,7 +913,11 @@ test("QA: guided tours and imports", async () => {
     // Every tour Yardım lists is walked to its end: a step without its target is a finding.
     tours: {
       open: (page) =>
-        asPage(page).getByText("Yardım", { exact: true }).first().click(),
+        asPage(page)
+          .getByText("Yardım", { exact: true })
+          .filter({ visible: true })
+          .first()
+          .click(),
     },
     imports: IMPORTS,
   }));

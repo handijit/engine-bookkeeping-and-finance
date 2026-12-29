@@ -1,22 +1,12 @@
 // The statement of a cari that goes both ways: the screen, the paper and the Excel sheet write the
 // same amounts under the same signs, and their rows add up to the running balance.
-import { useNavigation } from "@handijitcom/app-kit/react";
 import { defineBookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance";
-import type { Route } from "@handijitcom/engine-bookkeeping-and-finance/react";
 import { screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
 import { openProgram, settle } from "../support/program";
 
-const door = vi.hoisted(() => ({
-  open: (() => undefined) as (route: unknown) => void,
-}));
-vi.mock("../../lib/react/pages/TodayPage", () => ({
-  TodayPage: () => {
-    door.open = useNavigation<Route>().navigate as typeof door.open;
-    return null;
-  },
-}));
+vi.mock("../../lib/react/pages/TodayPage", () => ({ TodayPage: () => null }));
 
 /** "-1.234,50 TL" as kuruş; an empty cell is nothing. */
 const kurus = (text: string): number =>
@@ -33,8 +23,7 @@ test("the screen, the paper and the sheet tell one account", async () => {
       id: "signs",
       name: "Ön Muhasebe",
       glyph: "program-frame",
-    }),
-    door
+    })
   );
   const ada = books.account("Ada Yapı");
   const bill = (type: string, unitPrice: number): void => {
@@ -68,9 +57,11 @@ test("the screen, the paper and the sheet tell one account", async () => {
   const table = within(screen.getByTestId("account-statement")).getByRole(
     "table"
   ) as HTMLTableElement;
-  const drawn = [...(table.tBodies[0]?.rows ?? [])].map((row) =>
-    [...row.cells].map(({ textContent }) => textContent)
-  );
+  // The screen shows the newest first; the paper and the sheet are read from the oldest on.
+  const drawn = [...(table.tBodies[0]?.rows ?? [])]
+    .slice(0, amounts.length)
+    .map((row) => [...row.cells].map(({ textContent }) => textContent))
+    .toReversed();
   const headings = within(table)
     .getAllByRole("columnheader")
     .map(({ textContent }) => textContent);

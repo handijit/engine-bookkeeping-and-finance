@@ -160,10 +160,14 @@ test("every kind of list comes from a CSV and an Excel file", async () => {
           .first()
           .click();
         await button(page, "Dosya seç").click();
-        await expect(page.getByText(/· 1 satır/)).toBeVisible();
+        await expect(
+          page.getByText(/· 1 satır/).filter({ visible: true })
+        ).toBeVisible();
         await button(page, "İleri").click();
         await button(page, "İleri").click();
-        await expect(page.getByText(/1 yeni kayıt eklenecek/)).toBeVisible();
+        await expect(
+          page.getByText(/1 yeni kayıt eklenecek/).filter({ visible: true })
+        ).toBeVisible();
         await button(page, "İçe aktar").click();
         const notice = page
           .getByRole("region", { name: "Bildirimler" })
@@ -174,7 +178,9 @@ test("every kind of list comes from a CSV and an Excel file", async () => {
         await expect(row(page, seen)).toBeVisible();
         await button(notice, "Geri al").click();
         await expect(
-          page.getByText("İçe aktarma geri alındı: 1 kayıt")
+          page
+            .getByText("İçe aktarma geri alındı: 1 kayıt")
+            .filter({ visible: true })
         ).toBeVisible();
         // On the screen that is open: a row that stays until the user leaves and comes back is a
         // record that is no longer there.
@@ -203,7 +209,9 @@ test("every kind of list comes from a CSV and an Excel file", async () => {
         page.getByRole("region", { name: "Bildirimler" }),
         "Geri al"
       ).click();
-      await expect(page.getByText(/Ekstre geri alındı: 1 satır/)).toBeVisible();
+      await expect(
+        page.getByText(/Ekstre geri alındı: 1 satır/).filter({ visible: true })
+      ).toBeVisible();
       await expect(row(page, /ÇAĞLA ŞEN/)).toHaveCount(0);
       await clearNotices(page);
     });

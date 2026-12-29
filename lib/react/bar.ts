@@ -1,3 +1,4 @@
+import type { ProgramBar } from "@handijitcom/app-kit/program-react";
 import type {
   BarFigure,
   BarFigureId,
@@ -12,8 +13,8 @@ const FIGURES: Readonly<
 > = {
   receivable: { open: { view: "accounts", tab: "debtors" } },
   payable: { open: { view: "accounts", tab: "creditors" } },
-  cash: { open: { view: "treasury", kind: "cash" } },
-  bank: { open: { view: "treasury", kind: "bank" } },
+  cash: { open: { view: "treasury", tab: "accounts", kind: "cash" } },
+  bank: { open: { view: "treasury", tab: "accounts", kind: "bank" } },
   "due-today": { open: { view: "dues", tab: "today", side: "receivable" } },
   overdue: {
     open: { view: "dues", tab: "overdue", side: "receivable" },
@@ -21,30 +22,13 @@ const FIGURES: Readonly<
   },
 };
 
-/** What `ProgramFrame` asks the figures with. */
-type Run = <Result>(channel: string, input?: unknown) => Promise<Result>;
-
 /** The figures as the program's data process reads them; money in kuruş. */
-const readBar = (run: Run): Promise<Readonly<Record<string, number | null>>> =>
-  run("dashboard.bar");
-
-/** One figure: its name, whether it counts or is money, and the list it opens. */
-type BarItem = {
-  readonly id: string;
-  readonly label: string;
-  readonly kind: "count" | "money";
-  readonly open: Route;
-  /** Above none it waits for someone. */
-  readonly isWarning?: boolean;
-};
-
-type Bar = {
-  readonly items: readonly BarItem[];
-  readonly read: typeof readBar;
-};
+const readBar: ProgramBar<Route>["read"] = (run) => run("dashboard.bar", {});
 
 /** The bottom bar of a program: its own figures, in its order and words. */
-const barOf = ({ bar }: Pick<BookkeepingProgramDefinition, "bar">): Bar => ({
+const barOf = ({
+  bar,
+}: Pick<BookkeepingProgramDefinition, "bar">): ProgramBar<Route> => ({
   items: bar.map(({ id, label }: BarFigure) => ({
     id,
     label,

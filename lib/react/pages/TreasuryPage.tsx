@@ -7,6 +7,7 @@ import {
   ListPage,
   useLanding,
   useNavigation,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import type { RecordCell } from "@handijitcom/app-kit/records";
 import {
@@ -221,11 +222,17 @@ const TreasuryPage: FC<{
   const { call, has, recordOf, term } = useBooks();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const settled = useSettled(search).trim();
-  const [filters, setFilters] = useState<Filters>(
+  const [filters, setFilters] = useTabState<Filters>(
+    "filters",
     kind === undefined ? {} : { kind: [kind] }
   );
+  /** What the route opened the list on holds until another filter is chosen: asked again, it opens on it. */
+  const narrow = (next: Filters): void => {
+    setFilters(next);
+    navigation.replace({ view: "treasury", tab });
+  };
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [revision, reload] = useRevision();
   const panel = PANELS.find(({ id }) => id === tab);
@@ -346,7 +353,7 @@ const TreasuryPage: FC<{
         isFiltered={settled !== "" || isFiltering(filters)}
         onClearFilter={() => {
           setSearch("");
-          setFilters({});
+          narrow({});
         }}
         empty={
           isAccounts
@@ -425,7 +432,7 @@ const TreasuryPage: FC<{
           values={filters}
           onClose={close}
           onApply={(next) => {
-            setFilters(next);
+            narrow(next);
             close();
           }}
         />

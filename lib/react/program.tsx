@@ -28,6 +28,7 @@ import {
   Wallet2,
 } from "react-bootstrap-icons";
 
+import { barOf } from "./bar";
 import { HELP } from "./help";
 import { AttachmentsContext } from "./kit";
 import { isInProgram, itemsOf, SETTINGS_ITEM } from "./menu";
@@ -103,6 +104,7 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
 }) => {
   const bridge = useMemo(() => bridgeOf(given, program.say), [given, program]);
   const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
+  const bar = useMemo(() => barOf(program), [program]);
   const items = useMemo(() => itemsOf(program, sector), [program, sector]);
   const help = useMemo(
     () => [
@@ -278,6 +280,8 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
+      tabs
+      bar={bar}
       labels={labels}
       search={
         <ProgramSearch<Route>

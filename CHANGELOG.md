@@ -10,6 +10,9 @@ What somebody who knows no accounting gets wrong: it is asked about, said, or pu
 
 ### Added
 
+- Open records stand in tabs, each as it was left (its search, filter and what is typed), named by its record and its
+  person; the bottom bar shows the figures of `bar` under every screen, and each opens its list as it is counted.
+- `WaitingItem.amount`: what a sector's waiting row is about in money.
 - `dashboard.bar` and the program's `bar`: the bottom bar's figures (owed to us, owed by us, till, bank, due today, late),
   each the total of the list it opens.
 - The tab "Borçlu olduklarımız" on Cariler (`party.account.creditors`) and "Bugün" on Vadeler.
@@ -36,6 +39,8 @@ What somebody who knows no accounting gets wrong: it is asked about, said, or pu
 
 ### Changed
 
+- A statement shows the newest movement first on the screen; the paper and the Excel file go on from the oldest.
+- Bugün says a late debt at the end of its row.
 - Account statements open with every movement, the newest state at the end; a period is chosen by whoever wants one.
 - A depot no longer asks for a code; an unwritten one is numbered.
 - An invoice tells its own total, what was paid for it and what is left on the day it is printed; the cari's older debts
@@ -52,7 +57,7 @@ What somebody who knows no accounting gets wrong: it is asked about, said, or pu
 - Money is not written for a day that has not come; an older entry of one can be taken back.
 - An invoice has no VAT column: VAT is in the totals only.
 - The question window is app-kit 8.31's: "Düzelt" is the main button and goes back to the field, "Evet, yine de" writes.
-- app-kit 8.33, report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
+- app-kit 8.34 (react 19.2), report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
   domain-treasury 3.21, domain-commercial-document 2.31.
 - Lists tell the job, the money and the phone without opening the record; a long note wraps in its cell.
 - Every page opens on the first of its tabs. Faturalar begins with "Ödenmemiş".

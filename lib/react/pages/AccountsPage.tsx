@@ -8,6 +8,7 @@ import {
   RulesPanel,
   useLanding,
   useNavigation,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import {
   DataTable,
@@ -161,9 +162,9 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
   const tabs = profile.accounts === "customers" ? CUSTOMER_TABS : TABS;
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const settled = useSettled(search);
-  const [filters, setFilters] = useState<Filters>({});
+  const [filters, setFilters] = useTabState<Filters>("filters", {});
   const [sort, setSort] = useState<Sort>(BY_NAME);
   const [dialog, setDialog] = useState<"new" | "movement" | "filter" | null>(
     null

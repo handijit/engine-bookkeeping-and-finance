@@ -92,6 +92,7 @@ export const passFirstStart = async (
   await page.getByRole("button", { name: "İleri" }).click();
   await page
     .getByText(isSample ? "Örnek veriyle başla" : "Boş başla", { exact: true })
+    .filter({ visible: true })
     .click();
   await page.getByRole("button", { name: /Bitir|Başla/ }).click();
   // The general tour is offered once.

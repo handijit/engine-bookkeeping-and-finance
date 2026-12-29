@@ -3,6 +3,7 @@ import {
   ListPage,
   useLanding,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -84,9 +85,9 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
   const { call, lower, printMerged, profile, recordOf, say, term } = useBooks();
   const navigation = useNavigation<Route>();
   const land = useLanding<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const settled = useSettled(search);
-  const [filters, setFilters] = useState<Filters>({});
+  const [filters, setFilters] = useTabState<Filters>("filters", {});
   const [isFilterOpen, setFilterOpen] = useState(false);
   const [ticked, setTicked] = useState<readonly string[]>([]);
   const [revision] = useRevision();

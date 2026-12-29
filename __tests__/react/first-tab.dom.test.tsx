@@ -11,8 +11,7 @@ test("every page of the menu opens on its first tab", async () => {
       id: "every",
       name: "Ön Muhasebe",
       glyph: "program-frame",
-    }),
-    { open: () => undefined }
+    })
   );
   const pages = within(
     screen.getAllByRole("navigation")[0] as HTMLElement

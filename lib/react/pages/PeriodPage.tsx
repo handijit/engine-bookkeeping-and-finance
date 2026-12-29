@@ -3,8 +3,9 @@ import type { Load } from "@handijitcom/app-kit/program-react";
 import {
   ListPage,
   useNavigation,
-  WriteFormDialog,
+  useTabState,
   WriteButton,
+  WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
 import {
@@ -125,7 +126,7 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
   const [revision, reload] = useRevision();
   const [isLocking, setLocking] = useState(false);
   const [isUnlocking, setUnlocking] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const load = useLoad(async () => {
     const [locks, runs, codes] = await Promise.all([
       call<readonly Lock[]>("settings.period.list"),

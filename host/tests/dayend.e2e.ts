@@ -60,10 +60,15 @@ test("two tills of one currency close together, each with its own gap", async ()
       .getByRole("textbox", { name: new RegExp(`^Fark nedeni · ${till}`) })
       .fill("Bozuk para karıştı");
   await main.getByRole("button", { name: "Kasayı kapat" }).click();
-  await expect(page.getByText("Kasa kapandı.").first()).toBeVisible();
+  await expect(
+    page.getByText("Kasa kapandı.").filter({ visible: true }).first()
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Tutanağı yazdır" }).click();
-  const paper = page.getByTestId("document-preview").frameLocator("iframe");
+  const paper = page
+    .getByTestId("document-preview")
+    .filter({ visible: true })
+    .frameLocator("iframe");
   await expect(paper.getByText("Eksik 1,00 TL")).toBeVisible();
   await expect(paper.getByText("Fazla 1,00 TL")).toBeVisible();
   await expect(paper.getByText("Fark yok")).toHaveCount(0);

@@ -18,7 +18,9 @@ test("the shared parts work in the built host", async () => {
       .getByRole("textbox", { name: "İl", exact: true })
       .fill("Kocaeli");
     await page.getByRole("button", { name: "Kaydet" }).first().click();
-    await expect(page.getByText("Firma bilgileri kaydedildi.")).toBeVisible();
+    await expect(
+      page.getByText("Firma bilgileri kaydedildi.").filter({ visible: true })
+    ).toBeVisible();
   });
 
   await test.step("every menu item opens", async () => {

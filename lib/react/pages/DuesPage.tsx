@@ -8,9 +8,10 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import {
   ListPage,
-  useNavigation,
-  WriteButton,
   useAcceptQuestion,
+  useNavigation,
+  useTabState,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import { addDays, getIsoWeekday } from "@handijitcom/date";
 import {
@@ -178,12 +179,17 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
   const act = useAct();
   const navigation = useNavigation<Route>();
   const today = todayIso();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const settled = useSettled(search).trim();
-  const [filters, setFilters] = useState<Filters>({
+  const [filters, setFilters] = useTabState<Filters>("filters", {
     ...(day === undefined ? {} : { date: { from: day, to: day } }),
     ...(side === undefined ? {} : { direction: [side] }),
   });
+  /** What the route opened the list on holds until another filter is chosen: asked again, it opens on it. */
+  const narrow = (next: Filters): void => {
+    setFilters(next);
+    navigation.replace({ view: "dues", tab });
+  };
   const [ticked, setTicked] = useState<readonly string[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
   const [revision, reload] = useRevision();
@@ -632,7 +638,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
         isFiltered={settled !== "" || isFiltering(filters)}
         onClearFilter={() => {
           setSearch("");
-          setFilters({});
+          narrow({});
         }}
         empty={{
           title: empty,
@@ -803,7 +809,7 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
           values={filters}
           onClose={close}
           onApply={(next) => {
-            setFilters(next);
+            narrow(next);
             close();
           }}
         />

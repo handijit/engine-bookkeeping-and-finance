@@ -1,10 +1,9 @@
 import { EVERY_DAY } from "@handijitcom/app-kit";
 import type { Period } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
-import { StatementTable } from "@handijitcom/app-kit/react";
+import { StatementTable, useTabState } from "@handijitcom/app-kit/react";
 import type { StatementRow } from "@handijitcom/app-kit/react";
 import { OUTPUT } from "@handijitcom/engine-bookkeeping-and-finance";
-import { useState } from "react";
 import type { FC } from "react";
 
 import { balanceText, moneyText, useBooks } from "../kit";
@@ -45,7 +44,7 @@ const StatementCard: FC<StatementCardProps> = ({
   onOpen,
 }) => {
   const { call, excel, print } = useBooks();
-  const [range, setRange] = useState<Period>(EVERY_DAY);
+  const [range, setRange] = useTabState<Period>("period", EVERY_DAY);
   const params = {
     ...(range.from === null ? {} : { from: range.from }),
     ...(range.to === null ? {} : { to: range.to }),

@@ -53,6 +53,7 @@ type Today = {
     readonly id: string;
     readonly title: string;
     readonly meta: string;
+    readonly amount?: number;
     readonly tone: "danger" | "info" | "warning";
     readonly status: string;
     readonly open: { readonly screen: string; readonly id?: string };
@@ -185,16 +186,19 @@ const TodayPage: FC<{
             : []),
         ];
   const waiting: HomeListItem[] = [
-    ...(data?.waiting ?? []).map(({ id, meta, open, status, title, tone }) => ({
-      id,
-      title,
-      meta,
-      status: { label: status, tone },
-      onOpen: go({
-        view: `sector:${open.screen}`,
-        ...(open.id === undefined ? {} : { id: open.id }),
-      }),
-    })),
+    ...(data?.waiting ?? []).map(
+      ({ amount, id, meta, open, status, title, tone }) => ({
+        id,
+        title,
+        meta,
+        ...(amount === undefined ? {} : { amount: moneyText(amount) }),
+        status: { label: status, tone },
+        onOpen: go({
+          view: `sector:${open.screen}`,
+          ...(open.id === undefined ? {} : { id: open.id }),
+        }),
+      })
+    ),
     ...(data?.tasks.items ?? []).map((task): HomeListItem => ({
       id: task.id,
       title: task.title,
@@ -223,7 +227,7 @@ const TodayPage: FC<{
         id: debtor.accountId,
         title: debtor.name,
         // The mark says what is late: a part of the debt with its days, or the days of all of it.
-        meta:
+        amount:
           debt.lateness === "whole"
             ? balanceText(debtor.balance, debtor.currency)
             : debt.owed,

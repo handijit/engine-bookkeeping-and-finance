@@ -4,6 +4,7 @@ import {
   useLanding,
   useNavigation,
   useReadOnly,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { CashSession } from "@handijitcom/domain-treasury";
@@ -71,7 +72,7 @@ const DayEndsPage: FC = () => {
   const act = useAct();
   const [reopened, setReopened] = useState<DayEnd | null>(null);
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [revision] = useRevision();
   const settled = useSettled(search).trim();
   const list = useList<DayEnd>(

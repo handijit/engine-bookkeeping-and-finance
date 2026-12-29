@@ -1,6 +1,7 @@
 import {
   ListPage,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import { useLoad } from "@handijitcom/app-kit/program-react";
@@ -104,9 +105,9 @@ const ChequesPage: FC<{ readonly tab?: ChequesTab }> = ({
 }) => {
   const { call, recordOf, say, term } = useBooks();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const settled = useSettled(search).trim();
-  const [filters, setFilters] = useState<Filters>({});
+  const [filters, setFilters] = useTabState<Filters>("filters", {});
   const [open, setOpen] = useState<Open | null>(null);
   const [ticked, setTicked] = useState<readonly ChequeRow[]>([]);
   const isOneCurrency =

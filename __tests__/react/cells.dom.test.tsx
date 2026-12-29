@@ -1,31 +1,26 @@
 // The program's tables over a real company: every column a person fills by hand is edited in its
 // cell or says why not, and a cell writes what was typed.
-import { useNavigation } from "@handijitcom/app-kit/react";
 import { defineBookkeepingProgram } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { Route } from "@handijitcom/engine-bookkeeping-and-finance/react";
 import { undeclaredCells } from "@handijitcom/qa";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { openProgram as openWindow, settle } from "../support/program";
+import {
+  openProgram as openWindow,
+  settle,
+  shownText,
+} from "../support/program";
 
-const door = vi.hoisted(() => ({
-  open: (() => undefined) as (route: unknown) => void,
-}));
 // Bugün only hands the test its navigation.
-vi.mock("../../lib/react/pages/TodayPage", () => ({
-  TodayPage: () => {
-    door.open = useNavigation<Route>().navigate as typeof door.open;
-    return null;
-  },
-}));
+vi.mock("../../lib/react/pages/TodayPage", () => ({ TodayPage: () => null }));
 
 const PROGRAM = defineBookkeepingProgram({
   id: "cells",
   name: "Ön Muhasebe",
   glyph: "program-frame",
 });
-const openProgram = () => openWindow(PROGRAM, door);
+const openProgram = () => openWindow(PROGRAM);
 const cellOf = (row: string, column: string): HTMLElement => {
   const table = screen.getAllByRole("table")[0] as HTMLTableElement;
   const index = within(table)
@@ -131,8 +126,8 @@ test("a row stays in its place when its cell takes it out of the tab, until the 
   });
   expect(cellOf("Hücre ürünü", "Kritik seviye").textContent).toMatch(/^0/);
   // The footer counts what the tab has, not the row that only stays.
-  expect(document.body.textContent).toContain(`${String(total - 1)} ürün`);
-  expect(document.body.textContent).not.toContain("içinden ilk");
+  expect(shownText()).toContain(`${String(total - 1)} ürün`);
+  expect(shownText()).not.toContain("içinden ilk");
 
   await go({ view: "products" });
   await go({ view: "products", tab: "critical" });
@@ -247,7 +242,7 @@ test("an issued invoice tells its VAT once, at the end by its rates", async () =
     expect(cellOf("Keşif", heading).textContent).toContain(amount);
     const [table] = screen.getAllByRole("table");
     expect(table?.textContent).not.toMatch(/%\s?20/u);
-    expect(document.body.textContent).toMatch(/KDV[^0-9]*%?\s?20/u);
+    expect(shownText()).toMatch(/KDV[^0-9]*%?\s?20/u);
   }
 });
 
@@ -287,7 +282,7 @@ test("the VAT of a document is under its lines, and a card says whose rate it ta
   ]);
   const vat = document.querySelector(".hd-commercialdocument-vat");
   expect(vat?.textContent).toContain("KDV");
-  expect(document.body.textContent).toContain("120,00");
+  expect(shownText()).toContain("120,00");
 
   await go({ view: "products" });
   expect(
@@ -324,7 +319,7 @@ test("ticked cheques go to the bank together, in one window and on one bordro", 
   for (const number of ["HC-1", "HC-2"])
     fireEvent.click(screen.getByRole("checkbox", { name: `${number} seç` }));
   await settle();
-  expect(document.body.textContent).toContain("2 evrak seçildi");
+  expect(shownText()).toContain("2 evrak seçildi");
   fireEvent.click(screen.getByRole("button", { name: "Bankaya tahsile ver" }));
   await settle(300);
   const dialog = within(screen.getByRole("dialog"));
@@ -336,7 +331,7 @@ test("ticked cheques go to the bank together, in one window and on one bordro", 
   ]);
   // One bordro holds both, and the ticks are gone.
   expect(screen.getByRole("button", { name: "Bordro yazdır" })).toBeTruthy();
-  expect(document.body.textContent).not.toContain("evrak seçildi");
+  expect(shownText()).not.toContain("evrak seçildi");
 });
 
 test("the import tells of a critical level it leaves out before anything is written", async () => {
@@ -348,14 +343,14 @@ test("the import tells of a critical level it leaves out before anything is writ
   fireEvent.click(screen.getByRole("button", { name: "Dosya seç" }));
   await settle(300);
   for (let step = 0; step < 2; step += 1) {
-    if (document.body.textContent?.includes("kritik seviye alınmadı")) break;
+    if (shownText()?.includes("kritik seviye alınmadı")) break;
     fireEvent.click(screen.getByRole("button", { name: "İleri" }));
     await settle(300);
   }
-  expect(document.body.textContent).toContain(
+  expect(shownText()).toContain(
     "Satır 2, Kritik seviye: Stok takibi kapalı, kritik seviye alınmadı."
   );
-  expect(document.body.textContent).not.toContain("Satır 3");
+  expect(shownText()).not.toContain("Satır 3");
   expect(books.list("catalog.product", { search: "Poşet" })).toEqual([]);
 });
 
@@ -381,7 +376,7 @@ test("a product without VAT says why on its card, by the code alone", async () =
   const free = books.product("Kitap", { vat_rate: 0, exemption: "351" });
   const taxed = books.product("Defter", { vat_rate: 1_000 });
   await go({ view: "product", id: free.id });
-  expect(document.body.textContent).toContain("KDV istisna kodu351");
+  expect(shownText()).toContain("KDV istisna kodu351");
   await go({ view: "product", id: taxed.id });
-  expect(document.body.textContent).not.toContain("KDV istisna kodu");
+  expect(shownText()).not.toContain("KDV istisna kodu");
 });
