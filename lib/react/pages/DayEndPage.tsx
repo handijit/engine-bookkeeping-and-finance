@@ -61,7 +61,7 @@ const DayEndWizard: FC = () => {
             ? print(report(first as string))
             : printMerged([first as string, ...others].map(report)),
       }}
-      onDone={() => land({ view: "treasury" })}
+      onDone={() => land({ view: "treasury" }, "replace")}
     />
   );
 };

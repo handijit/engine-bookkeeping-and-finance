@@ -551,7 +551,10 @@ const DocumentPage: FC<{ readonly id: string }> = ({ id }) => {
           onClose={close}
           onCancelled={(draft) => {
             if (draft === null) done();
-            else land({ view: "document-edit", id: draft });
+            else {
+              land({ view: "document-edit", id: draft });
+              close();
+            }
           }}
         />
       ) : null}

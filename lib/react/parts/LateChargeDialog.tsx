@@ -58,6 +58,7 @@ const LateChargeDialog: FC<LateChargeDialogProps> = ({ account, onClose }) => {
         account: account.id,
       });
       land({ view: "document-edit", id });
+      onClose();
     } catch (error) {
       setFailure(error);
       setSaving(false);

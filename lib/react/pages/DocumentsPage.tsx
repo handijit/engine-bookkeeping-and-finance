@@ -129,6 +129,7 @@ const DocumentsPage: FC<{ readonly tab?: DocumentsTab }> = ({
         ids: ticked,
       });
       land({ view: "document-edit", id });
+      setTicked([]);
     } catch (error) {
       toast.error(sayError(error));
     }
