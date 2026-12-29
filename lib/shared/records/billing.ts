@@ -134,6 +134,7 @@ const DOCUMENT = defineRecord({
       kind: "number",
       label: "İskonto tutarı",
       scale: "kurus",
+      currency: OWN_CURRENCY,
       readOnly: true,
     },
     discount_rate: {

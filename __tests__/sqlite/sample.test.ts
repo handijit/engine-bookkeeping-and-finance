@@ -250,6 +250,20 @@ it("leaves the file as it was before the sample, a year later too", () => {
   expect(file()).toEqual(before);
 });
 
+type Said = { readonly ok: boolean; readonly message?: string };
+/** What the page is told: a refusal thrown is one answered, as app-kit's guard hands it on. */
+const answerOf = (
+  books: ReturnType<typeof openBooks>,
+  channel: string,
+  input: object
+): Said => {
+  try {
+    return books.answer<Said>(channel, input);
+  } catch (error) {
+    return { ok: false, message: (error as Error).message };
+  }
+};
+
 it("a copy of any sample record is written or refused in a sentence", () => {
   const books = openBooks({ sector: { sample: SAMPLE } });
   books.call("sample.load");
@@ -262,10 +276,11 @@ it("a copy of any sample record is written or refused in a sentence", () => {
           .filter(([, { readOnly }]) => readOnly !== true)
           .map(([name]) => [name, (row as Record<string, unknown>)[name]])
       );
-      const said = books.answer<{ ok: boolean; message?: string }>(
-        `${channel}:save`,
-        { ...values, id: null, version: null }
-      );
+      const said = answerOf(books, `${channel}:save`, {
+        ...values,
+        id: null,
+        version: null,
+      });
       expect(said.ok ? channel : said.message).toMatch(/^[a-z_.]+$|[.!?]$/u);
       expect(said.message ?? "").not.toMatch(/constraint/iu);
       copied += 1;

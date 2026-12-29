@@ -259,30 +259,38 @@ it("is tried above for every operation that names it", () => {
 
 // The screens' own "Geri al" writes a counter-line: offered on a record, it is not refused there.
 describe("what the sample's records offer", () => {
-  // Each by itself: a till emptied by the ones before it rightly refuses to pay out.
-  it("every movement of a till or a bank that offers it", () => {
-    const ids = openSample()
-      .read<{ id: string }>(
-        "SELECT id FROM treasury_movement WHERE deleted_at IS NULL"
-      )
-      .map(({ id }) => id);
-    let pressed = 0;
-    for (const at of ids.keys()) {
-      const { answer, call, read } = openSample();
-      const { id } = read<{ id: string }>(
-        "SELECT id FROM treasury_movement WHERE deleted_at IS NULL"
-      )[at]!;
-      const view = () =>
-        call<{ undo: unknown }>("treasury.movement.view", { id });
-      if (view().undo === null) continue;
-      expect(
-        answer("treasury.movement.takeBack", { id, reason: "Yanlış yazılmış" })
-      ).not.toMatchObject({ ok: false });
-      expect(view()).toMatchObject({ undo: null });
-      pressed += 1;
+  // Each by itself: a till emptied by the ones before it rightly refuses to pay out. In four parts,
+  // for each opens a sample of its own.
+  it.each([0, 1, 2, 3])(
+    "every movement of a till or a bank, part %i",
+    (part) => {
+      const ids = openSample()
+        .read<{ id: string }>(
+          "SELECT id FROM treasury_movement WHERE deleted_at IS NULL"
+        )
+        .map(({ id }) => id);
+      let pressed = 0;
+      for (const at of ids.keys()) {
+        if (at % 4 !== part) continue;
+        const { answer, call, read } = openSample();
+        const { id } = read<{ id: string }>(
+          "SELECT id FROM treasury_movement WHERE deleted_at IS NULL"
+        )[at]!;
+        const view = () =>
+          call<{ undo: unknown }>("treasury.movement.view", { id });
+        if (view().undo === null) continue;
+        expect(
+          answer("treasury.movement.takeBack", {
+            id,
+            reason: "Yanlış yazılmış",
+          })
+        ).not.toMatchObject({ ok: false });
+        expect(view()).toMatchObject({ undo: null });
+        pressed += 1;
+      }
+      expect(pressed).toBeGreaterThan(2);
     }
-    expect(pressed).toBeGreaterThan(10);
-  });
+  );
 
   it("every step of every cheque and note, down to its entry", () => {
     const { answer, list } = openSample();

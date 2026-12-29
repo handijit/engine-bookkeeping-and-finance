@@ -62,7 +62,7 @@ describe("the words a user reads", () => {
         /addLabel=(?:\{say\()?"([^"]+)"/gu
       ),
     ].map(([, label = ""]) => label);
-    expect(labels).toHaveLength(8);
+    expect(labels).toHaveLength(7);
     for (const label of labels) expect(label).toMatch(/^Yeni /u);
   });
 

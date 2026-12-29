@@ -54,7 +54,10 @@ test("a document put right leaves no window over the cancelled one", async () =>
     screen.getByRole("dialog").querySelector("form") as HTMLFormElement
   );
   await settle(400);
-  expect(screen.queryByTestId("document")).toBeNull();
+  // The draft is on view; the cancelled one stays behind it.
+  expect(
+    screen.getByTestId("document").closest('[style*="none"]')
+  ).not.toBeNull();
   await go({ view: "document", id: draft.id });
   expect(screen.queryByRole("dialog")).toBeNull();
 }, 60_000);
@@ -90,6 +93,10 @@ test("what a message offers opens its record, whichever tab is on view", async (
   const dialog = within(screen.getByRole("dialog"));
   fireEvent.change(dialog.getByLabelText(/^Tutar/u), {
     target: { value: "50" },
+  });
+  // The computer's day is later than the file's.
+  fireEvent.change(dialog.getByLabelText(/^Tarih/u), {
+    target: { value: "2026-12-22" },
   });
   fireEvent.click(dialog.getByRole("combobox", { name: /türü/u }));
   await settle();

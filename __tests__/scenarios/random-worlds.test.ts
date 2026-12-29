@@ -133,15 +133,30 @@ const ask = (world: World, channel: string, input: unknown): unknown => {
   if (answer.ok) {
     done.add(channel);
     // A mistake moved no money, so taking it back asks nothing, whatever the till holds since.
-    if (TODAYS.has(channel))
+    if (TODAYS.has(channel)) {
+      const { account, id: movement } = input as {
+        account?: string;
+        id?: string;
+      };
+      // Given back from a till it never came into, it is asked about; a transfer names both of its own.
+      const [own] = all<{ account_id: string; group_id: string | null }>(
+        world,
+        "SELECT account_id, group_id FROM treasury_movement WHERE id = ?",
+        movement ?? ""
+      );
+      const other =
+        own?.account_id === account || own?.group_id != null
+          ? undefined
+          : account;
       for (const id of world.money) {
         const { balance } = host.call<{ balance: number }>(
           "treasury.account:get",
           id
         );
-        if (balance < 0 && id !== (input as { account?: string }).account)
+        if (balance < 0 && id !== other)
           world.floors.set(id, Math.min(balance, world.floors.get(id) ?? 0));
       }
+    }
   }
   if (past() !== before)
     throw new Error(`${channel} changed the reports of the days gone by`);
