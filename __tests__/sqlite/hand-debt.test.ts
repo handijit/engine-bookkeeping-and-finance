@@ -70,3 +70,31 @@ it("asks in one word past the limit, and before what was collected goes elsewher
   books.call("party.charge.reverse", { debt, accept: ["collected"] });
   expect(books.state(ali)).toMatchObject({ balance: -12_000 });
 });
+
+it("refuses a day to come, a foreign account and a debt that is not there", () => {
+  const { ali, books, charge } = open();
+  expect(
+    books.refused("party.charge", {
+      account: ali.id,
+      amount: 1_000,
+      date: "2026-12-23",
+    })
+  ).toMatchObject({ code: "INVALID", fields: [{ field: "date" }] });
+  const abroad = books.account("Hans", { currency: "EUR" });
+  expect(
+    books.refused("party.charge", { account: abroad.id, amount: 1_000 })
+  ).toMatchObject({ code: "INVALID" });
+  expect(books.state(ali)).toMatchObject({ balance: 0 });
+  const debt = charge(1_000);
+  books.call("party.charge.reverse", { debt });
+  expect(books.refused("party.charge.reverse", { debt })).toMatchObject({
+    code: "NOT_FOUND",
+  });
+  const nothing = { debt: "01890000-0000-7000-8000-000000000000" };
+  for (const [channel, input] of [
+    ["party.charge.change", { ...nothing, amount: 1_000 }],
+    ["party.charge.reverse", nothing],
+  ] as const)
+    expect(books.refused(channel, input)).toMatchObject({ code: "NOT_FOUND" });
+  expect(books.state(ali)).toMatchObject({ balance: 0 });
+});

@@ -68,11 +68,14 @@ const CREDITORS = {
 };
 
 /** What the lira rows of "Borçlu olduklarımız" add up to. */
-const owedToOthers = (read: BookkeepingWorld["read"]): number =>
-  read.one<{ amount: number }>(
+const owedToOthers = (read: BookkeepingWorld["read"]): number => {
+  // A sum is always one row.
+  const { amount } = read.one<{ amount: number }>(
     `SELECT COALESCE(SUM(b.credit - b.debit), 0) AS amount FROM ${CREDITORS.from}
       WHERE ${CREDITORS.where.sql} AND a.currency = 'TRY'`
-  )?.amount ?? 0;
+  ) as { amount: number };
+  return amount;
+};
 
 /** The source of a line written by hand: its description names it in the statement. */
 const ENTRY_SOURCE = "bookkeeping.entry";
@@ -249,7 +252,6 @@ const partyModule = (
   // --- Elle borç --------------------------------------------------------------------------
   // The debts "Hızlı hareket" wrote are of the same source, so they are corrected here too.
   const handDebts = createHandDebts({
-    data,
     ledger,
     source: ENTRY_SOURCE,
     today: clock.today,
@@ -257,7 +259,7 @@ const partyModule = (
   const ownerOf = (debt: string): string =>
     read.one<{ account: string }>(
       `SELECT account_id AS account FROM party_movement WHERE source_type = ? AND source_id = ?
-        ORDER BY created_at DESC, id DESC LIMIT 1`,
+        AND side = 'debit' ORDER BY created_at DESC, id DESC LIMIT 1`,
       ENTRY_SOURCE,
       debt
     )?.account ?? refuse("NOT_FOUND", "Borç bulunamadı.");
@@ -797,6 +799,7 @@ const partyModule = (
           const owner = ownerOf(debt);
           askOfLimit(owner, input.amount - (old?.amount ?? 0), accepted);
           const changed = handDebts.change(
+            owner,
             debt,
             {
               ...input,

@@ -1,5 +1,4 @@
 import { newId } from "@handijitcom/data";
-import type { DataContext } from "@handijitcom/data/sqlite";
 import type { Kurus } from "@handijitcom/decimal";
 import type { AccountId, OpenDebt } from "@handijitcom/domain-party";
 import type { PartyStore } from "@handijitcom/domain-party/sqlite";
@@ -25,10 +24,11 @@ type HandDebts = {
   readonly get: (id: string) => HandDebt | null;
   readonly write: (accountId: string, input: HandDebtInput) => { id: string };
   /**
-   * Corrects one and says what it was, for "Geri al"; one taken back is written again (null: it
-   * did not stand).
+   * Corrects one and says what it was, for "Geri al"; one taken back is written again on the
+   * account it was on (null: it did not stand).
    */
   readonly change: (
+    accountId: string,
     id: string,
     input: HandDebtInput,
     accepted: readonly string[]
@@ -45,12 +45,10 @@ const PAID_DEBT = "collected";
  * collected of the debt is never lost: it goes to the other debts, or stays as credit.
  */
 const createHandDebts = ({
-  data,
   ledger,
   source,
   today,
 }: {
-  readonly data: Pick<DataContext, "db">;
   readonly ledger: PartyStore["ledger"];
   /** The debts' source type: the engine's own, or its older hand-written lines'. */
   readonly source: string;
@@ -64,8 +62,6 @@ const createHandDebts = ({
       fields: [{ field: "date", message }],
     });
   };
-  const missing = (): EngineError =>
-    new EngineError("Borç bulunamadı.", "NOT_FOUND");
   const partsOf = (id: string): readonly OpenDebt[] =>
     ledger.sourceDebts({ sourceType: source, sourceId: id });
   /** The debt in one; two cards made one may have left it in parts. */
@@ -113,20 +109,13 @@ const createHandDebts = ({
       });
       return { id };
     },
-    change: (id, { amount, date, description }, accepted) => {
+    change: (accountId, id, { amount, date, description }, accepted) => {
       const parts = partsOf(id);
       const [first] = parts;
       const before = first === undefined ? null : told(id, parts, first);
-      const last = data.db
-        .prepare(
-          `SELECT account_id AS account FROM party_movement
-            WHERE source_type = ? AND source_id = ? AND side = 'debit' ORDER BY created_at DESC, id DESC LIMIT 1`
-        )
-        .get(source, id) as { account: string } | undefined;
-      if (last === undefined) throw missing();
       askOfPaid(parts, amount, accepted);
       ledger.setSourceDebt({
-        accountId: last.account as AccountId,
+        accountId: accountId as AccountId,
         sourceType: source,
         sourceId: id,
         amount: amount as Kurus,
@@ -143,7 +132,8 @@ const createHandDebts = ({
     reverse: (id, accepted) => {
       const parts = partsOf(id);
       const [first] = parts;
-      if (first === undefined) throw missing();
+      if (first === undefined)
+        throw new EngineError("Borç bulunamadı.", "NOT_FOUND");
       askOfPaid(parts, 0, accepted);
       const debt = told(id, parts, first);
       for (const accountId of new Set(

@@ -128,6 +128,30 @@ describe("cancelling an invoice that was paid", () => {
     expect(balance()).toBe(0);
   });
 
+  test("paid in parts, it is handed back whole from the place that is said", () => {
+    const { balance, call, id, list, save, till, view } = paid();
+    const { id: bank } = save("treasury.account", {
+      name: "Banka",
+      kind: "bank",
+      opening_balance: 200_000,
+    });
+    call("billing.collect", {
+      account: view(id).document.accountId,
+      amount: 20_000,
+      document: id,
+    });
+    expect(till()).toBe(70_000);
+    call("billing.document.cancel", { id, money: "returned", place: bank });
+    expect([view(id).state, till(), balance()]).toEqual([
+      "cancelled",
+      70_000,
+      0,
+    ]);
+    expect(
+      list("treasury.account").find((row) => row.id === bank)?.["balance"]
+    ).toBe(130_000);
+  });
+
   test("handed back from a till that holds less, it asks first", () => {
     const { ada, call, id, refused, till, view } = paid();
     call("billing.pay", {
@@ -369,6 +393,10 @@ test("asks before a second card is opened under the same name and number", () =>
   expect(() => books.call("party.account:save", again)).toThrow(
     "zaten kayıtlı"
   );
+  // With no name there is no one to be the same as: the form says what is missing.
+  expect(
+    books.refused("party.account:save", { phone: again.phone, kind })
+  ).toMatchObject({ fields: [{ field: "name" }] });
   expect(books.list("party.account")).toHaveLength(1);
   books.call("party.account:save", { ...again, accept: ["same_person"] });
   expect(books.list("party.account")).toHaveLength(2);

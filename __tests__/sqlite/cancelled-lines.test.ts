@@ -170,12 +170,29 @@ describe("a line taken back on a later day says so", () => {
     );
   });
 
-  test("a sector's own line it gave no name", () => {
+  test.each<[string, string | null, string[]]>([
+    ["it gave no name", null, ["Borç", "Borç iptali"]],
+    [
+      "whose name leaves its number out",
+      "Mobilya",
+      ["Mobilya", "Mobilya (iptal)"],
+    ],
+  ])("a sector's own line %s", (_, name, labels) => {
     const inside: { world?: BookkeepingWorld } = {};
     const books = openBooks({
       sector: {
         operations: (world) => {
           inside.world = world;
+          if (name !== null)
+            world.registry.statementSources.set(
+              "dukkan.sale",
+              (documentId) => ({
+                document: "dukkan.sale",
+                documentId,
+                number: "S-7",
+                label: name,
+              })
+            );
           return {};
         },
       },
@@ -192,9 +209,6 @@ describe("a line taken back on a later day says so", () => {
       sourceId: account.id,
     });
     ledger.reverse(id, { date: NEXT });
-    expect(rowsOf(books, account).map(({ label }) => label)).toEqual([
-      "Borç",
-      "Borç iptali",
-    ]);
+    expect(rowsOf(books, account).map(({ label }) => label)).toEqual(labels);
   });
 });

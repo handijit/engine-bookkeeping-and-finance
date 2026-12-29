@@ -59,6 +59,7 @@ const openShop = () => {
     world?: BookkeepingWorld;
   } = {};
   const moves: [string, string][] = [];
+  const undone: string[] = [];
   const standing = new Set<string>();
   const operations = (
     world: BookkeepingWorld,
@@ -74,6 +75,7 @@ const openShop = () => {
   ): OperationTable => {
     inside.world = world;
     world.registry.contactMoves.push((from, to) => moves.push([from, to]));
+    world.registry.takenBack.push((movement) => undone.push(movement));
     world.registry.standingSales.push((invoice) => standing.has(invoice));
     world.registry.waiting.push(() => [
       {
@@ -212,6 +214,7 @@ const openShop = () => {
     db: () => (inside.world as BookkeepingWorld).data.db,
     ada,
     sell,
+    undone,
     dues,
     journal,
     moves,
@@ -593,6 +596,19 @@ describe("an invoice paid by a plan", () => {
     });
     expect(html).toContain("Kalan");
     expect(html).not.toMatch(/borcunuz|borçlu/u);
+  });
+
+  test("a collection taken back is told to the sector", () => {
+    const { ada, call, sell, undone } = openShop();
+    sell({ downPayment: 0 });
+    const { id } = call<{ id: string }>("billing.collect", {
+      account: ada.id,
+      amount: 100_000,
+      method: "cash",
+    });
+    expect(undone).toEqual([]);
+    call("treasury.movement.takeBack", { id });
+    expect(undone).toEqual([id]);
   });
 
   test("it is cancelled with its plan while nothing is paid", () => {

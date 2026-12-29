@@ -431,8 +431,24 @@ describe("the day end", () => {
       record: session,
     });
     expect(html).toContain("Merkez kasa");
-    // An open day prints what stands now.
+    // An open day prints what stands now, under the day it was opened.
     books.call("treasury.session.open", { accounts: [books.till.id] });
+    const open = {
+      output: "cash-close",
+      record: read()?.summary?.session.id as string,
+    };
+    const paper = () =>
+      books.call<{ html: string }>("outputs.render", open).html;
+    const empty = paper();
+    books.call("billing.collect", {
+      account: books.account("Ada").id,
+      amount: 12_345,
+      method: "cash",
+      place: books.till.id,
+      accept: ["over_debt"],
+    });
+    expect(empty).not.toContain("123,45");
+    expect(paper()).toContain("123,45");
   });
 
   it("finds a day closed long ago however many came after it", () => {

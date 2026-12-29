@@ -94,6 +94,10 @@ const BASE_CURRENCY = "TRY";
 /** An uninvoiced dispatch's task opens two days before its last day. */
 const UNBILLED_AFTER = INVOICE_WITHIN - 2;
 
+/** How the money of a movement went, in words; one with no method has none. */
+const METHOD_WORDS: ReadonlyMap<string | null, string> = new Map(
+  Object.entries(MONEY_TEXTS.methods)
+);
 const TYPE_LABELS: ReadonlyMap<string, string> = new Map(
   DOCUMENT_TYPES.map(({ label, value }) => [value, label])
 );
@@ -1148,18 +1152,14 @@ const billingModule = (
         description: string | null;
       };
       const type = MONEY_TEXTS.movementKinds[kind] as string;
-      const how =
-        method === null
-          ? ""
-          : (MONEY_TEXTS.methods as Readonly<Record<string, string>>)[method];
       return {
         document: TREASURY_RECORD_TYPES.movement,
         documentId,
         number,
         label: `${type} ${number}`.trim(),
         type,
-        description: [how ?? "", description ?? ""]
-          .filter((text) => text !== "")
+        description: [METHOD_WORDS.get(method), description]
+          .filter(Boolean)
           .join(" · "),
       };
     }
@@ -1592,7 +1592,8 @@ const billingModule = (
                 method,
                 place: from,
                 rate,
-                description: `${number ?? ""} iptali, geri verilen para`.trim(),
+                // Only an issued document has money, and it has its number.
+                description: `${number as string} iptali, geri verilen para`,
               });
           }
           return view(id);
