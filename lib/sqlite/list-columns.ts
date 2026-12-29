@@ -25,7 +25,7 @@ const phoneColumns = ({ data }: Data): ListColumns => ({
 const DOCUMENT_MORE = `SELECT d.id AS id, NULLIF(d.document_discount, 0) AS discount,
     d.discount_amount, d.discount_rate,
     (SELECT json_group_array(n.description) FROM (SELECT description
-      FROM commercialdocument_line WHERE document_id = d.id ORDER BY position) n) AS names
+      FROM commercialdocument_line WHERE document_id = d.id AND deleted_at IS NULL ORDER BY position) n) AS names
   FROM json_each(?1) j CROSS JOIN commercialdocument_document d ON d.id = j.value`;
 const documentColumns = ({ data }: Data): ListColumns => ({
   columns: ["contents", "discount", "discount_amount", "discount_rate"],
@@ -44,7 +44,7 @@ const dueColumns = ({ data }: Data): ListColumns => ({
 /** What was last bought or sold with a cari, and the group it is in. */
 const ACCOUNT_MORE = `SELECT a.id AS id, g.name AS group_name,
     (SELECT json_group_array(n.description) FROM commercialdocument_line n
-      WHERE n.document_id = (SELECT doc.id FROM commercialdocument_document doc
+      WHERE n.deleted_at IS NULL AND n.document_id = (SELECT doc.id FROM commercialdocument_document doc
         WHERE doc.account_id = a.id AND doc.finalized_at IS NOT NULL AND doc.deleted_at IS NULL
           AND NOT ${DOCUMENT_VOID} ORDER BY doc.date DESC, doc.created_at DESC LIMIT 1)) AS names
   FROM json_each(?1) j CROSS JOIN party_account a ON a.id = j.value

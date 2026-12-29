@@ -903,7 +903,7 @@ const billingModule = (
         FROM commercialdocument_line line
         JOIN stock_movement m ON m.source_type = ? AND m.source_id = line.id AND m.direction = -1
         JOIN product_variant v ON v.id = m.variant_id JOIN product_product p ON p.id = v.product_id
-        WHERE line.document_id = ? AND m.reverses_id IS NULL
+        WHERE line.document_id = ? AND line.deleted_at IS NULL AND m.reverses_id IS NULL
           AND EXISTS (SELECT 1 FROM stock_movement e WHERE e.variant_id = m.variant_id AND e.direction = 1
             AND e.kind <> 'sales_return')
         GROUP BY m.variant_id HAVING left < 0 ORDER BY p.name`,
@@ -1104,7 +1104,7 @@ const billingModule = (
     }>(
       `SELECT doc.type, ${NUMBER} AS number, 'e-belge ' || doc.edocument_number AS given,
           (SELECT json_group_array(n.description) FROM (SELECT description FROM commercialdocument_line
-            WHERE document_id = doc.id ORDER BY position) n) AS names
+            WHERE document_id = doc.id AND deleted_at IS NULL ORDER BY position) n) AS names
         FROM commercialdocument_document doc WHERE doc.id = ?`,
       documentId
     ) as { type: string; number: string; given: string | null; names: string };
