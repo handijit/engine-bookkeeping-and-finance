@@ -78,6 +78,7 @@ const money =
       method: "cash",
       place,
       date: TODAY,
+      accept: ["over_debt"],
     });
     return () => call("treasury.movement.takeBack", { id });
   };

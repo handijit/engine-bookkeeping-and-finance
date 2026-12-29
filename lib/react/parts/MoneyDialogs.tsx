@@ -1,7 +1,7 @@
 import { formatMoney, todayIso } from "@handijitcom/app-kit";
 import { useLoad } from "@handijitcom/app-kit/program-react";
 import type { Load } from "@handijitcom/app-kit/program-react";
-import { useNavigation } from "@handijitcom/app-kit/react";
+import { useAcceptQuestion, useNavigation } from "@handijitcom/app-kit/react";
 import { asPct2 } from "@handijitcom/decimal";
 import type { Pct2 } from "@handijitcom/decimal";
 import { VAT_TIERS, vatRateOn } from "@handijitcom/domain-tax";
@@ -229,6 +229,7 @@ const TakeBackDialog: FC<TakeBackDialogProps> = ({
   onDone,
 }) => {
   const { call } = useBooks();
+  const ask = useAcceptQuestion();
   const { accounts, load } = useMoneyAccounts();
   if (accounts === null)
     return (
@@ -243,11 +244,14 @@ const TakeBackDialog: FC<TakeBackDialogProps> = ({
       isReasonRequired={false}
       port={{
         takeBack: (id, { accountId, reason }) =>
-          call("treasury.movement.takeBack", {
-            id,
-            reason,
-            account: accountId,
-          }),
+          ask((yes) =>
+            call("treasury.movement.takeBack", {
+              id,
+              reason,
+              account: accountId,
+              ...yes,
+            })
+          ),
       }}
       onClose={onClose}
       onDone={() => {

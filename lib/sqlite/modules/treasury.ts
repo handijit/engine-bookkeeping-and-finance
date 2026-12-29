@@ -1,4 +1,4 @@
-import { formatDay } from "@handijitcom/app-kit";
+import { formatDay, formatMoney } from "@handijitcom/app-kit";
 import type { Kurus, Pct2, Rate6 } from "@handijitcom/decimal";
 import type {
   Account,
@@ -13,7 +13,10 @@ import type {
   SessionId,
   TreasuryAccountId,
 } from "@handijitcom/domain-treasury";
-import { CREDIT_ACCOUNT_KINDS } from "@handijitcom/domain-treasury";
+import {
+  CREDIT_ACCOUNT_KINDS,
+  TREASURY_TEXTS,
+} from "@handijitcom/domain-treasury";
 import { accountRecord } from "@handijitcom/domain-treasury/sqlite";
 import { uniqueKey } from "@handijitcom/data";
 import {
@@ -37,7 +40,7 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { createDiscountReturns } from "../discount-returns";
-import { hit, IN, refuse } from "../kit";
+import { ask, hit, IN, refuse } from "../kit";
 import type { BookkeepingWorld } from "../world";
 
 const KINDS = MONEY_ACCOUNT_KINDS.map(({ value }) => value) as AccountKind[];
@@ -84,8 +87,10 @@ type TreasuryFaces = {
     id: string,
     options?: {
       readonly reason?: string | null;
-      /** The money goes back from another till or bank. */
+      /** The money goes back from another till or bank: it is asked if that one holds less. */
       readonly account?: string | null;
+      /** The questions the user said yes to. */
+      readonly accept?: readonly string[];
     }
   ) => readonly Movement[];
 };
@@ -144,13 +149,31 @@ const createTreasuryFaces = (world: BookkeepingWorld): TreasuryFaces => {
         : { rate: entry.rate as Rate6, rateDate: entry.date }),
     });
   };
+  /** Asks when an account was taken below nothing by `needed` leaving it. */
+  const askOfShort = (
+    id: TreasuryAccountId,
+    needed: number,
+    accept: readonly string[]
+  ): void => {
+    const { allowNegative, balance, currency, name } = treasury.getAccount(id);
+    const money = (amount: number): string =>
+      formatMoney(amount as Kurus, currency);
+    ask(
+      accept,
+      "insufficient_balance",
+      balance >= 0 || allowNegative
+        ? null
+        : TREASURY_TEXTS.errors.INSUFFICIENT_BALANCE.replace("{name}", name)
+            .replace("{balance}", money(balance + needed))
+            .replace("{needed}", money(needed))
+    );
+  };
   const takeBackWithin: TreasuryFaces["takeBackWithin"] = (
     id,
-    { account = null, reason = null } = {}
+    { accept = [], account = null, reason = null } = {}
   ) => {
-    const { partyAccountId, partyMovementId } = treasury.getMovement(
-      id as MovementId
-    );
+    const { accountId, groupId, partyAccountId, partyMovementId } =
+      treasury.getMovement(id as MovementId);
     // The discount it earned goes with it.
     if (partyMovementId !== null)
       discountReturns.follow(partyMovementId, () =>
@@ -163,6 +186,11 @@ const createTreasuryFaces = (world: BookkeepingWorld): TreasuryFaces => {
       reason,
       accountId: account as TreasuryAccountId | null,
     });
+    // A mistake moved no money and is not asked about; what leaves a till it never came into does.
+    if (groupId === null)
+      for (const { accountId: from, amount } of written)
+        if (from === account && from !== accountId && amount < 0)
+          askOfShort(from, -amount, accept);
     for (const undo of registry.takenBack) undo(id);
     // What it had closed is owed again; the cari's other money may close it.
     if (partyAccountId !== null) settle(partyAccountId);
@@ -627,10 +655,11 @@ const treasuryModule = (
           id: IN.id,
           reason: optionalText,
           account: IN.id.nullable().default(null),
+          accept: IN.accept,
         }),
         write: true,
-        run: ({ account, id, reason }) =>
-          takeBackWithin(id, { account, reason }).map((movement) => ({
+        run: ({ accept, account, id, reason }) =>
+          takeBackWithin(id, { accept, account, reason }).map((movement) => ({
             id: movement.id,
           })),
       }),

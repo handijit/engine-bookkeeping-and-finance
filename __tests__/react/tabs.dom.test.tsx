@@ -42,6 +42,7 @@ test("a document put right leaves no window over the cancelled one", async () =>
         quantity: 10_000,
         unitCode: "C62",
         unitPrice: 10_000_000,
+        vatRate: 2_000,
       },
     ],
   });

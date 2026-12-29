@@ -626,6 +626,52 @@ describe("the day end", () => {
   });
 });
 
+describe("money given back from another till", () => {
+  const openCollected = () => {
+    const books = openTreasury();
+    const { id } = books.call<{ id: string }>("billing.collect", {
+      account: books.account("Ada").id,
+      amount: 150_000,
+      method: "wire_transfer",
+      place: books.bank.id,
+      date: TODAY,
+      accept: ["over_debt"],
+    });
+    return { ...books, id };
+  };
+
+  it("asks when that till holds less, and gives it once told so", () => {
+    const books = openCollected();
+    const input = { id: books.id, account: books.till.id };
+    expect(books.refused("treasury.movement.takeBack", input)).toMatchObject({
+      code: "BLOCKED",
+      message: expect.stringContaining("Merkez kasa") as string,
+      details: { accept: "insufficient_balance" },
+    });
+    // Asked, nothing of it was written.
+    expect(books.balance(books.till.id)).toBe(100_000);
+    expect(books.balance(books.bank.id)).toBe(150_000);
+    books.call("treasury.movement.takeBack", {
+      ...input,
+      accept: ["insufficient_balance"],
+    });
+    expect(books.balance(books.till.id)).toBe(-50_000);
+    expect(books.balance(books.bank.id)).toBe(150_000);
+  });
+
+  it("asks nothing of a mistake, whatever is left where it was written", () => {
+    const books = openCollected();
+    books.call("treasury.transfer", {
+      from: books.bank.id,
+      to: books.till.id,
+      amount: 100_000,
+      date: TODAY,
+    });
+    books.call("treasury.movement.takeBack", { id: books.id });
+    expect(books.balance(books.bank.id)).toBe(-100_000);
+  });
+});
+
 describe("tills and banks from a file", () => {
   const request = {
     fileName: "kasalar.xlsx",

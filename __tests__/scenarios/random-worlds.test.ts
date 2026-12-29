@@ -28,6 +28,8 @@ type World = {
   handed: { readonly id: string; readonly file: string } | null;
   /** The steps taken so far. */
   steps: number;
+  /** How far below nothing taking a mistake back left each till: no other way may leave it there. */
+  readonly floors: Map<string, number>;
 };
 
 /** Three reports of every cari are read at every so many steps: at each they take minutes. */
@@ -98,6 +100,7 @@ const setup = (): World => {
     locked: null,
     handed: null,
     steps: 0,
+    floors: new Map(),
   };
 };
 
@@ -127,7 +130,19 @@ const ask = (world: World, channel: string, input: unknown): unknown => {
       : "";
   const before = past();
   const answer = host.answer<{ ok: boolean; code?: string }>(channel, input);
-  if (answer.ok) done.add(channel);
+  if (answer.ok) {
+    done.add(channel);
+    // A mistake moved no money, so taking it back asks nothing, whatever the till holds since.
+    if (TODAYS.has(channel))
+      for (const id of world.money) {
+        const { balance } = host.call<{ balance: number }>(
+          "treasury.account:get",
+          id
+        );
+        if (balance < 0 && id !== (input as { account?: string }).account)
+          world.floors.set(id, Math.min(balance, world.floors.get(id) ?? 0));
+      }
+  }
   if (past() !== before)
     throw new Error(`${channel} changed the reports of the days gone by`);
   return answer.ok ? "ok" : answer.code;
@@ -777,7 +792,8 @@ const INVARIANTS: readonly Invariant<World>[] = [
           id
         );
         // No world says yes to a question, so no way of writing may leave a till below nothing.
-        return balance === moved?.total && (index === 2 || balance >= 0)
+        return balance === moved?.total &&
+          (index === 2 || balance >= (world.floors.get(id) ?? 0))
           ? []
           : [`${id}: ${String(balance)} against ${String(moved?.total)}`];
       }),

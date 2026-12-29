@@ -11,8 +11,8 @@ import { openProgram, settle, shownText } from "../support/program";
 const LISTS = {
   receivable: /^Alacaklarımız|^Borçlu/u,
   payable: /^Borçlu olduklarımız/u,
-  cash: /^Hesaplar/u,
-  bank: /^Hesaplar/u,
+  cash: /^Kasa ve bankalar/u,
+  bank: /^Kasa ve bankalar/u,
   "due-today": /^Bugün/u,
   overdue: /^Vadesi geçen|^Geciken/u,
 } as const;

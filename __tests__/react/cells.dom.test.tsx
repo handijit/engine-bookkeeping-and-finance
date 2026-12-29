@@ -129,7 +129,7 @@ test("a row stays in its place when its cell takes it out of the tab, until the 
   expect(shownText()).toContain(`${String(total - 1)} ürün`);
   expect(shownText()).not.toContain("içinden ilk");
 
-  await go({ view: "products" });
+  await go({ view: "products", tab: "goods" });
   await go({ view: "products", tab: "critical" });
   expect(cellOf("Hücre ürünü", "Kritik seviye")).toBeUndefined();
 });

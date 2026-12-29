@@ -57,8 +57,13 @@ const open = async () => {
     broken: (...channels: string[]) => (broken = channels),
   };
 };
+/** The field on view: the forms of the tabs behind stay in the page, undrawn. */
 const fieldOf = (name: RegExp | string): HTMLInputElement =>
-  screen.getByLabelText(name);
+  screen
+    .getAllByLabelText<HTMLInputElement>(name)
+    .find(
+      (field) => field.closest('[style*="none"]') === null
+    ) as HTMLInputElement;
 const valueOf = (name: RegExp | string): string => fieldOf(name).value;
 const write = (name: RegExp | string, value: string): void => {
   fireEvent.change(fieldOf(name), { target: { value } });
@@ -140,7 +145,6 @@ test("a rate is of one currency: another cari's or another choice's document ask
   expect(valueOf(/^Kur \(1 EUR/)).toBe("");
 
   await go({ view: "accounts" });
-  await press("Kaydetmeden çık");
   await choose("Hızlı hareket");
   await pick("Cari", "Dolar Ada");
   write(/^Kur \(1 USD/, "40");
