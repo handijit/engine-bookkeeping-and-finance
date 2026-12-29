@@ -902,64 +902,77 @@ const run = (steps: readonly WorldStep[], log?: (line: string) => void) =>
     ...(log === undefined ? {} : { log }),
   });
 
+/** Two hundred worlds, in four parts so that none of them holds the run for long. */
+const SEEDS = Array.from(
+  { length: Number(process.env.SEEDS ?? 200) },
+  (_, index) => index + 1
+);
+const PARTS = [0, 1, 2, 3];
+
 // S17: every module's writes, in any order.
 describe("S17: random worlds keep section 3.5's promises", () => {
-  it("keeps every invariant over 200 seeds", () => {
-    expect(
-      checkWorlds({
-        seeds: Array.from(
-          { length: Number(process.env.SEEDS ?? 200) },
-          (_, index) => index + 1
-        ),
-        length: 60,
-        ops: ["entry", "entry", "entry", ...Object.keys(STEPS)],
-        run,
-      })
-    ).toEqual([]);
-    // A shorter run asked for by hand meets fewer of the writes.
-    if (process.env.SEEDS !== undefined) return;
-    expect([...done].sort()).toEqual([
-      "accountingExport.build",
-      "billing.collect",
-      "billing.document.cancel",
-      "billing.document.copy",
-      "billing.invoice.issue",
-      "billing.invoice.return",
-      "billing.pay",
-      "catalog.count.apply",
-      "catalog.stock.enter",
-      "catalog.stock.out",
-      "catalog.stock.reverse",
-      "catalog.stock.transfer",
-      "cheques.issue",
-      "cheques.move",
-      "cheques.receive",
-      "cheques.takeBack",
-      "core.undo",
-      "party.account:save",
-      "party.duplicates.merge",
-      "party.ledger.setDue",
-      "party.letter:save",
-      "party.movement:remove",
-      "party.promise.scan",
-      "party.promise:save",
-      "party.quickMovement",
-      "reconciliation.file.import",
-      "reconciliation.file.undo",
-      "reconciliation.ignore",
-      "reconciliation.match",
-      "reconciliation.unmatch",
-      "schedules.lateCharge.draft",
-      "schedules.planned.pay",
-      "schedules.planned.skip",
-      "schedules.postpone",
-      "schedules.recurring.run",
-      "schedules.rule.save",
-      "settings.period.lock",
-      "treasury.movement.takeBack",
-      "treasury.quickExpense",
-      "treasury.session.close",
-      "treasury.transfer",
-    ]);
-  }, 600_000);
+  it.each(PARTS)(
+    "keeps every invariant, part %i",
+    (part) => {
+      expect(
+        checkWorlds({
+          seeds: SEEDS.filter((seed) => seed % PARTS.length === part),
+          length: 60,
+          ops: ["entry", "entry", "entry", ...Object.keys(STEPS)],
+          run,
+        })
+      ).toEqual([]);
+    },
+    300_000
+  );
+
+  // A shorter run asked for by hand meets fewer of the writes.
+  it.skipIf(process.env.SEEDS !== undefined)(
+    "does every write in some world",
+    () => {
+      expect([...done].sort()).toEqual([
+        "accountingExport.build",
+        "billing.collect",
+        "billing.document.cancel",
+        "billing.document.copy",
+        "billing.invoice.issue",
+        "billing.invoice.return",
+        "billing.pay",
+        "catalog.count.apply",
+        "catalog.stock.enter",
+        "catalog.stock.out",
+        "catalog.stock.reverse",
+        "catalog.stock.transfer",
+        "cheques.issue",
+        "cheques.move",
+        "cheques.receive",
+        "cheques.takeBack",
+        "core.undo",
+        "party.account:save",
+        "party.duplicates.merge",
+        "party.ledger.setDue",
+        "party.letter:save",
+        "party.movement:remove",
+        "party.promise.scan",
+        "party.promise:save",
+        "party.quickMovement",
+        "reconciliation.file.import",
+        "reconciliation.file.undo",
+        "reconciliation.ignore",
+        "reconciliation.match",
+        "reconciliation.unmatch",
+        "schedules.lateCharge.draft",
+        "schedules.planned.pay",
+        "schedules.planned.skip",
+        "schedules.postpone",
+        "schedules.recurring.run",
+        "schedules.rule.save",
+        "settings.period.lock",
+        "treasury.movement.takeBack",
+        "treasury.quickExpense",
+        "treasury.session.close",
+        "treasury.transfer",
+      ]);
+    }
+  );
 });
