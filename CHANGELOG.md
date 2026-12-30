@@ -26,6 +26,10 @@ All notable changes to this package are documented here. The format follows
 - The help says where VAT stands on a paper, where the discount is written, how a debt is written by hand and how the
   last closing of a till is taken back.
 
+### Changed
+
+- The size budget of `/react` is 97.63 kB, 1 % above the measured 96.66 kB.
+
 ### Removed
 
 - The rule that let an offer leave its VAT column out: no line has VAT on it, and "Belge seçenekleri" had not shown the

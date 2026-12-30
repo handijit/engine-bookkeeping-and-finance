@@ -19,7 +19,7 @@ const BUDGETS = {
   // 1.2.0 measured 86_952: the cells edited in place on every list.
   // 1.2.5 measured 89_100: a form writes nothing before what it shows is read.
   // 1.2.7 measured 89_286: the code of a sale without VAT on the card's form and summary.
-  "build/react.mjs": 96_900,
+  "build/react.mjs": 97_630,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,
   "build/preload.mjs": 1_000,
