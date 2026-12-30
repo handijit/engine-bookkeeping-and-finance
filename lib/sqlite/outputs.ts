@@ -60,12 +60,12 @@ const PRINTED_NAMES: Readonly<Record<string, string | undefined>> =
   COMMERCIAL_DOCUMENT_TEXTS.print.titles;
 
 /**
- * What the company may leave out of a document. An invoice's VAT and a receipt's signature are what the
- * law asks for: they are always printed, as is everything a document does not name here.
+ * What the company may leave out of a document. A receipt's signature is what the law asks
+ * for: it is always printed, as is everything a document does not name here.
  */
 const DOCUMENT_RULES: Readonly<Record<string, DocumentChoiceRules>> = {
   [OUTPUT.despatch]: { signs: "on" },
-  [OUTPUT.offer]: { signs: "on", vat: "on" },
+  [OUTPUT.offer]: { signs: "on" },
 };
 
 type Params = Readonly<Record<string, unknown>>;

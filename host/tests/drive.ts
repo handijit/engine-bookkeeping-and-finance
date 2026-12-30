@@ -28,6 +28,16 @@ export const answerDialogs = (
       Promise.resolve({ canceled: false, filePath: save });
   }, paths);
 
+/** The page on view: neither the strip of open tabs above it nor a page behind another tab. */
+export const onView = (page: Page): Locator =>
+  page.locator(".hd-app-shell__content").filter({ visible: true });
+
+/** A button by its whole name, the names of the open tabs left out. */
+export const buttonOf = (scope: Page | Locator, name: string): Locator =>
+  scope
+    .locator(":not(.hd-tab-strip *)")
+    .and(scope.getByRole("button", { name, exact: true }));
+
 export const menu = (page: Page, name: string) =>
   page.getByRole("link", { name, exact: true }).first().click();
 
@@ -50,7 +60,7 @@ export const leaveTo = async (page: Page, name: string): Promise<void> => {
     "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
   );
   const leave = page.getByRole("button", {
-    name: /^Kaydetmeden (devam et|çık)$/,
+    name: /^(Sil ve çık|Kaydetmeden çık)$/,
   });
   if ((await leave.count()) > 0) await leave.click();
 };

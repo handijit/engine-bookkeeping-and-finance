@@ -147,8 +147,9 @@ const PeriodPage: FC<{ readonly tab?: PeriodTab }> = ({ tab = "runs" }) => {
       <ListPage
         title="Dönem kapanışı"
         subtitle={
+          // The line keeps its place until the lock is read: what is under it, and a tour's frame, stand still.
           load.data === null
-            ? undefined
+            ? "\u00a0"
             : lock === null
               ? "Kilitli dönem yok"
               : `${formatDate(lock.lockedThrough)} gününe kadar kilitli${lock.reason === "" ? "" : ` · ${lock.reason}`}`

@@ -36,6 +36,28 @@ it("writes, corrects and takes back a debt written by hand", () => {
   expect(books.state(ali)).toMatchObject({ balance: 20_000 });
 });
 
+it("opens a corrected debt from its lines, and one taken back from none", () => {
+  const { ali, books, charge } = open();
+  const debt = charge(25_000, { date: "2026-12-20" });
+  const opens = () =>
+    books
+      .call<{ rows: { document: string; documentId: string }[] }>(
+        "party.account.statement",
+        { account: ali.id }
+      )
+      .rows.map(({ document, documentId }) => [document, documentId === debt]);
+  books.call("party.charge.change", { debt, amount: 20_000 });
+  expect(opens()).toEqual([
+    ["bookkeeping.entry", true],
+    ["bookkeeping.entry", true],
+  ]);
+  books.call("party.charge.reverse", { debt });
+  expect(opens()).toEqual([
+    ["movement", true],
+    ["movement", true],
+  ]);
+});
+
 it("corrects a line the quick movement wrote before", () => {
   const { ali, books } = open();
   books.entry(ali, 5_000, { description: "Nakliye" });

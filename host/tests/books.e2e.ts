@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { answerDialogs, menu, settings, openRow } from "./drive";
+import { answerDialogs, menu, settings, openRow, onView } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 const folder = mkdtempSync(join(tmpdir(), "books-"));
@@ -24,16 +24,18 @@ const tab = (page: Page, name: string) =>
 const dialog = (page: Page) => page.getByRole("dialog");
 const save = (page: Page, name = "Kaydet") =>
   dialog(page).getByRole("button", { name, exact: true }).click();
-/** Waits until the notices are gone: they stay while the pointer rests on them. */
+/** Closes the notices: one with "Geri al" stays a quarter of a minute, and they lie over the page. */
 const quiet = async (page: Page): Promise<void> => {
-  await page.mouse.move(0, 0);
-  await expect(
-    page.getByRole("region", { name: "Bildirimler" }).getByRole("status")
-  ).toHaveCount(0, { timeout: 15_000 });
+  const notices = page.getByRole("region", { name: "Bildirimler" });
+  const close = notices.getByRole("button", { name: /kapat/i });
+  await expect(async () => {
+    while ((await close.count()) > 0)
+      await close.first().click({ timeout: 1_000 });
+    await expect(notices.getByRole("status")).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
 };
 const more = async (page: Page, item: string): Promise<void> => {
-  await page
-    .getByRole("main")
+  await onView(page)
     .getByRole("button", { name: "Diğer işlemler" })
     .first()
     .click();
@@ -153,7 +155,7 @@ test("a small company's books, from the first card to the count", async () => {
     const bringIn = async (): Promise<void> => {
       await settings(page, "İçe ve dışa aktarma");
       await page.getByRole("button", { name: "İçe aktarmayı başlat" }).click();
-      const wizard = page.getByRole("main");
+      const wizard = onView(page);
       await wizard.getByText("Cariler", { exact: true }).click();
       await wizard.getByRole("button", { name: "Dosya seç" }).click();
       await expect(wizard.getByText(/cariler.csv · 3 satır/)).toBeVisible();
@@ -276,7 +278,9 @@ test("a small company's books, from the first card to the count", async () => {
     await page.getByRole("button", { name: "Yeni gelir gider türü" }).click();
     await dialog(page).getByRole("textbox", { name: "Ad" }).fill("Yakıt");
     await save(page);
+    // The page waits in its tab as it was left, on the list just written in.
     await menu(page, "Kasa ve banka");
+    await tab(page, "Kasa ve bankalar");
     await openRow(page.getByRole("row", { name: /Merkez kasa/ }));
     await page.getByRole("button", { name: "Gider yaz" }).click();
     await dialog(page).getByRole("textbox", { name: "Tutar" }).fill("250");
@@ -289,7 +293,7 @@ test("a small company's books, from the first card to the count", async () => {
       page.getByText("750,00 TL").filter({ visible: true }).first()
     ).toBeVisible();
     await page.getByRole("button", { name: "Gün sonu", exact: true }).click();
-    const main = page.getByRole("main");
+    const main = onView(page);
     await main.getByRole("textbox", { name: /^Sayılan tutar/ }).fill("750");
     await expect(main.getByText("Fark yok")).toBeVisible();
     await main.getByRole("button", { name: "Kasayı kapat" }).click();
@@ -327,7 +331,7 @@ test("a small company's books, from the first card to the count", async () => {
     // typed is taken, never one of the list before it.
     await page.keyboard.type("Veli");
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("combobox", { name: /Cari/ })).toContainText(
+    await expect(page.getByRole("combobox", { name: /Cari/ })).toHaveValue(
       "Veli Gıda"
     );
     const line = page.getByRole("combobox", { name: /Satır ekle/ });
@@ -369,10 +373,7 @@ test("a small company's books, from the first card to the count", async () => {
     await tab(page, "Ödenmemiş");
     await expect(page.getByRole("row", { name: /Veli Gıda/ })).toBeVisible();
     await menu(page, "Raporlar");
-    await page
-      .getByRole("main")
-      .getByText("Satış ve alış", { exact: true })
-      .click();
+    await onView(page).getByText("Satış ve alış", { exact: true }).click();
     await expect(
       page
         .getByRole("grid", { name: /Satış ve alış/ })

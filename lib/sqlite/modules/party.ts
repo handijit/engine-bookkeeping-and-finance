@@ -188,7 +188,11 @@ const createStatementReader = ({
     (documentId, { id, kind }) => {
       const written = read.one<{ description: string; stands: number }>(
         // One that takes a line back is named by that line, not by why it was taken back.
-        `SELECT o.description, o.reversed_by IS NULL AS stands FROM party_movement m
+        // What was corrected stands in a later line of its own record: that one is opened.
+        `SELECT o.description, EXISTS (SELECT 1 FROM party_movement s
+            WHERE s.source_type = m.source_type AND s.source_id = m.source_id
+              AND s.reversed_by IS NULL AND s.reversal_of IS NULL) AS stands
+          FROM party_movement m
           JOIN party_movement o ON o.id = COALESCE(m.reversal_of, m.id) WHERE m.id = ?`,
         id
       ) as { description: string; stands: number };

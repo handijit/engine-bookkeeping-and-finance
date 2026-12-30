@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import type { Locator } from "@playwright/test";
 
-import { menu, settings, openRow } from "./drive";
+import { menu, settings, openRow, onView } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 test("the shared parts work in the built host", async () => {
@@ -87,7 +87,11 @@ test("the program is read-only while its license is not valid", async () => {
     ).toBeDisabled();
   await page.keyboard.press("Escape");
   await tab("Hesap dökümü");
-  await page.getByRole("button", { name: "Nakit ödeme" }).click();
+  await onView(page)
+    .getByRole("table")
+    .getByText("Nakit ödeme")
+    .first()
+    .click();
   await expect(
     page.getByRole("dialog").getByText("6.000,00 TL").first()
   ).toBeVisible();
@@ -102,8 +106,7 @@ test("the program is read-only while its license is not valid", async () => {
   await greyed("Dosya ekle");
   await menu(page, "Faturalar");
   for (const name of ["Fatura kes", "Alış faturası gir"]) await greyed(name);
-  await page
-    .getByRole("main")
+  await onView(page)
     .getByRole("button", { name: /işlemler/ })
     .first()
     .click();
@@ -123,8 +126,7 @@ test("the program is read-only while its license is not valid", async () => {
   await openRow(page.getByRole("row", { name: /Çınar Kafe.*Kısmen/ }).first());
   await greyed("Tahsil et");
   await open("Yazdır");
-  await page
-    .getByRole("main")
+  await onView(page)
     .getByRole("button", { name: "Diğer işlemler" })
     .first()
     .click();
@@ -140,8 +142,7 @@ test("the program is read-only while its license is not valid", async () => {
   await greyed("Stok girişi");
   await menu(page, "Kasa ve banka");
   await greyed("Gider yaz");
-  await page
-    .getByRole("main")
+  await onView(page)
     .getByRole("button", { name: /işlemler/ })
     .first()
     .click();
@@ -157,6 +158,7 @@ test("the program is read-only while its license is not valid", async () => {
   ).toBeVisible();
   await greyed("Gün sonu yap");
   await menu(page, "Kasa ve banka");
+  await tab("Kasa ve bankalar");
   await openRow(page.getByRole("row", { name: /Vadesiz TL/ }));
   for (const name of ["Gider yaz", "Virman"]) await greyed(name);
   await page.getByRole("button", { name: "Diğer işlemler" }).click();
@@ -203,6 +205,7 @@ test("the program is read-only while its license is not valid", async () => {
   await tab("Evrak görseli");
   await greyed("Dosya ekle");
   await menu(page, "Kasa ve banka");
+  await tab("Kasa ve bankalar");
   await openRow(page.getByRole("row", { name: /Vadesiz TL/ }));
   await tab("Ekstre eşleştirme");
   for (const name of [
@@ -215,10 +218,7 @@ test("the program is read-only while its license is not valid", async () => {
   ])
     await greyed(name);
   await menu(page, "Raporlar");
-  await page
-    .getByRole("main")
-    .getByText("Dönem kapanışı", { exact: true })
-    .click();
+  await onView(page).getByText("Dönem kapanışı", { exact: true }).click();
   await greyed("Dönemi kapat ve aktar");
   await settings(page, "Yedekleme");
   await open("Şimdi yedek al");
@@ -268,11 +268,66 @@ test("a debt says how late it is once, on Bugün, in Borçlular and on the cari'
     const row = page.getByRole("row", { name: new RegExp(name) });
     await saysOnce(row, [], times);
     await openRow(row);
-    const head = page
-      .getByRole("main")
+    const head = onView(page)
       .getByText(/TL\s+borç/)
       .first();
     await saysOnce(head, words, times);
   }
+  await app.close();
+});
+
+test("a list a figure of the bottom bar narrowed says so, and one press brings all of it back", async () => {
+  const { app, page } = await launchHost();
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  const figure = (label: string): Promise<void> =>
+    page
+      .getByRole("button", { name: new RegExp(`^${label} [\\d−-]`) })
+      .first()
+      .click();
+  const clear = onView(page).getByRole("button", {
+    name: "Süzgeci temizle",
+    exact: true,
+  });
+  const rows = onView(page).getByRole("table").locator("tbody tr");
+  const chosen = onView(page).getByRole("tab", { selected: true });
+
+  for (const [label, item, tab] of [
+    ["Kasa", "Kasa ve banka", "Kasa ve bankalar"],
+    ["Banka", "Kasa ve banka", "Kasa ve bankalar"],
+    ["Vadesi geçen", "Vadeler", "Geciken"],
+  ] as const)
+    await test.step(`${label}: its list stays narrowed, and is cleared`, async () => {
+      await figure(label);
+      await expect(clear).toBeVisible();
+      await menu(page, "Bugün");
+      await menu(page, item);
+      await expect(chosen).toContainText(tab);
+      await expect(clear).toBeVisible();
+      // The tab counts all of them, whatever narrows its rows.
+      const all = Number(/\d+/.exec((await chosen.textContent()) ?? "")?.[0]);
+      expect(await rows.count()).toBeLessThan(all);
+      await clear.click();
+      await expect(rows).toHaveCount(all);
+      await expect(clear).toHaveCount(0);
+      // What the bar narrowed it to does not come back with the page.
+      await menu(page, "Bugün");
+      await menu(page, item);
+      await expect(rows).toHaveCount(all);
+      await expect(clear).toHaveCount(0);
+    });
+
+  for (const [label, tab] of [
+    ["Alacak", "Borçlular"],
+    ["Borç", "Borçlu olduklarımız"],
+  ] as const)
+    await test.step(`${label}: its list is a tab of its own, with nothing to clear`, async () => {
+      await figure(label);
+      await menu(page, "Bugün");
+      await menu(page, "Cariler");
+      await expect(chosen).toContainText(tab);
+      const all = Number(/\d+/.exec((await chosen.textContent()) ?? "")?.[0]);
+      await expect(rows).toHaveCount(all);
+      await expect(clear).toHaveCount(0);
+    });
   await app.close();
 });

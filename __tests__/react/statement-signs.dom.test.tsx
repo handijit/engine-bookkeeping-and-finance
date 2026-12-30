@@ -67,14 +67,21 @@ test("the screen, the paper and the sheet tell one account", async () => {
     .map(({ textContent }) => textContent);
   const at = (name: string): number => headings.indexOf(name);
   expect(headings).toEqual(
-    expect.arrayContaining(["Tür", "No", "Açıklama", "Borç", "Alacak", "Kalan"])
+    expect.arrayContaining([
+      "Tür",
+      "No",
+      "Açıklama",
+      "Borç",
+      "Alacak",
+      "Bakiye",
+    ])
   );
   expect(
     drawn.map(
       (row) => kurus(row[at("Borç")] ?? "") + kurus(row[at("Alacak")] ?? "")
     )
   ).toEqual(amounts);
-  expect(drawn.map((row) => owed(row[at("Kalan")] ?? ""))).toEqual(running);
+  expect(drawn.map((row) => owed(row[at("Bakiye")] ?? ""))).toEqual(running);
   // What they billed us is an invoice, never money paid.
   expect(drawn[2]?.join(" ")).toMatch(/Alış faturası.*ALS-7.*Çimento/u);
   expect(table.textContent).not.toContain("Ödenen");
@@ -91,7 +98,7 @@ test("the screen, the paper and the sheet tell one account", async () => {
   const printed = [...paper.tBodies[0]!.rows].map((row) =>
     [...row.cells].map(({ textContent }) => textContent.trim())
   );
-  expect(heads).toEqual(expect.arrayContaining(["Borç", "Alacak", "Kalan"]));
+  expect(heads).toEqual(expect.arrayContaining(["Borç", "Alacak", "Bakiye"]));
   expect(
     printed.map(
       (row) =>
@@ -99,9 +106,9 @@ test("the screen, the paper and the sheet tell one account", async () => {
         kurus(row[heads.indexOf("Alacak")] ?? "")
     )
   ).toEqual(amounts);
-  expect(printed.map((row) => owed(row[heads.indexOf("Kalan")] ?? ""))).toEqual(
-    running
-  );
+  expect(
+    printed.map((row) => owed(row[heads.indexOf("Bakiye")] ?? ""))
+  ).toEqual(running);
 
   const { tables } = books.call<{
     tables: {
@@ -120,5 +127,5 @@ test("the screen, the paper and the sheet tell one account", async () => {
   const debits = column("Borç");
   const credits = column("Alacak");
   expect(debits.map((debit, row) => debit + credits[row]!)).toEqual(amounts);
-  expect(column("Kalan")).toEqual(running);
+  expect(column("Bakiye")).toEqual(running);
 }, 60_000);

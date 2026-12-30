@@ -15,6 +15,8 @@ import {
   settings,
   typedDay,
   openRow,
+  onView,
+  buttonOf,
 } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
@@ -61,8 +63,7 @@ const xlsx = (
   return path;
 };
 
-const button = (scope: Page | Locator, name: string) =>
-  scope.getByRole("button", { name, exact: true });
+const button = (scope: Page | Locator, name: string) => buttonOf(scope, name);
 const tab = (page: Page, name: string) =>
   page.getByRole("tab", { name: new RegExp(`^${name}( \\d+)?$`) }).click();
 /** Closes the notices, so that the next file's are not taken for the last one's. */
@@ -93,7 +94,10 @@ const KINDS: readonly Kind[] = [
       ["Ünvan", "Cari türü", "Telefon", "Önceki borcu"],
       ["Çağlar Şarküteri", "Müşteri", "0532 444 55 66", 1250],
     ],
-    open: (page) => menu(page, "Cariler"),
+    open: async (page) => {
+      await menu(page, "Cariler");
+      await tab(page, "Müşteriler");
+    },
     seen: /Çağlar Şarküteri.*1\.250,00/,
   },
   {
@@ -115,7 +119,10 @@ const KINDS: readonly Kind[] = [
       ["Hesap adı", "Tür", "Açılış bakiyesi"],
       ["Çarşı kasası", "Kasa", 750],
     ],
-    open: (page) => menu(page, "Kasa ve banka"),
+    open: async (page) => {
+      await menu(page, "Kasa ve banka");
+      await tab(page, "Kasa ve bankalar");
+    },
     seen: /Çarşı kasası.*750,00/,
   },
   {
@@ -154,11 +161,7 @@ test("every kind of list comes from a CSV and an Excel file", async () => {
         await answerDialogs(app, { open: path, save: path });
         await settings(page, "İçe ve dışa aktarma");
         await button(page, "İçe aktarmayı başlat").click();
-        await page
-          .getByRole("main")
-          .getByText(label, { exact: true })
-          .first()
-          .click();
+        await onView(page).getByText(label, { exact: true }).first().click();
         await button(page, "Dosya seç").click();
         await expect(
           page.getByText(/· 1 satır/).filter({ visible: true })
@@ -197,6 +200,7 @@ test("every kind of list comes from a CSV and an Excel file", async () => {
       ]);
       await answerDialogs(app, { open: path, save: path });
       await menu(page, "Kasa ve banka");
+      await tab(page, "Kasa ve bankalar");
       await openRow(row(page, /Vadesiz TL/).first());
       await tab(page, "Ekstre eşleştirme");
       await button(page, "Ekstre yükle").click();

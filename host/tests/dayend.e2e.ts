@@ -2,14 +2,14 @@
 // The screen, the days closed before and the report each say both; none says "Fark yok".
 import { expect, test } from "@playwright/test";
 
-import { menu } from "./drive";
+import { menu, onView } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 test("two tills of one currency close together, each with its own gap", async () => {
   const { app, page } = await launchHost();
   page.setDefaultTimeout(15_000);
   await passFirstStart(page, { company: "Demir Ticaret", isSample: false });
-  const main = page.getByRole("main");
+  const main = onView(page);
   const more = async (item: string): Promise<void> => {
     await menu(page, "Kasa ve banka");
     await main.getByRole("button", { name: "Diğer işlemler" }).first().click();

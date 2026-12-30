@@ -14,17 +14,13 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
-import { answerDialogs, leaveTo, menu } from "./drive";
+import { answerDialogs, buttonOf, leaveTo, menu, onView } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
-const button = (page: Page, name: string) =>
-  page.getByRole("button", { name, exact: true }).first();
+const button = (page: Page, name: string) => buttonOf(page, name).first();
 const period = async (page: Page): Promise<void> => {
   await leaveTo(page, "Raporlar");
-  await page
-    .getByRole("main")
-    .getByText("Dönem kapanışı", { exact: true })
-    .click();
+  await onView(page).getByText("Dönem kapanışı", { exact: true }).click();
 };
 /** The month is worked out: the page says what the press does. */
 const worked = (page: Page) =>
@@ -32,16 +28,11 @@ const worked = (page: Page) =>
     .getByTestId("period-close")
     .filter({ visible: true })
     .getByText(/gününe kadar kayıtlar kilitlenir|zaten kilitli/);
-const typeCodes = async (page: Page): Promise<void> => {
-  for (const box of await page.getByRole("main").getByRole("textbox").all())
-    if ((await box.inputValue()) === "") await box.fill("679");
-};
-/** The closing ready to be pressed; the codes nobody suggests are typed. */
+/** The closing ready to be pressed: the accountant's codes are written in, none is asked. */
 const summary = async (page: Page): Promise<void> => {
   await period(page);
   await button(page, "Dönemi kapat ve aktar").click();
   await worked(page).waitFor();
-  await typeCodes(page);
 };
 const given = (page: Page) => page.getByRole("row", { name: /Excel'i kaydet/ });
 /** Nothing of the month was kept: no run in the list and no lock over it. */
@@ -231,7 +222,6 @@ test("a month of many records says it is being worked out, and is closed by one 
   await expect(worked(page)).toHaveText(first ?? "?");
   expect(await calls(app)).toEqual({ "accountingExport.check": 3 });
 
-  await typeCodes(page);
   await button(page, "Kapat ve aktar").click();
   await expect(status).toContainText("Ayın kayıtları denetleniyor");
   await expect(month).toBeDisabled();
@@ -265,7 +255,7 @@ test("a month of many records says it is being worked out, and is closed by one 
   await app.close();
 });
 
-test("a press on the menu asks for what was typed and is never lost", async () => {
+test("what was typed waits in its tab, and closing the tab asks", async () => {
   test.setTimeout(5 * 60_000);
   const { app, page } = await launchHost();
   page.setDefaultTimeout(15_000);
@@ -273,11 +263,27 @@ test("a press on the menu asks for what was typed and is never lost", async () =
   const today = page.getByRole("link", { name: "Bugün", exact: true }).first();
 
   await summary(page);
-  await page.getByRole("main").getByRole("textbox").first().fill("120.99");
+  await onView(page).getByText("Muhasebe kodları", { exact: true }).click();
+  const code = onView(page).getByRole("textbox").first();
+  await code.fill("120.99");
+  // Another page opens beside it and asks nothing.
   await menu(page, "Bugün");
-  await button(page, "Sil ve çık").waitFor();
-  await expect(today).not.toHaveAttribute("aria-current", "page");
-  await button(page, "Sil ve çık").click();
   await expect(today).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const strip = page.getByRole("navigation", { name: "Açık sekmeler" });
+  await strip
+    .getByRole("button", { name: "Dönemi kapat ve aktar", exact: true })
+    .click();
+  await expect(code).toHaveValue("120.99");
+  const close = strip.getByRole("button", {
+    name: "Dönemi kapat ve aktar sekmesini kapat",
+    exact: true,
+  });
+  await close.click();
+  await button(page, "Ekranda kal").click();
+  await expect(code).toHaveValue("120.99");
+  await close.click();
+  await button(page, "Sil ve kapat").click();
+  await expect(close).toHaveCount(0);
   await app.close();
 });

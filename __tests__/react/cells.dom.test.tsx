@@ -361,8 +361,8 @@ test("a cari's statement opens with every movement; a period begins with what wa
   books.entry(id, 5_000, { description: "Yeni" });
   await go({ view: "account", id, tab: "statement" });
   expect(screen.queryByText("Önceki dönemden devreden")).toBeNull();
-  expect(cellOf("Eski", "Kalan").textContent).toContain("450,00");
-  expect(cellOf("Yeni", "Kalan").textContent).toContain("500,00");
+  expect(cellOf("Eski", "Bakiye").textContent).toContain("450,00");
+  expect(cellOf("Yeni", "Bakiye").textContent).toContain("500,00");
   expect(
     books.call<{ opening: number }>("party.account.statement", {
       account: id,

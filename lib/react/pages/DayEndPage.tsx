@@ -160,7 +160,8 @@ const DayEndsPage: FC = () => {
               : []),
             {
               key: "back",
-              label: "",
+              srLabel: "İşlemler",
+              align: "end",
               isAlwaysVisible: true,
               render: (row) =>
                 row.isLast ? (

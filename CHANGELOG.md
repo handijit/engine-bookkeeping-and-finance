@@ -6,6 +6,31 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-30
+
+### Fixed
+
+- "Geri al" of a debt written by hand is of its last change only: the notice of an earlier one closes, and one pressed
+  after another change says so and writes nothing.
+- "Geri al" of a deleted debt says "Geri alındı." and the statement shows the debt at once.
+- A debt corrected after it was written opens from its lines in the statement again, and so does the line that lowered it.
+- The tabs of Vadeler stay in their place when one is pressed after a day opened from Bugün: the line under the title is
+  always there.
+- "Dönem kapanışı" does not move down when its lock is read: the tour's frame stood above the tab it shows.
+- "Gün sonunu geri al" stands at the right edge of its row.
+- The running column of a cari's statement is "Bakiye" on screen, on paper and in Excel, as in every program; its cells
+  say borçlu or alacaklı.
+- "Süzgeci temizle", another filter and another tab take away what a figure of the bottom bar or a day of the calendar
+  narrowed Kasa ve banka and Vadeler to: the list was drawn anew with it. A narrowed list says so (app-kit 8.36.6).
+- "Risk limiti" stands beside the other sums of Cariler, where a 1280 px window shows it.
+- The help says where VAT stands on a paper, where the discount is written, how a debt is written by hand and how the
+  last closing of a till is taken back.
+
+### Removed
+
+- The rule that let an offer leave its VAT column out: no line has VAT on it, and "Belge seçenekleri" had not shown the
+  switch since 1.3.0. A file in which an older version saved it off opens as it is, and VAT is printed under the lines.
+
 ## [1.3.0] - 2026-12-29
 
 What somebody who knows no accounting gets wrong: it is asked about, said, or put right in its place.
@@ -36,7 +61,7 @@ What somebody who knows no accounting gets wrong: it is asked about, said, or pu
 - Every output names its file: whose it is, what it is, and which one or which days (doc-template 1.9).
 - A debt is written on somebody by hand ("Borç yaz"), with a day and a due day if there is one; it is corrected and taken
   back from the statement, and what was paid of it stays theirs.
-- One discount for the whole of a document, an amount or a percent ("İskonto uygula"), told apart on the paper. A draft's is
+- One discount for the whole of a document, an amount or a percent ("İskonto" under "Diğer bilgiler"), told apart on the paper. A draft's is
   written in the list too.
 
 ### Changed

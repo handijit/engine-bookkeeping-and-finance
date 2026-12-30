@@ -206,7 +206,6 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       case "dues":
         return (
           <DuesPage
-            key={`${route.day ?? ""}-${route.side ?? ""}`}
             {...tabOf(route)}
             {...(route.day === undefined ? {} : { day: route.day })}
             {...(route.side === undefined ? {} : { side: route.side })}
@@ -225,7 +224,6 @@ const BookkeepingProgram: FC<BookkeepingProgramProps> = ({
       case "treasury":
         return (
           <TreasuryPage
-            key={route.kind ?? "all"}
             {...tabOf(route)}
             {...(route.kind === undefined ? {} : { kind: route.kind })}
           />

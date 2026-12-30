@@ -12,12 +12,14 @@ const HELP: readonly HelpArticle<Route>[] = [
       <p>
         Cariyi seçin ya da oradan yeni cari ekleyin. Satır ekle&apos;ye ürünün
         adını yazın ya da barkodunu okutun; miktarı ve fiyatı satırın üstünde
-        değiştirin. Yarım kalan faturayı Taslağı kaydet ile bırakabilirsiniz.
-        Faturayı kes&apos;e basınca numara verilir, tutar carinin borcuna
-        yazılır, ürünler stoktan düşer. Kesilen fatura değişmez: yanlışsa Diğer
-        işlemler &gt; İptal et ve düzelt&apos;e basın; aynı satırlarla yeni bir
-        taslak açılır, yanlışı düzeltip kesin. Parası alınmışsa program geri
-        verip vermediğinizi sorar. Mal geri geldiyse iadesini kesin.
+        değiştirin. Belgenin bütününe indirim yapacaksanız Diğer
+        bilgiler&apos;deki İskonto&apos;ya tutarını ya da yüzdesini yazın. Yarım
+        kalan faturayı Taslağı kaydet ile bırakabilirsiniz. Faturayı kes&apos;e
+        basınca numara verilir, tutar carinin borcuna yazılır, ürünler stoktan
+        düşer. Kesilen fatura değişmez: yanlışsa Diğer işlemler &gt; İptal et ve
+        düzelt&apos;e basın; aynı satırlarla yeni bir taslak açılır, yanlışı
+        düzeltip kesin. Parası alınmışsa program geri verip vermediğinizi sorar.
+        Mal geri geldiyse iadesini kesin.
       </p>
     ),
     keywords: ["fatura", "satış", "taslak", "kesmek", "iptal", "iade"],
@@ -79,14 +81,17 @@ const HELP: readonly HelpArticle<Route>[] = [
   {
     id: "movement",
     title: "Borç ya da alacak yazmak",
-    summary: "Cariler > Diğer işlemler > Hızlı hareket.",
+    summary: "Carinin sayfasında Borç yaz ya da Cariler > Hızlı hareket.",
     body: (
       <p>
-        Hızlı hareket&apos;e basın, cariyi seçin, borç mu alacak mı olduğunu
-        belirtin ve tutarı yazın. Sık yazdığınız açıklamaları Kasa ve banka &gt;
-        Hazır açıklamalar&apos;a ekleyin; kısayolunu yazınca açıklama, yön ve
-        tutar kendiliğinden gelir. Yanlış yazdığınız hareketi çıkan bildirimdeki
-        Geri al ile ya da carinin hesap dökümünden silebilirsiniz.
+        Faturası olmayan bir borcu carinin sayfasında Diğer işlemler &gt; Borç
+        yaz ile girin; düzeltmek ya da silmek için dökümdeki satırına basın.
+        Alacak yazmak için Cariler&apos;de Diğer işlemler &gt; Hızlı
+        hareket&apos;e basın, cariyi seçin, borç mu alacak mı olduğunu belirtin
+        ve tutarı yazın. Sık yazdığınız açıklamaları Kasa ve banka &gt; Hazır
+        açıklamalar&apos;a ekleyin; kısayolunu yazınca açıklama, yön ve tutar
+        kendiliğinden gelir. Yanlış yazdığınız hareketi çıkan bildirimdeki Geri
+        al ile ya da carinin hesap dökümünden silebilirsiniz.
       </p>
     ),
     keywords: ["borç", "alacak", "veresiye", "hareket", "kısayol"],
@@ -99,8 +104,9 @@ const HELP: readonly HelpArticle<Route>[] = [
     summary: "Carinin sayfasında Hesap dökümü sekmesi: tarih seçin, yazdırın.",
     body: (
       <p>
-        Cariyi açın, Hesap dökümü sekmesinde tarih aralığını seçin. Aynı döküm
-        kâğıda, PDF dosyasına ya da Excel&apos;e aktarılır.
+        Cariyi açın, Hesap dökümü sekmesinde tarih aralığını seçin. Ekranda en
+        yeni hareket üsttedir; kâğıtta, PDF dosyasında ve Excel&apos;de sıra en
+        eskiden başlar.
       </p>
     ),
     keywords: ["ekstre", "döküm", "yazdır", "pdf", "excel"],
@@ -313,7 +319,8 @@ const HELP: readonly HelpArticle<Route>[] = [
         banknot ve bozuklukları tek tek girin. Program olması gerekenle
         karşılaştırır; fark varsa nedenini sorar. İsterseniz parayı bankaya ya
         da başka kasaya devredin. Kapattığınız günün tutanağı Geçmiş gün
-        sonları&apos;nda kalır.
+        sonları&apos;nda kalır. Yanlış kapattıysanız aynı sayfadaki Gün sonunu
+        geri al ile son kapanışı açıp yeniden sayın.
       </p>
     ),
     keywords: ["gün sonu", "kasa sayımı", "kapanış", "fark", "devir"],
@@ -350,12 +357,12 @@ const HELP: readonly HelpArticle<Route>[] = [
   {
     id: "document-choices",
     title: "Belgede ne görüneceğini seçmek",
-    summary: "Ayarlar > Belge seçenekleri: logo, telefon, imza, KDV ve not.",
+    summary: "Ayarlar > Belge seçenekleri: logo, telefon, imza ve not.",
     body: (
       <p>
         Logonuzu, telefonunuzu ve alt notu bütün belgeler için açıp
-        kapatabilirsiniz. İmza bölümü sevk fişinde ve teklifte, KDV sütunu
-        yalnız teklifte kapanır; faturada KDV her zaman yazar. Kesilmiş belge,
+        kapatabilirsiniz. İmza alanı sevk fişinde ve teklifte kapanır. KDV
+        satırlarda değil, belgenin altında yazar ve kapatılmaz. Kesilmiş belge,
         kesildiği gibi kalır.
       </p>
     ),

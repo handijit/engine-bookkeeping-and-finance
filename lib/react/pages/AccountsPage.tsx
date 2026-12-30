@@ -279,6 +279,13 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
         ),
     },
     {
+      key: "credit_limit",
+      label: "Risk limiti",
+      isMoney: true,
+      ...cells("credit_limit"),
+      render: (row) => moneyText(row.credit_limit, row.currency),
+    },
+    {
       key: "last_movement",
       label: "Son hareket",
       ...sorted("last_movement"),
@@ -297,13 +304,6 @@ const AccountsPage: FC<{ readonly tab?: AccountsTab }> = ({
       label: "Grup",
       readOnly: "page",
       render: (row) => row.group_name ?? "",
-    },
-    {
-      key: "credit_limit",
-      label: "Risk limiti",
-      isMoney: true,
-      ...cells("credit_limit"),
-      render: (row) => moneyText(row.credit_limit, row.currency),
     },
   ];
   const open = (id: string, at?: string): void =>

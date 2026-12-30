@@ -18,7 +18,11 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { RecordTab } from "@handijitcom/app-kit/react";
 import { AttachmentPanel } from "@handijitcom/domain-attachment/react";
-import { agingBucketLabels, dueRuleLabel } from "@handijitcom/domain-party";
+import {
+  agingBucketLabels,
+  dueRuleLabel,
+  movementKindLabel,
+} from "@handijitcom/domain-party";
 import {
   ACCOUNT_KINDS,
   CHEQUE_TARGET,
@@ -643,6 +647,7 @@ const AccountPage: FC<AccountPageProps> = ({
     documentId,
     debit,
     id: row,
+    type,
   }: StatementLine): (() => void) | null => {
     const view = LINE_VIEWS.get(source);
     if (view !== undefined)
@@ -651,8 +656,10 @@ const AccountPage: FC<AccountPageProps> = ({
       };
     if (source === ENTRY)
       return () => {
-        // A debt in another currency has its rate: it is told by the line's own window.
-        if (debit > 0 && currency === "TRY") setDebt(documentId);
+        // A debt lowered on a later day stands in the other column. One in another currency has its
+        // rate: it is told by the line's own window.
+        const isDebt = debit > 0 || type === movementKindLabel("charge");
+        if (isDebt && currency === "TRY") setDebt(documentId);
         else setLine(row);
       };
     return source === OPENING

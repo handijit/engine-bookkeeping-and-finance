@@ -691,6 +691,11 @@ describe("billing: what is printed", () => {
     expect(all(after)).toEqual(chosen);
     books.call("core.undo");
     expect(all(before).invoice).toEqual(whole);
+    // Saved by a version whose offer had the column: VAT stays under the lines.
+    choose({ vat: false });
+    expect(html("proforma", draft)).not.toMatch(
+      /<body[^>]*>\s*<[^>]*hd-without-vat/u
+    );
   });
 
   test("a paper is kept as it is issued, once; a look at one keeps nothing", () => {

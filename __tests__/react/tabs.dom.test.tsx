@@ -111,3 +111,89 @@ test("what a message offers opens its record, whichever tab is on view", async (
   await press("Fişini ekle");
   expect(screen.getByTestId("cash-movement")).toBeTruthy();
 }, 60_000);
+
+/** Presses a card that looks like the one being written, in its window. */
+const openTheLike = async (name: string): Promise<void> => {
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.input(dialog.getByRole("textbox", { name: /^Ad/u }), {
+    target: { value: name },
+  });
+  await settle(700);
+  fireEvent.click(dialog.getByRole("button", { name: new RegExp(name, "u") }));
+  await settle(400);
+};
+
+test("a way out of a window closes it: the card like the one being written", async () => {
+  const { books, go } = await open();
+  books.account("Benzeyen Ticaret");
+  await go({ view: "accounts" });
+  await press("Yeni cari");
+  await openTheLike("Benzeyen Ticaret");
+  expect(
+    screen.getByRole("heading", { name: "Benzeyen Ticaret" })
+  ).toBeTruthy();
+  await go({ view: "accounts" });
+  expect(screen.getByRole("heading", { name: "Cariler" })).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+}, 60_000);
+
+test("a way out of a window closes it: the draft that asks for the lateness", async () => {
+  const { books, go } = await open();
+  const { id } = books.account("Geciken cari");
+  const { version } = books.call<{ version: number }>("schedules.rule.get", {});
+  books.call("schedules.rule.save", {
+    version,
+    earlyPct: 0,
+    earlyMinDays: 0,
+    latePct: 300,
+    graceDays: 0,
+  });
+  books.entry(id, 60_000, { due_date: "2026-12-22" });
+  books.later(30);
+  await go({ view: "account", id });
+  await choose("Vade farkı faturası");
+  fireEvent.submit(
+    screen.getByRole("dialog").querySelector("form") as HTMLFormElement
+  );
+  await settle(400);
+  expect(
+    screen.getByTestId("account").closest('[style*="none"]')
+  ).not.toBeNull();
+  await go({ view: "account", id });
+  expect(screen.getByRole("heading", { name: "Geciken cari" })).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+}, 60_000);
+
+test("what a figure of the bar narrowed a list to goes when it is cleared", async () => {
+  const { go } = await open();
+  const rows = (): number =>
+    within(screen.getByRole("table")).getAllByRole("row").length - 1;
+  for (const [route, whole] of [
+    [
+      { view: "treasury", tab: "accounts", kind: "bank" },
+      { view: "treasury", tab: "accounts" },
+    ],
+    [
+      { view: "dues", tab: "overdue", side: "receivable" },
+      { view: "dues", tab: "overdue" },
+    ],
+  ] as const) {
+    await go(route);
+    await settle(700);
+    const narrowed = rows();
+    await press("Süzgeci temizle");
+    await settle(700);
+    const all = rows();
+    expect(all).toBeGreaterThan(narrowed);
+    expect(
+      screen.queryByRole("button", { name: "Süzgeci temizle" })
+    ).toBeNull();
+    // Asked for again, it is narrowed again; the page itself comes back as it was left.
+    await go(route);
+    expect(rows()).toBe(narrowed);
+    await press("Süzgeci temizle");
+    await go({ view: "count" });
+    await go(whole);
+    expect(rows()).toBe(all);
+  }
+}, 90_000);

@@ -19,9 +19,9 @@ const OUTPUT = Object.freeze({
 
 /**
  * What the statement of an account that goes both ways calls the column after each line, on screen, paper and
- * in Excel: such an account may owe or be owed, which its cells say in words (TASARIM §9), never "Bakiye".
+ * in Excel, as every program's statement does; that it owes or is owed its cells say in words (TASARIM §9).
  */
-const RUNNING_LABEL = "Kalan";
+const RUNNING_LABEL = "Bakiye";
 
 /** What a commercial document of a type is printed as. */
 const outputOfDocument = (type: string): string =>

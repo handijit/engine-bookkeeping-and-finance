@@ -3,17 +3,13 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { menu, slow, openRow } from "./drive";
+import { menu, slow, openRow, onView } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 const HELD = 1500;
 
 const press = (page: Page, name: string): Promise<void> =>
-  page
-    .getByRole("main")
-    .getByRole("button", { name, exact: true })
-    .first()
-    .click();
+  onView(page).getByRole("button", { name, exact: true }).first().click();
 const choose = async (page: Page, name: string): Promise<void> => {
   await press(page, "Diğer işlemler");
   await page.getByRole("menuitem", { name, exact: true }).click();

@@ -569,16 +569,16 @@ const DuesPage: FC<DuesPageProps> = ({ tab = "week", day, side }) => {
     <>
       <ListPage
         title={term("due.plural")}
-        // Opened for one day by the calendar or by Bugün: the list says which.
-        {...(asked?.from === undefined || asked.from !== asked.to
-          ? {}
-          : {
-              subtitle: `${formatDate(asked.from)} · ${
-                ways.length === 1
-                  ? choice(DUE_DIRECTIONS, ways[0] as string)
-                  : "Tahsil edilecek ve ödenecek"
-              }`,
-            })}
+        // Opened for one day by the calendar or by Bugün, the list says which. The line is always
+        // there: a tab pressed drops the day, and the tabs stay in their place.
+        subtitle={[
+          ...(asked?.from === undefined || asked.from !== asked.to
+            ? []
+            : [formatDate(asked.from)]),
+          ways.length === 1
+            ? choice(DUE_DIRECTIONS, ways[0] as string)
+            : "Tahsil edilecek ve ödenecek",
+        ].join(" · ")}
         primaryAction={
           isRecurring
             ? add
