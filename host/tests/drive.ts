@@ -92,7 +92,9 @@ export const slow = (
 export const openRow = async (row: Locator): Promise<void> => {
   await row.waitFor();
   const name = row.locator("[data-ui-record-link]");
-  await (
-    (await name.count()) > 0 ? name.first() : row.locator("td").first()
-  ).click();
+  // The first cell may be a box to tick.
+  const cells = row
+    .locator("td")
+    .filter({ hasNot: row.page().getByRole("checkbox") });
+  await ((await name.count()) > 0 ? name.first() : cells.first()).click();
 };
