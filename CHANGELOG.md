@@ -6,6 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-31
+
+### Fixed
+
+- The "Tür" column of a statement says "Taksit" and "Borç" for what a plan and a recurring debt write; it said
+  "installment" and "accrual", on the screen, on paper and in Excel (domain-party 1.28.1).
+- The card like the one being written shows its phone as every list does.
+- The tours name the tab their step stands on: Cariler left on "Gruplar" had no row to show.
+
 ## [1.3.1] - 2026-12-30
 
 ### Fixed

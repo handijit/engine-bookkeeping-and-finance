@@ -119,13 +119,15 @@ const openTheLike = async (name: string): Promise<void> => {
     target: { value: name },
   });
   await settle(700);
+  // Its phone as everywhere, not as it is stored.
+  expect(dialog.getByText(/0532 610 44 18/u)).toBeTruthy();
   fireEvent.click(dialog.getByRole("button", { name: new RegExp(name, "u") }));
   await settle(400);
 };
 
 test("a way out of a window closes it: the card like the one being written", async () => {
   const { books, go } = await open();
-  books.account("Benzeyen Ticaret");
+  books.account("Benzeyen Ticaret", { phone: "0532 610 44 18" });
   await go({ view: "accounts" });
   await press("Yeni cari");
   await openTheLike("Benzeyen Ticaret");

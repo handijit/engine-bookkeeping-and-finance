@@ -5,7 +5,7 @@ import {
 import type { ProgramRecordDialogProps } from "@handijitcom/app-kit/program-react";
 import { DuplicateNotice, useNavigation } from "@handijitcom/app-kit/react";
 import { CURRENCY_OPTIONS } from "@handijitcom/engine-bookkeeping-and-finance";
-import { Input, Select } from "@handijitcom/ui";
+import { formatPhone, Input, Select } from "@handijitcom/ui";
 import { useState } from "react";
 import type { BookkeepingProgramDefinition } from "@handijitcom/engine-bookkeeping-and-finance";
 import type { FC } from "react";
@@ -79,7 +79,10 @@ const LikeIt: FC<{ readonly typed: Watched; readonly onOpen: () => void }> = ({
       candidates={candidates.map(({ id, name, phone, reasons }) => ({
         id,
         label: name,
-        detail: [phone, ...reasons.map((reason) => REASONS[reason] ?? "")]
+        detail: [
+          phone === "" ? "" : formatPhone(phone),
+          ...reasons.map((reason) => REASONS[reason] ?? ""),
+        ]
           .filter((part) => part !== "")
           .join(" · "),
       }))}

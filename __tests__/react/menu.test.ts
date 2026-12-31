@@ -75,3 +75,27 @@ test("the general tour stops at every item of the menu, then at Ayarlar and Yard
     items.map((label) => String(tourTargets.menu(label)))
   );
 });
+
+test("a tour's step names the tab it needs: a page is opened on the tab it was left on", () => {
+  const TABBED = [
+    "accounts",
+    "cheques",
+    "documents",
+    "dues",
+    "products",
+    "treasury",
+  ];
+  const [, ...tasks] = toursOf((key) => key);
+  const unnamed = tasks.flatMap(({ id: tour, steps }) =>
+    steps
+      .filter(
+        ({ route }) =>
+          route !== undefined &&
+          TABBED.includes(route.view) &&
+          !("tab" in route)
+      )
+      .map(({ id }) => `${tour}: ${id}`)
+  );
+  expect(tasks.length).toBeGreaterThan(5);
+  expect(unnamed).toEqual([]);
+});

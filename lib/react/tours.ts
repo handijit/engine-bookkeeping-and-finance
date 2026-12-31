@@ -107,7 +107,7 @@ const toursOf = (
         title: "Fatura kes",
         content:
           "Cariyi seçin ya da yenisini ekleyin, sonra Satır ekle’ye ürünün adını yazın veya barkodunu okutun.",
-        route: { view: "documents" },
+        route: { view: "documents", tab: "unpaid" },
       },
       {
         id: "unpaid",
@@ -160,7 +160,7 @@ const toursOf = (
         title: "Hareketi yazın",
         content:
           "Cariyi açın, Diğer işlemler’den Hızlı hareket’i seçin: tutar ve kısayol yeter.",
-        route: { view: "accounts" },
+        route: { view: "accounts", tab: "customers" },
       },
     ],
   },
@@ -175,7 +175,7 @@ const toursOf = (
         title: "Cariyi açın",
         content:
           "Sayfanın üstündeki Hesap dökümünü yazdır’a basın. Tarih aralığını Hesap dökümü sekmesinde seçersiniz.",
-        route: { view: "accounts" },
+        route: { view: "accounts", tab: "customers" },
       },
     ],
   },
@@ -213,7 +213,7 @@ const toursOf = (
         title: "Çeki girin",
         content:
           "Kimden aldığınızı, vadesini ve tutarını yazın. Carinin borcu hemen düşer.",
-        route: { view: "cheques" },
+        route: { view: "cheques", tab: "portfolio" },
       },
       {
         id: "row",
@@ -221,7 +221,7 @@ const toursOf = (
         title: "Sıradaki adım satırda",
         content:
           "Tahsile ver’e basıp bankayı seçin. Karşılıksız çıkarsa borç kendiliğinden geri yazılır.",
-        route: { view: "cheques" },
+        route: { view: "cheques", tab: "portfolio" },
       },
     ],
   },
