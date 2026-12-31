@@ -14,7 +14,6 @@ import {
   RateInput,
   ReadOnlyValue,
   Select,
-  toast,
 } from "@handijitcom/ui";
 import { useState } from "react";
 import type { FC } from "react";
@@ -22,6 +21,7 @@ import type { FC } from "react";
 import { balanceText, moneyText, useBooks, useSettled } from "../kit";
 import { AccountField } from "./AccountField";
 import type { AccountRow } from "./AccountField";
+import { sayReceipt } from "./receipt-notice";
 
 /** Money the cari pays, or money paid to it. */
 type Way = "in" | "out";
@@ -185,15 +185,10 @@ const PaymentDialog: FC<PaymentDialogProps> = ({
         })
       );
       if (money === null) return;
-      toast.success(
+      sayReceipt(
         `${name}: ${formatMoney(amount as never, currency)} ${way === "in" ? "tahsil edildi" : "ödendi"}.`,
-        {
-          action: {
-            label: "Makbuz yazdır",
-            onClick: () =>
-              void print({ output: OUTPUT.receipt, record: money.id }),
-          },
-        }
+        money.id,
+        () => void print({ output: OUTPUT.receipt, record: money.id })
       );
       onSaved();
       onClose();

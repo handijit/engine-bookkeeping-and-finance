@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-31
+
+### Added
+
+- `closeReceiptNotice(movement)` of `/react`: a sector's own way of taking a collection back closes its notice too.
+
+### Fixed
+
+- "Makbuz yazdır" of the notice after a collection or a payment goes once the movement is taken back: it printed a
+  receipt for money that was given back.
+
 ## [1.3.2] - 2026-12-31
 
 ### Fixed

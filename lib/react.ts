@@ -21,6 +21,7 @@ export type { AccountRow } from "./react/parts/AccountField";
 export { GoodsPicker } from "./react/parts/GoodsPicker";
 export type { GoodsRow } from "./react/parts/GoodsPicker";
 export { PaymentDialog } from "./react/parts/PaymentDialog";
+export { closeReceiptNotice } from "./react/parts/receipt-notice";
 export { PostponeDialog } from "./react/parts/DueDialogs";
 export type {
   AccountsTab,

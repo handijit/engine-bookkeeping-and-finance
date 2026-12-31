@@ -20,6 +20,7 @@ import type { FC } from "react";
 import { useBooks } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
+import { closeReceiptNotice } from "./receipt-notice";
 import { UnreadDialog } from "./UnreadDialog";
 
 /** A till, a bank or a card as the lists and the dialogs read it. */
@@ -258,6 +259,7 @@ const TakeBackDialog: FC<TakeBackDialogProps> = ({
       }}
       onClose={onClose}
       onDone={() => {
+        closeReceiptNotice(movement.id);
         toast.success("Hareket geri alındı.");
         onDone();
       }}

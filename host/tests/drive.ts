@@ -88,9 +88,11 @@ export const slow = (
     { channel, milliseconds }
   );
 
-/** Opens a record from its row by its name: a value beside it may be edited in its own cell. */
+/** Opens a record from its row by its name: a value beside it, the middle of the row too, may be edited in its cell. */
 export const openRow = async (row: Locator): Promise<void> => {
   await row.waitFor();
   const name = row.locator("[data-ui-record-link]");
-  await ((await name.count()) > 0 ? name.first() : row).click();
+  await (
+    (await name.count()) > 0 ? name.first() : row.locator("td").first()
+  ).click();
 };
