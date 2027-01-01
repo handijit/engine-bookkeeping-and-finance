@@ -9,3 +9,8 @@
 @import "@handijitcom/domain-commercial-document/styles.css";
 @import "@handijitcom/domain-reminder/styles.css";
 @import "@handijitcom/domain-treasury/styles.css";
+
+/* Words of a till or bank row: narrower than ui's own, as up to three amounts stand after four of them. */
+.hd-bookkeeping-narrow {
+  min-width: 6rem;
+}

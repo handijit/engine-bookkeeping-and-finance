@@ -148,13 +148,18 @@ const accountColumns = (
 const MOVEMENT_COLUMNS = closedColumns<MovementRow>("log", [
   { key: "date", label: "Tarih", render: (row) => formatDate(row.date) },
   {
+    // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
     key: "category",
+    isWrapped: true,
+    className: "hd-bookkeeping-narrow",
     label: "Tür",
     isAlwaysVisible: true,
     render: (row) => row.category_name ?? row.kind_name,
   },
   {
     key: "party_name",
+    isWrapped: true,
+    className: "hd-bookkeeping-narrow",
     label: "Kime ya da kimden",
     render: (row) => row.party_name ?? "",
   },
@@ -162,15 +167,20 @@ const MOVEMENT_COLUMNS = closedColumns<MovementRow>("log", [
     key: "description",
     label: "Açıklama",
     isWrapped: true,
+    className: "hd-bookkeeping-narrow",
     render: (row) => row.description ?? "",
   },
   {
     key: "document_ref",
+    isWrapped: true,
+    className: "hd-bookkeeping-narrow",
     label: "Belge no",
     render: (row) => row.document_ref ?? "",
   },
   {
     key: "account",
+    isWrapped: true,
+    className: "hd-bookkeeping-narrow",
     label: "Kasa ya da banka",
     render: (row) => row.account_name,
   },

@@ -315,7 +315,10 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
                             render: (row) => formatDate(row.date),
                           },
                           {
+                            // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
                             key: "kind",
+                            isWrapped: true,
+                            className: "hd-bookkeeping-narrow",
                             label: "Hareket",
                             isAlwaysVisible: true,
                             render: (row) =>
@@ -323,6 +326,8 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
                           },
                           {
                             key: "partyName",
+                            isWrapped: true,
+                            className: "hd-bookkeeping-narrow",
                             label: "Kime ya da kimden",
                             render: (row) => row.partyName ?? "",
                           },
@@ -330,10 +335,13 @@ const MoneyAccountPage: FC<MoneyAccountPageProps> = ({
                             key: "description",
                             label: "Açıklama",
                             isWrapped: true,
+                            className: "hd-bookkeeping-narrow",
                             render: (row) => row.description ?? "",
                           },
                           {
                             key: "documentRef",
+                            isWrapped: true,
+                            className: "hd-bookkeeping-narrow",
                             label: "Belge no",
                             render: (row) => row.documentRef ?? "",
                           },

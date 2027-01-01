@@ -6,6 +6,11 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A long name or description takes a second line in the movements of a till or a bank, and income and expenses: the
+  amounts beside it no longer leave the window at 1280 pixels.
+
 ## [1.4.0] - 2026-12-31
 
 ### Added
