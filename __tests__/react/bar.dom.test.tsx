@@ -36,9 +36,12 @@ test("every figure of the bar opens its own list", async () => {
   await go({ view: "dues", tab: "recurring" });
   for (const id of BAR_FIGURES) {
     fireEvent.click(
-      within(screen.getByRole("contentinfo")).getByRole("button", {
-        name: new RegExp(`^Rakam ${id}`, "u"),
-      })
+      within(screen.getByRole("region", { name: "Durum çubuğu" })).getByRole(
+        "button",
+        {
+          name: new RegExp(`^Rakam ${id}`, "u"),
+        }
+      )
     );
     await settle(300);
     const [chosen] = screen.getAllByRole("tab", { selected: true });

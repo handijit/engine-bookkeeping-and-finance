@@ -98,3 +98,32 @@ export const openRow = async (row: Locator): Promise<void> => {
     .filter({ hasNot: row.page().getByRole("checkbox") });
   await ((await name.count()) > 0 ? name.first() : cells.first()).click();
 };
+
+/** The money columns of the tables on view whose right edge stands outside what is seen of them. */
+export const cutMoney = (page: Page): Promise<string[]> =>
+  onView(page)
+    .getByRole("table")
+    .or(onView(page).getByRole("grid"))
+    .evaluateAll((tables) => {
+      const said = (cell: Element): string =>
+        cell.querySelector("input")?.value ?? cell.textContent?.trim() ?? "";
+      return tables.flatMap((table) => {
+        let edge = window.innerWidth;
+        for (let box = table.parentElement; box; box = box.parentElement)
+          if (getComputedStyle(box).overflowX !== "visible")
+            edge = Math.min(edge, box.getBoundingClientRect().right);
+        const heads = [...table.querySelectorAll("th, [role=columnheader]")];
+        const cells = [...table.querySelectorAll("td, [role=gridcell]")];
+        return heads.flatMap((head) => {
+          const { right, width } = head.getBoundingClientRect();
+          const isMoney = cells.some(
+            (cell) =>
+              Math.abs(cell.getBoundingClientRect().right - right) < 2 &&
+              /\d,\d\d( TL| ₺| [A-Z]{3})?( borçlu| alacaklı)?$/.test(said(cell))
+          );
+          return isMoney && width > 0 && right > edge + 1
+            ? [`${said(head)} (${String(Math.round(right - edge))} px)`]
+            : [];
+        });
+      });
+    });

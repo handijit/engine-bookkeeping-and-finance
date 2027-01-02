@@ -117,7 +117,7 @@ test("a small company's books, from the first card to the count", async () => {
     await expect(line).toContainText("1.500,00");
     await page.getByRole("button", { name: "Geri al" }).last().click();
     await expect(line).toContainText("2.000,00");
-    await line.click();
+    await openRow(line);
     await expect(
       page.getByText("2.000,00 TL borçlu").filter({ visible: true }).first()
     ).toBeVisible();

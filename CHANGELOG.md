@@ -6,8 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.1] - 2027-01-02
+
+### Changed
+
+- `domain-commercial-document` 2.32.1, `app-kit` 8.40.0 and `ui` 4.36.3 are the least it works with.
+
 ### Fixed
 
+- A document without a line: pressing "Belgeye en az bir satır girin." did nothing. It opens "Satır ekle".
 - A long name or description takes a second line in the movements of a till or a bank, and income and expenses: the
   amounts beside it no longer leave the window at 1280 pixels.
 
